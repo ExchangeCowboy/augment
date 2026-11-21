@@ -1,0 +1,3 @@
+# Source runs use practice belongings, separate from the everyday Augment.
+# This is directory organization, not a permissions boundary.
+data_directory = "../testing/data"

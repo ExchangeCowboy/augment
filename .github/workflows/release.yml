@@ -1,0 +1,41 @@
+name: Release checks
+
+# Ordinary development pushes do not run the full release checks or publish.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TMPDIR: ${{ runner.temp }}
+      AUGMENT_DATA_DIR: ${{ runner.temp }}/augment-release-check-data
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: code/package-lock.json
+      - name: Install locked dependencies
+        working-directory: code
+        run: npm ci
+      - name: Automated tests
+        working-directory: code
+        run: npm test
+      - name: Type check
+        working-directory: code
+        run: npm run check
+      - name: Offline demo
+        working-directory: code
+        run: npm run demo
+
+# The owner requests a numbered release separately after the package checklist.
+# This workflow never creates or edits tags, releases or release assets.

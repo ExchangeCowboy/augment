@@ -1,0 +1,6 @@
+# memory_indexer settings. Existing settings are never overwritten.
+enabled = true
+batch_sections = 5
+excluded_session_prefixes = [ "demo", "smoke", "layout-live-smoke", "restructure-smoke", "memory-startup-smoke" ]
+rate_limit_retries = 2
+retry_delay_seconds = 15

@@ -1,0 +1,27 @@
+# Local speech; GPT thinking continues through Augment's configured provider.
+voice_mode = "local" # "local" or "gpt-live"; select/configure through the tray menu.
+# GPT-Live is optional, uses API credits, and delegates work to Augment's current provider.
+live_voice = "marin"
+live_api_key_env = "OPENAI_API_KEY" # Optional alternative to the encrypted local key field.
+live_max_session_seconds = 600 # Close the cloud session after 10 minutes; wake starts another.
+live_credits_confirmed = false # Set by the setup dialog after billing settings are checked.
+wake_phrase = "hey augment"
+# Say any phrase by itself to fold the window until the wake phrase is heard.
+dismiss_phrases = ["you are dismissed", "dismissed"]
+voice = "am_michael"
+speech_speed = 1.0
+recognition_model = "openai/whisper-large-v3-turbo"
+device = "cuda"
+# Window center as fractions of the usable screen (top is zero).
+center_x = 0.80
+center_y = 0.20
+width = 320
+height = 320
+# Keep wake detection local. Closing the panel returns to wake listening.
+# Shorter end-of-turn pause for conversation; raise if Augment cuts in too early.
+silence_ms = 450
+# Separate previous conversation from the wake phrase after a short natural pause.
+wake_silence_ms = 300
+interrupt_ms = 300
+speech_threshold = 0.012
+followup_seconds = 20

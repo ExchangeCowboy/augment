@@ -1,0 +1,2 @@
+# update_user settings. Existing settings are never overwritten.
+enabled = true

@@ -1,0 +1,20 @@
+{
+  "name": "update_user",
+  "description": "Replace user.md with grounded knowledge about the user, under 4,000 characters. Preserve qualifications; factual conflicts follow the memory hierarchy.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "content"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "update_user.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

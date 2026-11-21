@@ -1,0 +1,3 @@
+# clock settings. Existing settings are never overwritten.
+enabled = true
+refresh_on_new = true

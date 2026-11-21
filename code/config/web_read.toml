@@ -1,0 +1,6 @@
+# web_read settings. Existing settings are never overwritten.
+enabled = true
+timeout_ms = 15000
+max_bytes = 2000000
+max_characters = 16000
+link_limit = 30

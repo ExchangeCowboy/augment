@@ -1,0 +1,15 @@
+{
+  "name": "dream",
+  "description": "Read recent dream reports and unfinished batch IDs. To process daily experience the user runs /dream or augment dream; /dream <id> reconsiders a batch. Disabling this tool also disables dream commands and nightly processing.",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "entry": "dream.ts",
+  "defaults": {
+    "enabled": true,
+    "max_batches": 100
+  }
+}

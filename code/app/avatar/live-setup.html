@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'">
+<title>Augment voice settings</title><link rel="stylesheet" href="live-setup.css"></head><body>
+<h1>GPT-Live voice</h1><p>The current local voice stays available in the tray menu. GPT-Live uses API credits for voice; Augment handles delegated work through his current model connection.</p>
+<form id="settings"><label for="key">OpenAI project API key</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Leave blank to keep an existing key">
+<p>The key is encrypted with Windows protection and stays on this computer. It is never sent to Augment's model.</p>
+<label class="check"><input id="credits" type="checkbox" required> I have claimed my included API credits, disabled Auto Recharge, and checked that this organization has no purchased credits I want to protect.</label>
+<p>A session starts after the wake phrase and closes on dismissal or after 10 minutes. No automatic purchases, reconnects, or provider fallback.</p>
+<button type="submit">Save and select GPT-Live</button><p id="status" role="status"></p></form><script src="live-setup.js"></script></body></html>

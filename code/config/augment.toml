@@ -1,0 +1,32 @@
+# AUGMENT SETTINGS
+# Edit this file, save it, and restart Augment to apply changes.
+# Lines starting with # are comments; they explain the settings.
+
+# Native private-LAN browser interface on port 9007. See webui.toml; restart to apply.
+webui = true
+
+[provider]
+# Run augment setup to select the connection, model, and enabled tools.
+# codex uses an installed Codex app/CLI signed in with ChatGPT.
+type = "codex"
+# Leave model unset for the Codex default; HTTP connections require a model.
+# model = "your-model-id"
+# For type = "openai-compatible", also set base_url and optionally api_key_env.
+# base_url = "http://localhost:11434/v1"
+# api_key_env = "AUGMENT_MODEL_API_KEY" # Variable NAME only, never a secret.
+
+[agent]
+# Normal model decisions per turn, or extraction sections per /memory run (default 100).
+# Chat turns get one extra reply-only decision at the limit; /memory reports locally.
+max_decisions = 100
+
+[context]
+# Compact older exchanges before Augment's 500,000-character model-input guard.
+# Includes instructions, tools, and harness overhead; allowed range 16000–450000.
+# This is a harness budget, not a verified provider context window.
+compact_at_characters = 400000
+
+[onboarding]
+# true = begin personal onboarding at startup; completion changes this to false.
+# Set true again to revisit onboarding. Offline --demo leaves it untouched.
+first_run = true

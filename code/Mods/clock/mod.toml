@@ -1,0 +1,8 @@
+Id = "clock"
+FriendlyName = "Clock"
+FriendlyDescription = "Samples machine-local time and an explicitly confirmed user timezone."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+Skills = false
+Tools = true
+Widgets = false

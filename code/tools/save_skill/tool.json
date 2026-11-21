@@ -1,0 +1,28 @@
+{
+  "name": "save_skill",
+  "description": "Create or revise a reusable procedure after a demonstrated successful workflow or explicit user instruction. Does not train the model or change tool permissions.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "body": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "description",
+      "body"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "save_skill.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

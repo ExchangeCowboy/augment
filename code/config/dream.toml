@@ -1,0 +1,3 @@
+# dream settings. Existing settings are never overwritten.
+enabled = true
+max_batches = 100

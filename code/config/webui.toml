@@ -1,0 +1,7 @@
+# Private LAN interface selected from the default route. No wildcard/public bind.
+bind = "auto"
+# Exact lowercase authorities INCLUDING port; bound IP:port is always included.
+# Example: set ["peer-a:9007"] for a private host named peer-a.
+allowed_hosts = []
+# Fixed lifetime; restart and logout revoke sessions. Maximum 43200 seconds.
+session_lifetime_seconds = 28800

@@ -23,7 +23,7 @@ Capabilities depend on the selected model, configuration, and enabled tools. An 
 
 **Codex:** use an existing ChatGPT-authenticated Codex installation. Augment does not silently fall back to a billable API key.
 
-**OpenAI-compatible service:** use a local or hosted endpoint supporting the structured responses Augment needs. Remote endpoints require HTTPS; plain HTTP is permitted for loopback connections. Hosted providers may charge for usage.
+**OpenAI-compatible service:** use a local or hosted endpoint supporting the structured responses Augment needs. Plain HTTP works for loopback and private-LAN endpoints; public endpoints require HTTPS. Hosted providers may charge for usage.
 
 See [provider setup](design/PROVIDER-SETUP.md) for API requirements, configuration, and limitations.
 
@@ -46,7 +46,7 @@ To try the offline demo without a model connection, run `npm run demo` from `cod
 
 To generate a separate local installation, run `npm run install:local` from `code/`. Read the [workspace layout](design/LAYOUT.md) and [technical reference](design/REFERENCE.md) before moving existing data.
 
-The [installation guide](INSTALLATION.md) still includes older standalone Windows-package instructions. Those are not interchangeable with the source-checkout steps above; the guide is being revised for this repository.
+The [installation guide](INSTALLATION.md) covers the Linux terminal installer. Source-checkout commands and extracted-package commands use different paths.
 
 ## Your data and access
 
@@ -76,7 +76,7 @@ augment/    Generated local installation; excluded from Git
 data/       Personal runtime data when used by the selected layout; excluded from Git
 ```
 
-Run checks from `code/`:
+During development, check the changed behavior locally. The owner tests disposable development installations. Run the full checks from `code/` before an owner-requested numbered release:
 
 ```sh
 npm test
@@ -84,7 +84,7 @@ npm run check
 npm run demo
 ```
 
-Read [AGENTS.md](AGENTS.md) and the [self-development workflow](design/SELF-DEVELOPMENT.md) before making changes. Preserve personal runtime files when updating an installation.
+Read [AGENTS.md](AGENTS.md) and the [self-development workflow](design/SELF-DEVELOPMENT.md). Code pushes are not releases. The release-check workflow runs only when requested and does not publish. Product installers must preserve real users' runtime files; the owner's disposable test installations do not require preservation work.
 
 ## Community
 

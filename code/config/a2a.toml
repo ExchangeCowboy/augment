@@ -1,0 +1,12 @@
+# a2a settings. Existing settings are never overwritten.
+enabled = true
+inbound_enabled = false
+backchatter_enabled = true
+agent_id = "Augment"
+bind_host = "127.0.0.1"
+bind_port = 9935
+incoming_policy = "queue_while_interactive"
+max_workers = 1
+
+[peers]
+[channels]

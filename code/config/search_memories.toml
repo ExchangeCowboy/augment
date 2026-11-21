@@ -1,0 +1,2 @@
+# search_memories settings. Existing settings are never overwritten.
+enabled = true

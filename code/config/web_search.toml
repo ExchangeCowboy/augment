@@ -1,0 +1,5 @@
+# web_search settings. Existing settings are never overwritten.
+enabled = true
+provider = "duckduckgo"
+result_limit = 5
+timeout_ms = 15000

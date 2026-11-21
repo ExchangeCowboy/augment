@@ -1,0 +1,23 @@
+{
+  "name": "apply_patch",
+  "description": "Patch text within cwd using unique exact context. Returns changed paths; on write failure check data.files before retrying. Dedicated soul/memory/skill tools own their targets. Optional full guide: load_skill(apply-patch-use).",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "patch": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100000,
+        "description": "Begin/End with *** Begin Patch / *** End Patch. Operations: *** Add File: path (+ lines), *** Delete File: path, *** Update File: path (bare @@ hunks; space context, - remove, + add). Each marker is on its own line."
+      }
+    },
+    "required": [
+      "patch"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "apply_patch.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

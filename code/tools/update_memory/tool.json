@@ -1,0 +1,20 @@
+{
+  "name": "update_memory",
+  "description": "Remember/correct/forget grounded durable facts in memory.md. Replace complete Markdown under 4,000 characters; preserve unrelated facts, exclude secrets/transcripts, # Memory clears it. Optional guide: memory-use.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "content"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "update_memory.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

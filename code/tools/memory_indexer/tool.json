@@ -1,0 +1,143 @@
+{
+  "name": "memory_indexer",
+  "description": "SQLite memory: pending/read/commit index originals; current gives active-chat indices; remember saves facts. questions lists clarifications. correct atomically saves one latest-user-quoted memory, retires supersede_ids and resolves question_ids. defer(question_ids) keeps questions open and saves nothing; historical(id) archives an experimental record. supersede/forget retire records.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "current",
+          "read",
+          "commit",
+          "remember",
+          "correct",
+          "questions",
+          "defer",
+          "historical",
+          "supersede",
+          "forget"
+        ]
+      },
+      "session": {
+        "type": "string"
+      },
+      "source_hash": {
+        "type": "string"
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "id": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "replacement_id": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "supersede_ids": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "question_ids": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "memories": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "properties": {
+            "information": {
+              "type": "string"
+            },
+            "context": {
+              "type": "string"
+            },
+            "keywords": {
+              "type": "string"
+            },
+            "event_date": {
+              "type": "string"
+            },
+            "entry_index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "quote": {
+              "type": "string"
+            },
+            "historical": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "information",
+            "context",
+            "keywords",
+            "event_date",
+            "entry_index",
+            "quote",
+            "historical"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "questions": {
+        "type": "array",
+        "maxItems": 3,
+        "items": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string"
+            },
+            "conflicting_ids": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "required": [
+            "question",
+            "conflicting_ids"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "memory_indexer.ts",
+  "defaults": {
+    "enabled": true,
+    "batch_sections": 5,
+    "excluded_session_prefixes": [
+      "demo",
+      "smoke",
+      "layout-live-smoke",
+      "restructure-smoke",
+      "memory-startup-smoke"
+    ],
+    "rate_limit_retries": 2,
+    "retry_delay_seconds": 15
+  }
+}

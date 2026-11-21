@@ -1,0 +1,33 @@
+'use strict';
+// Small reusable widgets, not an editor. Layout identity and preferences are
+// independent of conversation content and server metadata.
+window.AugmentWidgets=(()=>{
+ const registry=Object.freeze([{id:'conversations',element:'sessions-panel',title:'Conversations'},{id:'activity',element:'activity-panel',title:'Activity'}].map(Object.freeze));
+ for(const item of registry){const el=document.getElementById(item.element);if(el)el.dataset.widgetId=item.id;}
+ const load=key=>{try{const v=JSON.parse(localStorage.getItem(key)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch{return {};}};
+ const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
+ const acknowledgements=load('augment-web-completions'),expansions=load('augment-widget-activity-expansion');
+ function conversations(box,sessions,selected,{select,menu}){
+  const liveIDs=new Set(sessions.map(s=>s.id));for(const id of Object.keys(acknowledgements))if(!liveIDs.has(id))delete acknowledgements[id];
+  for(const session of sessions){const completed=session.completed||0;if(!Number.isSafeInteger(acknowledgements[session.id])||session.id===selected)acknowledgements[session.id]=completed;}
+  save('augment-web-completions',acknowledgements);
+  const stamp=JSON.stringify([selected,sessions.map(s=>[s.id,s.title,s.busy,s.completed,acknowledgements[s.id]])]);if(box.dataset.revision===stamp)return;
+  const focused=document.activeElement?.dataset.sessionId;box.replaceChildren();
+  for(const session of sessions){const button=document.createElement('button');button.dataset.sessionId=session.id;button.className=session.id===selected?'selected':!session.busy&&(session.completed||0)>acknowledgements[session.id]?'unseen':'';button.classList.toggle('busy',Boolean(session.busy));button.setAttribute('aria-current',String(session.id===selected));button.textContent=session.title;button.title=session.title;button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-label',session.title+(session.busy?' — working':button.classList.contains('unseen')?' — completed, unread':''));button.onclick=()=>select(session.id);button.oncontextmenu=event=>{event.preventDefault();menu(session,button,event.clientX,event.clientY);};button.onkeydown=event=>{if(event.key==='F2'||event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();menu(session,button);}};box.append(button);if(focused===session.id)button.focus();}
+  box.dataset.revision=stamp;
+ }
+ function activity(box,events,sessionID){
+  const stamp=JSON.stringify([sessionID,events]);if(box.dataset.revision===stamp)return;
+  // Save before replacing nodes too: native toggle events can be queued.
+  for(const detail of box.querySelectorAll('details[data-key]'))expansions[detail.dataset.key]=detail.open;
+  const scroll=box.scrollTop;box.replaceChildren();
+  for(const [index,event] of [...events].reverse().entries()){
+   const key=sessionID+':'+(event.id||event.name+':'+(events.length-1-index)),detail=document.createElement('details');detail.dataset.key=key;detail.className='tool-record '+event.status;detail.open=expansions[key]??true;
+   detail.ontoggle=()=>{if(!detail.isConnected)return;expansions[key]=detail.open;const keys=Object.keys(expansions);for(const old of keys.slice(0,Math.max(0,keys.length-2000)))delete expansions[old];save('augment-widget-activity-expansion',expansions);};
+   const summary=document.createElement('summary');summary.textContent=event.name+' · '+event.status;detail.append(summary);
+   for(const [label,value] of [['Input',event.input],['Output',event.output]]){if(!value)continue;const h=document.createElement('h3'),pre=document.createElement('pre');h.textContent=label;pre.textContent=value;detail.append(h,pre);}box.append(detail);
+  }
+  if(!box.children.length){const p=document.createElement('p');p.textContent='Tool activity will appear here.';box.append(p);}box.dataset.revision=stamp;box.scrollTop=scroll;save('augment-widget-activity-expansion',expansions);
+ }
+ return Object.freeze({registry,conversations,activity});
+})();

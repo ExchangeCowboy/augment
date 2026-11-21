@@ -1,0 +1,14 @@
+{
+  "name": "complete_onboarding",
+  "description": "Persist first_run = false after personal onboarding is complete. Requires the current personal-onboarding skill in this turn.",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "entry": "complete_onboarding.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

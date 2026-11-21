@@ -1,0 +1,38 @@
+{
+  "name": "augment",
+  "version": "0.12.0-alpha",
+  "private": true,
+  "description": "A small, inspectable agent harness with explicit tools and on-demand skills.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "install:local": "node development/install-local.ts",
+    "package:local": "python3 development/build-release.py",
+    "start": "node app/cli.ts",
+    "demo": "node app/cli.ts --demo",
+    "test": "node --test development/tests/core.test.ts",
+    "check": "tsc --project development/tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  },
+  "overrides": {
+    "undici": "7.30.1"
+  },
+  "dependencies": {
+    "@a2a-js/sdk": "1.3.0",
+    "@mozilla/readability": "^0.6.0",
+    "@openai/codex": "0.170.0",
+    "cheerio": "^1.2.0",
+    "electron": "45.2.1",
+    "jsdom": "^29.1.1",
+    "openai": "^7.47.0",
+    "smol-toml": "^1.9.1",
+    "ws": "^8.22.1",
+    "zipcode-to-timezone": "0.0.9"
+  }
+}

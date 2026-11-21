@@ -1,0 +1,31 @@
+{
+  "name": "web_read",
+  "description": "Fetch public HTML/plain text, title, final URL, and bounded links. No scripts/login; next_offset continues via a fresh fetch. Optional guide: web-research.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Optional UTF-16 text offset; starts at 0."
+      }
+    },
+    "required": [
+      "url"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "web_read.ts",
+  "defaults": {
+    "enabled": true,
+    "timeout_ms": 15000,
+    "max_bytes": 2000000,
+    "max_characters": 16000,
+    "link_limit": 30
+  }
+}
