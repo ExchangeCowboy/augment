@@ -32,6 +32,7 @@
     "jsdom": "^29.1.1",
     "openai": "^7.47.0",
     "smol-toml": "^1.9.1",
+    "ssh2": "1.17.0",
     "ws": "^8.22.1",
     "zipcode-to-timezone": "0.0.9"
   }

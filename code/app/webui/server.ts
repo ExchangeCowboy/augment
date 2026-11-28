@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir, rename, readdir, stat } from 'node:fs/promi
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { receipts, closeReviews, scheduleReviews } from "../skill-learning.ts";
 import { Agent } from '../agent.ts';
 import { Skills } from '../skills.ts';
 import { Tools } from '../tools.ts';
@@ -20,12 +21,10 @@ import type { Entry } from '../types.ts';
 import { projectActivity } from './activity.ts';
 import { messageTime, timedHistory, type MessageTime } from './message-times.ts';
 import { parse as parseToml } from '../dependencies/toml.ts';
-import { validateAgentId } from '../../tools/a2a/events.ts';
 import {widgetSettings,validateSettings} from './widget-settings.ts';
 import {effectSettings,validateEffects} from './effect-settings.ts';
-import {startPassiveSync} from '../../tools/a2a/passive-sync.ts';
-import {communicationPage} from './communications.ts';
 import {ModRegistry} from '../mods.ts';
+import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
 
 export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -44,11 +43,11 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const network=await loadWebUIConfig(join(dataRoot,'config'));
  const auth=await ownerAuth(join(dataRoot,'config'),network.sessionSeconds);
  const authorities=new Set(network.allowedHosts);
- const mods=options.mods??new ModRegistry(join(root,'Mods'),join(dataRoot,'config'));
+ const mods=options.mods??new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
  const directory=join(dataRoot,'memory','webui');await mkdir(directory,{recursive:true,mode:0o700});
  const preferences=widgetSettings(directory,new Set(mods.allWidgetIds()));
  const effects=effectSettings(directory);
- const sessions=new Sessions(join(dataRoot,'memory','history'));
+ const sessions=new Sessions(join(dataRoot,'app','metrics'));
  let lifecycleTools:Tools;
  // One admission queue includes capacity, shared hooks and persistence. A failed
  // hook reserves no session; rejection must not poison subsequent admissions.
@@ -83,32 +82,32 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   return value as Record<string,unknown>;
  }
  const loadHistory=async(id:string)=>{
-  if((await stat(sessions.path(id))).size>8_000_000)fail(409,'Session history limit reached; create a new conversation');
   return sessions.load(id);
  };
  const visibleMetadata=(m:Metadata)=>{const {messageTimes,...visible}=m;return {...visible,busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
- const details=async(m:Metadata)=>{const live=active.get(m.id),history=await loadHistory(m.id);return {...visibleMetadata(m),history:timedHistory(history,live?live.messageTimes:m.messageTimes),preview:live?.preview??null,events:live?.events??[],activity:projectActivity(live?.history??history),currentTool:live?.currentTool??null};};
+ const details=async(m:Metadata)=>{const live=active.get(m.id),history=await loadHistory(m.id);return {...visibleMetadata(m),skillChanges:receipts(dataRoot,m.id),history:timedHistory(history,live?live.messageTimes:m.messageTimes),preview:live?.preview??null,events:live?.events??[],activity:projectActivity(live?.history??history),currentTool:live?.currentTool??null};};
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
   const check=()=>{if(live.controller.signal.aborted)throw new Error('Turn interrupted. Completed actions are not undone.');};
   try {
    const harness=await loadHarness(join(root,'app','prompts','harness.md'));
    const compactionHarness=await loadHarness(join(root,'app','prompts','compaction.md'));
-   const memoryHarness=await loadHarness(join(root,'tools','memory_indexer','memory-extraction.md'));
-   const original=options.providerFactory?.()??createProvider(config.provider,{harness,compactionHarness,memoryHarness});
-   live.provider=original;check();await original.ready?.();check();
+   const reviewHarness=await loadHarness(join(root,'app/prompts/skill-review-harness.md'));
+   const original=options.providerFactory?.()??createProvider(config.provider,{harness,compactionHarness});
+   live.provider=original;check();const readyTrace=new DiagnosticTrace(await lifecycleTools.diagnostics(),{sessionId:m.id,providerId:randomUUID()}),providerKind=options.providerFactory?'fixture':config.provider.type==='openai-compatible'?'http':'codex',readyStarted=performance.now();readyTrace.emit('provider_ready_started',{providerKind});try{await original.ready?.();readyTrace.emit('provider_ready_completed',{providerKind,durationMs:performance.now()-readyStarted});}catch(error){readyTrace.emit('provider_ready_failed',{providerKind,durationMs:performance.now()-readyStarted,error:safeDiagnosticError(error)});throw error;}check();
    // Onboarding is mutable lifecycle state, unlike restart-only runtime settings.
    const onboarding=(await loadConfig(join(dataRoot,'config','augment.toml'))).onboarding;
-   const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,memory:config.memory,search:config.search,webRead:config.web_read,firstRun:onboarding?.first_run,mods});
-   tools.memories.activeSession=m.id;sessions.experiences=tools.experiences;
+   const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:onboarding?.first_run,mods});
+   tools.sessionId=m.id;sessions.adapter=await tools.sessionPersistence();
    const originalExecute=tools.execute.bind(tools);
    tools.execute=async(name,args)=>{check();return originalExecute(name,args);};
-   const personality=()=>loadPersonality(join(dataRoot,'identity'),join(dataRoot,'memory','memory.md'));
+   const personality=()=>loadPersonality(join(dataRoot,'identity'));
    const history=await loadHistory(m.id);
    if(history.at(-1)?.role!=='user'||history.at(-1)?.content!==message)throw new Error('Admitted input changed; refusing execution');
-   history.pop(); // Agent.run appends the already durable admitted input exactly once.
+   const admittedInput=history.pop()!; // Preserve the persisted message ID while Agent.run appends this input exactly once.
    const replies:MessageTime[]=[];
    const agent=new Agent({provider:{async next(input){check();const result=await original.next(input);check();if(result.kind==='reply')replies.push(messageTime(history.length,{role:'assistant',content:result.message},new Date().toISOString()));return result;}},tools,history,personality:await personality(),refreshPersonality:personality,
+    reviewFactory:()=>options.providerFactory?.()??createProvider(config.provider,{harness,compactionHarness,dreamHarness:reviewHarness}),
     maxSteps:config.agent?.max_decisions,compactAt:config.context?.compact_at_characters,promptOverhead:Math.max(harness.length,compactionHarness.length),
     runtimeGuidance:{compacted:await loadGuidance(join(root,'app','prompts','runtime','compacted.md')),exhausted:await loadGuidance(join(root,'app','prompts','runtime','decision-limit.md'))},
     onEvent:(event:Event)=>{live.history=agent.history;if(event.type==='reply_preview'){live.preview=event.text.slice(0,64000);return;}live.preview=undefined;if(event.type==='tool_requested')live.currentTool=event.name;if(event.type==='tool_result')live.currentTool=undefined;live.events.push({type:event.type,...('name'in event?{name:event.name}:{}),...('phase'in event?{phase:event.phase}:{})});if(live.events.length>100)live.events.shift();},
@@ -116,18 +115,19 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    live.history=agent.history;
    // Each admitted input is durable before inference. No automatic replay after restart.
    try{
-    const usage=JSON.parse(await readFile(join(dataRoot,'memory','history',m.id+'.usage.json'),'utf8'));
+    const usage=JSON.parse(await readFile(join(dataRoot,'app','metrics',m.id+'.usage.json'),'utf8'));
     if(usage.version!==1||!Array.isArray(usage.runs))throw new Error('Invalid session usage');
     agent.runs=usage.runs;
    }catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
-   const turnStart=agent.history.length;
-   try {await agent.run(message);check();successful=!agent.history.slice(turnStart).some(entry=>{if(entry.role!=='tool')return false;try{return JSON.parse(entry.content).ok===false;}catch{return true;}});}
+   const turnStart=agent.history.length;let deliveredSuccessfully=false;
+   try {await agent.run(message,admittedInput);check();deliveredSuccessfully=true;successful=!agent.history.slice(turnStart).some(entry=>{if(entry.role!=='tool')return false;try{return JSON.parse(entry.content).ok===false;}catch{return true;}});}
    finally {
     // A provider reply can be withheld by native guards. Only label a reply that
     // actually entered history at that exact position, never an inferred old time.
     const delivered=replies.filter(time=>{const entry=agent.history[time.index];return entry?.role==='assistant'&&messageTime(time.index,entry,time.at).key===time.key;});
     m.messageTimes=[...(m.messageTimes??[]),...delivered];
     await sessions.save(m.id,agent.history,agent.runs);
+    tools.frontendDelivery('webui',deliveredSuccessfully?'completed':'failed',deliveredSuccessfully&&delivered.length?agent.history.at(-1)?.content.length:undefined);
    }
   }catch(error){m.error=live.controller.signal.aborted?'Turn interrupted. Completed actions are not undone.':'Turn failed. Inspect conversation and local provider setup before retrying.';}
   finally {
@@ -178,8 +178,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     const query=new URL(path,'http://local').searchParams;if([...query.keys()].some(k=>!['before','limit','taskId'].includes(k))||[...query.keys()].some(k=>query.getAll(k).length!==1))fail(400,'Invalid communication query');
     if(query.has('limit')&&!/^\d{1,3}$/.test(query.get('limit')!))fail(400,'Invalid communication range');
     if(query.has('before')&&!/^[A-Za-z0-9_-]{1,256}$/.test(query.get('before')!))fail(400,'Invalid communication cursor');
-    const identity=parseToml(await readFile(join(dataRoot,'config','a2a.toml'),'utf8'));validateAgentId(identity.agent_id);
-    try{send(res,200,communicationPage(dataRoot,identity.agent_id as string,{channels:identity.backchatter_enabled===true&&identity.channels&&typeof identity.channels==='object'?Object.entries(identity.channels).filter(([,c])=>c&&typeof c==='object'&&Array.isArray((c as {members?:unknown}).members)&&((c as {members:string[]}).members).includes(identity.agent_id as string)).map(([id])=>id):[],...(query.has('before')?{before:/^\d{1,16}$/.test(query.get('before')!)?Number(query.get('before')):query.get('before')!}:{}),...(query.has('limit')?{limit:Number(query.get('limit'))}:{}),...(query.has('taskId')?{taskId:query.get('taskId')!}:{})}));}catch{fail(400,'Communication view unavailable or invalid range');}return;
+    try{const result=await mods.extension('webCommunication',lifecycleTools,query);if(result===undefined)fail(404,'Communication mod unavailable');send(res,200,result);}catch{fail(400,'Communication view unavailable or invalid range');}return;
    }
    if(path==='/api/effects'){
     if(req.method==='GET'){send(res,200,await effects.get());return;}
@@ -191,8 +190,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    }
    if(path==='/api/self'&&req.method==='GET'){
     // Only this installation's configured identity: no peer discovery or access.
-    const value=parseToml(await readFile(join(dataRoot,'config','a2a.toml'),'utf8'));validateAgentId(value.agent_id);
-    const peers=value.peers&&typeof value.peers==='object'&&!Array.isArray(value.peers)?Object.keys(value.peers):[];for(const id of peers)validateAgentId(id);send(res,200,{id:value.agent_id,agents:[{id:value.agent_id,self:true},...peers.sort().filter(id=>id!==value.agent_id).map(id=>({id,self:false}))]});return;
+    const value=await mods.extension('webIdentity',lifecycleTools);send(res,200,value??{id:'Augment',agents:[{id:'Augment',self:true}]});return;
    }
    if(path==='/api/sessions'){
     if(req.method==='GET'){send(res,200,{sessions:[...metadata.values()].map(visibleMetadata).sort((a,b)=>b.updated.localeCompare(a.updated))});return;}
@@ -270,8 +268,9 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   gate=new SessionGate(dataRoot);lease=gate.enterOwner();
   // No executable package state before bind, exclusive writer, recovery and
   // cooperative ownership all succeed. Hook failure uses the same cleanup.
-  lifecycleTools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,memory:config.memory,search:config.search,webRead:config.web_read,firstRun:config.onboarding?.first_run,mods});
+  lifecycleTools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:config.onboarding?.first_run,mods});
   await lifecycleTools.lifecycle('launch');
+  sessions.adapter=await lifecycleTools.sessionPersistence();
  }catch(error){
   closing=true;
   const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));
@@ -282,15 +281,25 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  }
  let closePromise:Promise<void>|undefined;
  ready=true;
- const communicationSync=startPassiveSync(dataRoot);
+ scheduleReviews({tools:lifecycleTools,session:'',history:[],factory:()=>{
+  if(options.providerFactory)return options.providerFactory();
+  let provider:Provider|undefined;
+  return {async next(input){
+   const [harness,compactionHarness,dreamHarness]=await Promise.all(['harness.md','compaction.md','skill-review-harness.md'].map(name=>loadHarness(join(root,'app/prompts',name))));
+   if(input.signal?.aborted)throw Error('Review cancelled.');
+   provider=createProvider(config.provider,{harness,compactionHarness,dreamHarness});return provider.next(input);
+  },async close(){await provider?.close?.();}};
+ },notice:()=>{},failure:()=>{}});
+ const communicationSync=await mods.extension<{close():Promise<void>}>("webSync",lifecycleTools);
  return {url,passwordFile:auth.passwordFile,close(){return closePromise??=(async()=>{
-  closing=true;await communicationSync.close();const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));
+  closing=true;await communicationSync?.close();const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));
   // Browsers may preconnect without sending any HTTP headers. Idle HTTP cleanup
   // alone leaves those sockets alive until the header timeout (and delays exit).
   server.closeAllConnections();await Promise.allSettled([...requests]);
   for(const live of active.values())live.controller.abort();
   await Promise.allSettled([...active.values()].map(l=>l.provider?.close?.()));
   await Promise.allSettled([...active.values()].map(l=>l.promise));await stopped;
+  await closeReviews(dataRoot);
   auth.close();if(lease)gate?.leaveOwner(lease);gate?.close();lock?.exec('ROLLBACK');lock?.close();
  })();}};
 }

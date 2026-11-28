@@ -1,32 +1,27 @@
-"""Actual in-place installer PTY regression; no auth/model/service calls."""
-import sys, shutil, tempfile, os
+"""Actual native harness registration: stock/modified defaults, no auth/model/service."""
+import sys, shutil, tempfile, os, json
 from pathlib import Path
-root=Path(__file__).resolve().parents[3]
-sys.path.insert(0,str(root/'testing/results/installer'))
-from pty_harness import Terminal, env_for, configure, NODE
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'distribution'))
+from exercise_config import Terminal
+source=Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory(prefix='installer-inplace-') as directory:
- product=Path(directory)
- for name in ['app','tools','Mods','config','identity','skills']:
-  shutil.copytree(root/'code'/name,product/name,ignore=shutil.ignore_patterns('node_modules','logs','temp','runtime','__pycache__'))
- (product/'node_modules').symlink_to(root/'code/node_modules',target_is_directory=True)
- (product/'memory').mkdir();shutil.copy2(root/'code/memory/memory.md',product/'memory/memory.md')
- (product/'home').mkdir()
+ home=Path(directory);product=home/'.augment';product.mkdir()
+ for name in ['app','tools','mods','config','identity','skills']:
+  shutil.copytree(source/name,product/name,ignore=shutil.ignore_patterns('node_modules','logs','temp','runtime','__pycache__','.shipped-guides.json'))
+ (product/'node_modules').symlink_to(source/'node_modules',target_is_directory=True)
  stock=len(sys.argv)>1 and sys.argv[1]=='stock'
- expected=[('dream',True),('run_command',True),('cortex',False),('a2a',False)] if stock else [('dream',False),('run_command',False),('cortex',True),('a2a',True)]
- before={}
  if not stock:
-  for name,enabled in expected:
+  for name,value in [('dream',False),('cortex',False)]:
    file=product/f'config/{name}.toml'
-   import re
-   file.write_text('# Owner comment retained\n'+re.sub(r'(?m)^enabled\s*=\s*(true|false)',f'enabled = {str(enabled).lower()}',file.read_text()))
-   before[name]=file.read_bytes()
- t=Terminal([NODE+'/node',str(product/'app/install.ts')],env_for(product),product/'pty.log')
- try:
-  configure(t)
-  t.expect(r'Run Augment as a service\? \(Y/n\)')
-  for name,enabled in expected:
-   text=(product/f'config/{name}.toml').read_text()
-   assert f'enabled = {str(enabled).lower()}' in text,(name,text,t.text)
-   if not stock:assert (product/f'config/{name}.toml').read_bytes()==before[name],name
-  print('In-place stock defaults verified' if stock else 'In-place modified config bytes preserved after accepting defaults and Save=yes')
- finally:t.close()
+   file.write_text('# Owner comment retained\nenabled = '+str(value).lower()+'\n')
+ before={p.name:p.read_bytes() for p in (product/'config').glob('*.toml')}
+ env={**os.environ,'HOME':str(home),'XDG_CONFIG_HOME':str(home/'.config')};env.pop('AUGMENT_DATA_DIR',None)
+ t=Terminal([shutil.which('node'),product/'app/install.ts'],env)
+ output=t.finish()
+ assert (product/'.augment-installation.json').is_file()
+ assert (home/'.local/bin/augment').is_file()
+ for name,data in before.items():assert (product/'config'/name).read_bytes()==data,name
+ assert not (home/'.config/systemd/user/augment.service').exists()
+ assert not (product/'memory').exists()
+ assert 'Provider' not in output and 'service?' not in output
+ print('Native harness registers PATH and ownership without changing '+('stock' if stock else 'owner-modified')+' configuration or contacting providers/services')

@@ -35,7 +35,7 @@ test('pending widget commits freeze all mutation paths and failed commits retain
 });
 
 test('authenticated passive export racing committed SendMessage receipt never freezes a null shared task association',async(t)=>{
- const {A2AServer}=await load('tools/a2a/server.ts'),{A2AClient}=await load('tools/a2a/client.ts'),{communicationPage}=await load('app/webui/communications.ts');
+ const {A2AServer}=await load('mods/a2a/tools/a2a/server.ts'),{A2AClient}=await load('mods/a2a/tools/a2a/client.ts'),{communicationPage}=await load('mods/a2a/communication-page.ts');
  const data=await mkdtemp(join(tmpdir(),'quality-task-binding-'));const env={Sender:'synthetic-sender',Receiver:'synthetic-receiver',Observer:'synthetic-observer'};
  const cfg=(id:string,peers:Record<string,string>)=>({enabled:true,inbound_enabled:true,backchatter_enabled:true,agent_id:id,bind_host:'127.0.0.1',bind_port:0,incoming_policy:'isolated_while_interactive',max_workers:1,channels:{Review:{members:['Sender','Receiver','Observer']}},peers:Object.fromEntries(Object.entries(peers).map(([name,url])=>[name,{agent_id:name,url,protocol_version:'1.0',credential_env:id,inbound_credential_env:name,channels:['Review']}]))});
  let receiver:any,senderServer:any,sender:any,observer:any,release:any,pendingSend:any;const nativeFetch=globalThis.fetch;

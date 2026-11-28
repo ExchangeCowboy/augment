@@ -1,10 +1,10 @@
-import { readdirSync, readFileSync, mkdirSync, writeFileSync, lstatSync, realpathSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync, copyFileSync, mkdirSync, writeFileSync, lstatSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse, stringify } from "smol-toml";
 import type { Arguments, ToolResult, ToolSpec } from "./types.ts";
 import type { Tools } from "./tools.ts";
-import { parseA2AConfig } from "../tools/a2a/config.ts";
+import { legacyToolNames } from "./tool-aliases.ts";
 
 type Manifest = ToolSpec & { entry: string; defaults: Record<string, unknown> };
 type ToolModule = { execute(context: Tools, args: Arguments): Promise<ToolResult> };
@@ -37,6 +37,11 @@ export class ToolRegistry {
       const path = join(folder,manifest.entry);
       if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink() || !realpathSync(path).startsWith(realpathSync(folder)+sep)) throw new Error(`Tool entry escapes its directory: ${child.name}.`);
       const configFile = join(configRoot, `${manifest.name}.toml`);
+      const oldName=legacyToolNames[manifest.name];
+      if(oldName && !existsSync(configFile) && existsSync(join(configRoot,`${oldName}.toml`))){
+        const legacy=join(configRoot,`${oldName}.toml`);if(lstatSync(legacy).isSymbolicLink()||!lstatSync(legacy).isFile())throw Error("Invalid legacy skill reader settings.");
+        copyFileSync(legacy,configFile);
+      }
       try { writeFileSync(configFile, `# ${manifest.name} settings. Existing settings are never overwritten.\n${stringify(manifest.defaults as Parameters<typeof stringify>[0])}`, { flag: "wx", mode: 0o600 }); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
       if (lstatSync(configFile).isSymbolicLink() || !lstatSync(configFile).isFile()) throw new Error(`Tool config symlink or invalid file: ${manifest.name}.`);
@@ -48,8 +53,14 @@ export class ToolRegistry {
         if (Array.isArray(expected) ? !Array.isArray(actual) || !actual.every(v=>typeof v==="string") : typeof actual !== typeof expected) throw new Error(`Invalid ${manifest.name} setting: ${key}.`);
       }
       const config={...manifest.defaults,...supplied};
-      if(manifest.name==="a2a")parseA2AConfig(stringify(config as Parameters<typeof stringify>[0]));
-      if (manifest.name==="dream" && (!Number.isSafeInteger(config.max_batches) || Number(config.max_batches)<1)) throw new Error("dream.max_batches must be a positive safe integer.");
+      if(manifest.name==="remember"){
+        if(!['economy','unlimited'].includes(String(config.token_mode)))throw Error('remember.token_mode must be economy or unlimited.');
+        for(const key of ['user_updates','soul_updates','automatic_updates'])if(typeof config[key]!=='boolean')throw Error(`remember.${key} must be boolean.`);
+      }
+      if (manifest.name==="dream") {
+        if (!Number.isSafeInteger(config.max_batches) || Number(config.max_batches)<1) throw new Error("dream.max_batches must be a positive safe integer.");
+        if (!Number.isSafeInteger(config.timeout_seconds) || Number(config.timeout_seconds)<1 || Number(config.timeout_seconds)>3600) throw new Error("dream.timeout_seconds must be an integer from 1 to 3600.");
+      }
       if (this.entries.has(manifest.name)) throw new Error(`Duplicate tool registration collision: ${manifest.name}.`);
       this.entries.set(manifest.name,{manifest,path,config});
     }

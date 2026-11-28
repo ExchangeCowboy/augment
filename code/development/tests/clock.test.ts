@@ -1,3 +1,5 @@
+import {RememberStore} from "../../mods/remember/store.ts";
+import {DatabaseSync} from "node:sqlite";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, readFile, writeFile, rm, mkdir, cp, readdir } from "node:fs/promises";
@@ -12,7 +14,7 @@ import { TOOL_NAMES, parseConfig } from "../../app/config.ts";
 import { runSetup } from "../../app/setup.ts";
 import { createHash } from "node:crypto";
 
-test("installation upgrades only the byte-exact former onboarding default, preserving owner-edited skills",async()=>{
+test("installation retires the old onboarding guide while preserving owner content inert",async()=>{
   const root=await mkdtemp(join(tmpdir(),"augment-clock-upgrade-"));
   try {
     for(const edited of [false,true]) {
@@ -24,16 +26,16 @@ test("installation upgrades only the byte-exact former onboarding default, prese
       await writeFile(join(stage,"skills","personal-onboarding","SKILL.md"),"new ZIP-aware onboarding");
       await writeFile(join(stage,"skills","personal-onboarding","previous-default.sha256"),createHash("sha256").update(old).digest("hex")+"\n");
       await preserveInstallation(installed,stage);
-      assert.equal(await readFile(join(stage,"skills","personal-onboarding","SKILL.md"),"utf8"),edited?owner:"new ZIP-aware onboarding");
+      assert.equal(await readFile(join(stage,"skills","personal-onboarding","SKILL.pre-mod.md"),"utf8"),edited?owner:"new ZIP-aware onboarding");
     }
   } finally { await rm(root,{recursive:true,force:true}); }
 });
 
 test("onboarding asks ZIP separately and documents real offline resolution and confirmation persistence",async()=>{
-  const skill=await readFile("skills/personal-onboarding/SKILL.md","utf8");
+  const skill=await readFile("app/prompts/onboarding.md","utf8");
   assert.match(skill,/ZIP code/);
   assert.match(skill,/resolve_zip/);
-  assert.match(skill,/save_user_timezone/);
+  assert.match(skill,/user_timezone/);
   assert.match(skill,/confirmed.*true/);
   assert.match(skill,/leading zeros/);
   assert.match(skill,/disabled/);
@@ -107,7 +109,7 @@ test("clock refresh lifecycle honors new-chat setting and disabled tools without
   },`enabled = ${enabled}\nrefresh_on_new = ${refresh}\n`);
   await fixture(async(root)=>{
     const toolRoot=join(root,"plugins"); await mkdir(join(toolRoot,"clock"),{recursive:true});
-    await cp("Mods/clock/tools/clock/tool.json",join(toolRoot,"clock","tool.json"));
+    await cp("mods/clock/tools/clock/tool.json",join(toolRoot,"clock","tool.json"));
     await writeFile(join(toolRoot,"clock","clock.ts"),'throw new Error("DISABLED MODULE IMPORTED");');
     const tools=new Tools({skills:new Skills(join(root,"skills"),join(root,"skills",".revisions")),cwd:root,toolRoot});
     assert.equal((await tools.execute("clock",{})).ok,false);
@@ -133,7 +135,7 @@ test("ZIP lookup stays offline, preserves leading zeros and requires confirmatio
     assert.equal(save.ok,true,JSON.stringify(save));
   }
   const user=await readFile(file,"utf8"); assert.ok(user.startsWith(original));
-  assert.equal(user.split("<!-- augment:user-timezone:start -->").length,2); assert.match(user,/01001/);
+  assert.equal(user,original); const zone=parseConfig((await import("smol-toml")).parse(await readFile(join(root,"config/augment.toml"),"utf8"))).user_timezone; assert.equal(zone?.zip,"01001"); assert.equal(zone?.timezone,"America/New_York");
   assert.equal((await tools.execute("clock",{action:"save_user_timezone",zip:"01001",timezone:"UTC-06:00",confirmed:true})).ok,false);
   const sample=await tools.execute("clock",{}); assert.equal((sample.data as any).user.timezone,"America/New_York");
   assert.match(await readFile(join(root,"identity","augment.md"),"utf8"),/User local time/);
@@ -141,7 +143,7 @@ test("ZIP lookup stays offline, preserves leading zeros and requires confirmatio
 
 test("clock renders different user/machine zones at the same instant with DST-aware IANA rules",()=>fixture(async(_root,tools)=>{
   assert.ok(tools.specs().some(t=>t.name==="clock"),"clock feature missing");
-  const { sampleTime }=await import("../../Mods/clock/tools/clock/clock.ts");
+  const { sampleTime }=await import("../../mods/clock/tools/clock/clock.ts");
   for(const [date,ny,az] of [["2026-01-15T12:00:00Z","07:00:00","05:00:00"],["2026-07-15T12:00:00Z","08:00:00","05:00:00"]]) {
     const sample=sampleTime(new Date(date),"America/New_York","America/Phoenix");
     assert.match(sample.machine.local,new RegExp(ny)); assert.match(sample.user!.local,new RegExp(az));
@@ -172,7 +174,7 @@ registerHooks({load(url, context, nextLoad) {
   };
   return nextLoad(url, context);
 }});`);
-  await writeFile(join(root,"config","augment.toml"),'webui=false\n[onboarding]\nfirst_run=false\n');
+  await writeFile(join(root,"config","augment.toml"),'webui=false\n[provider]\ntype="codex"\n[onboarding]\nfirst_run=false\n');
   const child=spawn(process.execPath,["--import",preload,"app/cli.ts",...(avatar?["--avatar-stdio"]:[])],{
     env:{...process.env,AUGMENT_DATA_DIR:root},stdio:["pipe","pipe","pipe"]
   });
@@ -193,11 +195,11 @@ registerHooks({load(url, context, nextLoad) {
     send("REVIEW_PRE_NEW_HISTORY");
     await waitFor(()=>ready()===2);
     const directory=join(root,"memory","history");
-    const transcripts=async()=> (await readdir(directory)).filter(name=>name.endsWith(".json")&&!name.endsWith(".usage.json")).sort();
+    const transcripts=async()=>{const db=new DatabaseSync(join(root,"memory/mainmemory.db"),{readOnly:true});try{return db.prepare("SELECT id FROM sessions ORDER BY id").all().map(v=>String(v.id));}finally{db.close();}};
     const before=await transcripts(); assert.equal(before.length,1);
-    const original=await readFile(join(directory,before[0]),"utf8");
+    const original=JSON.stringify(await new RememberStore(root).load(before[0]));
     assert.match(original,/REVIEW_PRE_NEW_HISTORY/);
-    assert.match(original,/Augment command runner works/);
+    assert.match(original,/Offline demo: skill reader is disabled/);
     const identityFile=join(root,"identity","augment.md");
     const broken=(await readFile(identityFile,"utf8")).replace("<!-- augment:clock:end -->","");
     await writeFile(identityFile,broken);
@@ -215,7 +217,7 @@ registerHooks({load(url, context, nextLoad) {
     assert.equal(await readFile(identityFile,"utf8"),broken,"failed refresh must preserve identity bytes");
     const after=await transcripts();
     assert.deepEqual(after,before,"failed /new must not allocate a transcript or relabel old history");
-    const history=await readFile(join(directory,before[0]),"utf8");
+    const history=JSON.stringify(await new RememberStore(root).load(before[0]));
     assert.match(history,/REVIEW_PRE_NEW_HISTORY/);
     if(avatar) assert.equal(history,original,"fatal avatar exit must save under the existing session");
     else assert.match(history,/REVIEW_AFTER_FAILED_NEW/,"console continuation must stay in the existing session");

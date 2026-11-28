@@ -1,0 +1,16 @@
+{
+  "name": "clock",
+  "description": "Sample actual host-local date/time and detected machine timezone; refresh the labeled sampled-time block in identity/augment.md. resolve_zip uses an offline US ZIP database to propose a user IANA timezone, never the machine timezone. Always ask the user to confirm the zone (ZIPs can be ambiguous or stale); save_user_timezone persists only an explicitly confirmed ZIP and IANA zone in config/augment.toml [user_timezone] (separate from editable identity). Invalid/unresolved ZIPs require clarification, not guessing. Never changes the system timezone.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": { "type": "string", "enum": ["sample", "resolve_zip", "save_user_timezone"] },
+      "zip": { "type": "string", "description": "Five-digit US ZIP, retaining leading zeros." },
+      "timezone": { "type": "string", "description": "User-confirmed IANA timezone, not a fixed UTC offset." },
+      "confirmed": { "type": "boolean", "description": "True only after the user explicitly confirms this ZIP/timezone pairing." }
+    },
+    "additionalProperties": false
+  },
+  "entry": "clock.ts",
+  "defaults": { "enabled": true, "refresh_on_new": true }
+}

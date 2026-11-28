@@ -1,0 +1,6 @@
+Id = "skill-management"
+FriendlyName = "Skill Management"
+FriendlyDescription = "Instructions for authoring, maintaining and using custom skills with ordinary file and command tools."
+AugmentVersion = "1.0"
+Version = "0.1.0"
+Skills = true

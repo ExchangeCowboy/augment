@@ -1,0 +1,100 @@
+{
+  "tools": {
+    "a2a": [
+      "tools/a2a/passive-sync.ts",
+      "tools/a2a/runner.ts",
+      "tools/a2a/events.ts",
+      "tools/a2a/backchatter.ts",
+      "tools/a2a/server.ts",
+      "tools/a2a/communications.ts",
+      "tools/a2a/provider.ts",
+      "tools/a2a/a2a.ts",
+      "tools/a2a/full-messages.ts",
+      "tools/a2a/store.ts",
+      "tools/a2a/inbox.ts",
+      "tools/a2a/client.ts",
+      "tools/a2a/config.ts",
+      "tools/a2a/tool.json",
+      "tools/a2a/teaching-content.ts"
+    ],
+    "run-command": [
+      "tools/run_command/run-command.ts",
+      "tools/run_command/run_command.ts",
+      "tools/run_command/tool.json"
+    ],
+    "edit-file": [
+      "tools/apply_patch/apply_patch.ts",
+      "tools/apply_patch/apply-patch.ts",
+      "tools/apply_patch/tool.json"
+    ],
+    "teach-agent": [
+      "tools/teach/store.ts",
+      "tools/teach/teach.ts",
+      "tools/teach/tool.json"
+    ],
+    "update-soul": [
+      "tools/update_soul/update_soul.ts",
+      "tools/update_soul/update-soul.ts",
+      "tools/update_soul/tool.json"
+    ],
+    "update-user": [
+      "tools/update_user/update_user.ts",
+      "tools/update_user/tool.json"
+    ],
+    "onboarding": [
+      "tools/complete_onboarding/complete_onboarding.ts",
+      "tools/complete_onboarding/complete-onboarding.ts",
+      "tools/complete_onboarding/tool.json",
+      "mods/onboarding/mod.ts",
+      "mods/onboarding/mod.toml",
+      "mods/onboarding/tools/onboarding-tool/complete_onboarding.ts",
+      "mods/onboarding/tools/onboarding-tool/complete-onboarding.ts",
+      "mods/onboarding/tools/onboarding-tool/tool.json"
+    ]
+  },
+  "guides": {
+    "skills/command-runner-use/SKILL.md": {
+      "mod": "run-command",
+      "sha256": "d969be193a9ca04732f36c6e6f40672984d4f6dc278ae38597e5e0aaca3b5b38"
+    },
+    "skills/reading-output/SKILL.md": {
+      "mod": "run-command",
+      "sha256": "ba9976fe4286476c157c8496ff9dbd61048404744c6da8fb3558432c016c4d44"
+    },
+    "skills/apply-patch-use/SKILL.md": {
+      "mod": "edit-file",
+      "sha256": "9e8d00611899b9617f84ed90d157e388cb92e528b08af8a8cc6a5cfa08587e3c"
+    },
+    "skills/augment-teach/SKILL.md": {
+      "mod": "teach-agent",
+      "sha256": "2315fbec4e3a60188c0f0a21d30362cf84f2e3e93ca6075c7f29976280699630"
+    },
+    "skills/personal-onboarding/SKILL.md": {
+      "mod": "onboarding",
+      "sha256": "4d6acd9d41d25b84d28f448c5b2d9606a6cef67be51de57674d9cc675472a9d5"
+    },
+    "tools/a2a/peer-task.md": {
+      "mod": "a2a",
+      "sha256": "e88b0b8bf1074f5ee593b7a45d8fe4be6d864c4066de4ac33ae34bc177bdf670"
+    },
+    "tools/a2a/peer-harness.md": {
+      "mod": "a2a",
+      "sha256": "39cab63bd4a9bf4564d437e16dce61770e0df44ccc90b619aae568d7c7101beb"
+    },
+    "tools/a2a/a2a.md": {
+      "mod": "a2a",
+      "sha256": "6224e3584fc898c496f172eac03ba382c956a56fe8b1db37653d630efc1b84c9"
+    },
+    "mods/onboarding/skills/onboarding-skill/SKILL.md": {
+      "mod": "onboarding",
+      "sha256": "d50e495f5b5ff217144b33cdedf9e806ff59ede2c299fbdab6957cd8afd7adac"
+    }
+  },
+  "retiredApp": [
+    "app/a2a-cli.ts",
+    "app/a2a-service.ts",
+    "app/backchatter-cli.ts",
+    "app/webui/communications.ts",
+    "app/dependencies/a2a.ts"
+  ]
+}

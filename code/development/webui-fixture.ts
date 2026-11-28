@@ -17,7 +17,7 @@ let text=await readFile(config,'utf8');
 text=text.replace(/first_run\s*=\s*true/,'first_run = false');
 await writeFile(config,text);
 // Isolated fixture settings only; the real command-runner and skill dispatch remain enabled.
-for(const name of ['a2a','clock','memory_indexer','cortex'])await writeFile(join(fixture,'config',name+'.toml'),'enabled = false\n');
+for(const name of ['a2a','clock','cortex'])await writeFile(join(fixture,'config',name+'.toml'),'enabled = false\n');
 const app=installed?join(workspace,'augment','app','cli.ts'):join(source,'app','cli.ts');
 console.log(`Stock fixture: ${fixture}\nRuntime: ${app}`);
 const child=spawn(process.execPath,[app,'webui','--demo'],{env:{...process.env,AUGMENT_DATA_DIR:fixture},stdio:'inherit'});

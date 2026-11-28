@@ -1,0 +1,12 @@
+import {pathToFileURL} from 'node:url';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+const [product,root]=process.argv.slice(2);
+const {AccessPolicy,withAccessLock}=await import(pathToFileURL(join(product,'app/access.ts')));
+const {runCommand}=await import(pathToFileURL(join(product,'mods/run-command/tools/run-command/run-command.ts')));
+const policy=new AccessPolicy(root);
+const command=`printf sandbox-execution-ok; echo allowed > command-output; ! /bin/sh -c 'echo denied > ../config/denied'; ! /bin/sh -c 'echo denied > ../identity/augment.md'; ! /usr/bin/unshare -Ur /bin/true`;
+const result=await withAccessLock(root,true,()=>runCommand(command,join(root,'workspace'),10000,policy));
+assert.equal(result.ok,true,JSON.stringify(result));
+assert.match(result.data.stdout,/sandbox-execution-ok/);
+console.log(JSON.stringify({status:'PASS',actualRunCommand:result,policy:policy.settings}));

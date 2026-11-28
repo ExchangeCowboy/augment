@@ -25,18 +25,20 @@ when you judge that the current approach misses the mark. A successful day needs
 no rewrite. Explain the shortfall and the concrete improvement, not a stronger
 adjective. Soul is your self-authored character, not a prescribed generic role.
 
-Keep the complete Markdown file under **2,000 characters**, including headings
-and whitespace; aim comfortably below the limit. Store only enduring personality
+Keep the Markdown nonempty and focused; there is no hard character limit.
+Ordinary model context-window constraints still apply. Store only enduring personality
 adjustments grounded in feedback or repeated experience. During onboarding, also
 consolidate confirmed context about who you and the user are and how you work
 together: names, lasting priorities, and relationship expectations. Keep these
 character takeaways compact in the soul. Knowledge about the user belongs in
-user.md through update_user; practical quick context belongs in memory.md.
+user.md through update-user; practical facts belong in remember, not identity instructions.
 Task details, transcripts,
 temporary moods, credentials, and implementation instructions belong elsewhere.
 
-Use `update_soul` with the complete replacement text. The tool enforces the size
-limit and requires this skill's current version to be loaded in this turn. Review
+For an agreed personal name, preserve a single `Name: <personal name>` line in soul.md. The TUI reads this field (legacy explicit “Your/My name is …” prose also works); do not use an A2A ID or the owner’s name as your personal label.
+
+Use `update-soul` with the complete replacement text. The tool rejects empty
+content and requires this skill's current version to be loaded in this turn. Review
 the tool result; an accepted edit is applied to subsequent model requests. If
 there is no meaningful improvement, leave the file unchanged.
 

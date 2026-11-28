@@ -5,9 +5,9 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { A2AClient } from "../../tools/a2a/client.ts";
-import { parseA2AConfig } from "../../tools/a2a/config.ts";
-import { execute } from "../../tools/a2a/a2a.ts";
+import { A2AClient } from "../../mods/a2a/tools/a2a/client.ts";
+import { parseA2AConfig } from "../../mods/a2a/tools/a2a/config.ts";
+import { execute } from "../../mods/a2a/tools/a2a/a2a.ts";
 
 const configText = `enabled = true
 inbound_enabled = false

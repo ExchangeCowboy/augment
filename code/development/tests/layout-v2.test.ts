@@ -8,23 +8,25 @@ import { runSetup } from "../../app/setup.ts";
 
 test("setup writes tool switches in individual configs, not augment.toml", async () => fixture(async root => {
   await initializeData(resolve("."),root);
+  await writeFile(join(root,"config/mods.toml"),'[mods]\nrun-command = true\n');
   const saved=await runSetup(join(root,"config","augment.toml"),async question=>{
-    if (question.startsWith("Enable run_command")) return "no";
+    if (question.startsWith("Enable run-command")) return "no";
     if (question.startsWith("Save")) return "yes";
     return "";
   },()=>{});
   assert.equal(saved,true);
   assert.doesNotMatch(await readFile(join(root,"config","augment.toml"),"utf8"),/^\[tools\]/m);
-  assert.match(await readFile(join(root,"config","run_command.toml"),"utf8"),/enabled = false/);
+  assert.match(await readFile(join(root,"config","run-command.toml"),"utf8"),/enabled = false/);
 }));
 
 test("setup handles indented and quoted enabled settings", async () => fixture(async root => {
   await initializeData(resolve("."),root);
+  await writeFile(join(root,"config/mods.toml"),'[mods]\nrun-command = true\n');
   await writeFile(join(root,"config","run_command.toml"),'# custom formatting\n  "enabled" = true\n');
-  await runSetup(join(root,"config","augment.toml"),async question=>question.startsWith("Enable run_command") ? "no" : question.startsWith("Save") ? "yes" : "",()=>{});
+  await runSetup(join(root,"config","augment.toml"),async question=>question.startsWith("Enable run-command") ? "no" : question.startsWith("Save") ? "yes" : "",()=>{});
   const { ToolRegistry }=await import("../../app/tool-registry.ts");
-  const registry=new ToolRegistry(resolve("tools"),join(root,"config"));
-  assert.equal(registry.enabled("run_command"),false);
+  const registry=new ToolRegistry([resolve("tools"),resolve("mods/run-command/tools")],join(root,"config"));
+  assert.equal(registry.enabled("run-command"),false);
 }));
 
 test("code refresh retains learned skills, workspace and custom tools",async()=>fixture(async root=>{
@@ -42,7 +44,7 @@ test("code refresh retains learned skills, workspace and custom tools",async()=>
   const { preserveInstallation }=await import("../../app/installation-state.ts");
   await preserveInstallation(installed,stage);
   assert.equal(await readFile(join(stage,"skills","custom","SKILL.md"),"utf8"),"learned");
-  assert.equal(await readFile(join(stage,"skills","builtin","SKILL.md"),"utf8"),"owner edit");
+  assert.equal(await readFile(join(stage,"skills","custom","builtin","SKILL.md"),"utf8"),"owner edit");
   assert.equal(await readFile(join(stage,"workspace","draft.txt"),"utf8"),"work");
   assert.equal(await readFile(join(stage,"tools","custom","custom.ts"),"utf8"),"custom tool");
   assert.equal(await readFile(join(stage,"tools","dream","dream.ts"),"utf8"),"new code");
@@ -50,13 +52,14 @@ test("code refresh retains learned skills, workspace and custom tools",async()=>
 
 test("setup migrates a quoted legacy tools table",async()=>fixture(async root=>{
   await initializeData(resolve("."),root);
+  await writeFile(join(root,"config/mods.toml"),'[mods]\nrun-command = true\n');
   const file=join(root,"config","augment.toml");
   await writeFile(file,'["tools"]\nrun_command = false\n[provider]\ntype = "codex"\n');
-  await runSetup(file,async question=>question.startsWith("Enable run_command") ? "yes" : question.startsWith("Save") ? "yes" : "",()=>{});
+  await runSetup(file,async question=>question.startsWith("Enable run-command") ? "yes" : question.startsWith("Save") ? "yes" : "",()=>{});
   const { loadConfig }=await import("../../app/config.ts");
   const { ToolRegistry }=await import("../../app/tool-registry.ts");
   assert.deepEqual((await loadConfig(file)).tools,{});
-  assert.equal(new ToolRegistry(resolve("tools"),join(root,"config")).enabled("run_command"),true);
+  assert.equal(new ToolRegistry([resolve("tools"),resolve("mods/run-command/tools")],join(root,"config")).enabled("run-command"),true);
 }));
 
 test("failed configuration-set save restores already replaced files",async()=>fixture(async root=>{
@@ -81,7 +84,7 @@ async function fixture(run: (root: string) => Promise<void>) {
 test("single-root installation keeps belongings inside the product", async () => fixture(async root => {
   assert.equal(await dataDirectory(root), root);
   await initializeData(resolve("."), root);
-  for (const name of ["identity/soul.md", "identity/user.md", "identity/souloverride.md", "memory/memory.md", "memory/history", "memory/cortex", "memory/legacy", "app/logs", "app/temp", "workspace", "skills", "config/augment.toml"]) await access(join(root, name));
+  for (const name of ["identity/soul.md", "identity/user.md", "identity/souloverride.md",     "app/logs", "app/temp", "workspace", "skills", "config/augment.toml"]) await access(join(root, name));
   await writeFile(join(root,"workspace","owner.txt"),"keep");
   await writeFile(join(root,"identity","soul.md"),"# Soul\nOwner edited.");
   await initializeData(resolve("."), root);

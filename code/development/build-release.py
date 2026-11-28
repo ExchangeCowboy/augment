@@ -9,6 +9,9 @@ import json
 from pathlib import Path
 import shutil
 import tarfile
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_identity import identity
 
 
 def sha(path):
@@ -19,14 +22,30 @@ def excluded(relative):
     parts = relative.parts
     return (parts[:2] in [("app", "runtime"), ("app", "logs"), ("app", "temp")]
             or parts[:2] == ("config", "webui-auth")
+            or parts[:2] == ("config", "custom-api.key")
             or any(p in {"__pycache__", ".revisions", "revisions"} for p in parts))
 
 
-def build(workspace, output):
+def build(workspace, output, ledger=None, build_id=None):
     source, installed = workspace / "code", workspace / "augment"
+    if (ledger is None) != (build_id is None):
+        raise ValueError('Both --ledger and --build are required for a numbered build')
+    metadata = identity(workspace, ledger, build_id) if ledger else None
+    # Generated entry points/dependency locks must match the reserved source too.
+    package = json.loads((source / 'package.json').read_text())
+    package['scripts'] = {'start': 'node cli.ts'}
+    if json.loads((installed / 'app/package.json').read_text()) != package:
+        raise ValueError('Generated package.json differs from source')
+    for name in ('package-lock.json', 'INSTALLATION.md', 'augment.cmd', 'start.ps1',
+                 'install.cmd', 'install.ps1', 'install-command.ps1', 'install.sh'):
+        if sha(source / name) != sha(installed / 'app' / name):
+            raise ValueError(f'Generated entry point differs from source: {name}')
+    for name in ('LICENSE', 'NOTICE', 'RELEASE_NOTES.md'):
+        if sha(workspace / name) != sha(installed / 'app' / name):
+            raise ValueError(f'Generated notice differs from source: {name}')
     # Fail before staging if any authoritative runtime file is missing/stale.
     source_manifest = []
-    for folder in ("app", "tools", "Mods"):
+    for folder in ("app", "tools", "mods"):
         for path in sorted((source / folder).rglob("*")):
             relative = path.relative_to(source)
             if excluded(relative) or "node_modules" in relative.parts or not path.is_file():
@@ -35,36 +54,40 @@ def build(workspace, output):
             if not target.is_file() or sha(path) != sha(target):
                 raise ValueError(f"Generated installation differs from source: {relative}")
             source_manifest.append({"path": str(relative), "sha256": sha(path)})
-    for name in ("compacted.md", "decision-limit.md", "memory-indexing.md"):
+    for name in ("compacted.md", "decision-limit.md"):
         if not (installed / "app/prompts/runtime" / name).is_file():
             raise ValueError(f"Missing required runtime prompt: {name}")
     output.mkdir(parents=True, exist_ok=False)
     stage = output / "augment"
     stage.mkdir()
-    for folder, base in [("app", installed), ("tools", source), ("Mods", source), ("config", source),
+    for folder, base in [("app", installed), ("tools", source), ("mods", source), ("config", source),
                          ("identity", source), ("skills", source)]:
         for path in sorted((base / folder).rglob("*")):
             relative = path.relative_to(base)
             if excluded(relative):
                 continue
+            if str(relative) == 'app/build-info.json':
+                continue  # Never inherit a previous/local build stamp.
             if path.is_symlink():
                 raise ValueError(f"Unexpected release symlink: {relative}")
             if path.is_file():
                 target = stage / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
-    (stage / "memory").mkdir()
-    shutil.copy2(source / "memory/memory.md", stage / "memory/memory.md")
+    if metadata:
+        (stage / 'app/build-info.json').write_text(json.dumps(metadata, indent=2) + '\n')
     manifest = []
     for path in sorted(stage.rglob("*")):
         if not path.is_file():
             continue
         relative = str(path.relative_to(stage))
-        policy = "replace-known-code" if relative.startswith(("app/", "tools/", "Mods/")) else "create-only"
+        policy = "replace-known-code" if relative.startswith(("app/", "tools/", "mods/")) else "create-only"
         if "/node_modules/" in relative:
             policy = "locked-runtime-dependency"
         manifest.append({"path": relative, "sha256": sha(path), "policy": policy})
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    # Stock-only update ownership; never derive this inventory from a live install.
+    (stage / ".augment-shipped.json").write_text(json.dumps(manifest, indent=2) + "\n")
     (output / "source-manifest.json").write_text(json.dumps(source_manifest, indent=2) + "\n")
     archive = output / "release.tar.gz"
     with tarfile.open(archive, "w:gz") as tar:
@@ -80,5 +103,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--ledger", type=Path)
+    parser.add_argument("--build", type=int)
     args = parser.parse_args()
-    build(args.workspace.resolve(), args.output.resolve())
+    build(args.workspace.resolve(), args.output.resolve(), args.ledger, args.build)

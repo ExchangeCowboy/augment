@@ -14,9 +14,9 @@ import {SessionGate} from '../../app/a2a-session-gate.ts';
 import {Tools} from '../../app/tools.ts';
 import {Skills} from '../../app/skills.ts';
 const root=join(import.meta.dirname,'../..');
-const config=parseConfig({webui:true,onboarding:{first_run:false},tools:{clock:false,a2a:false,cortex:false,memory_indexer:false}});
+const config=parseConfig({webui:true,onboarding:{first_run:false},tools:{clock:false,a2a:false,cortex:false,}});
 async function fixture(count=0){
- const base=await mkdtemp(join(tmpdir(),'mod-admission-')),dataRoot=join(base,'data'),modsRoot=join(base,'Mods');await initializeData(root,dataRoot);await mkdir(join(modsRoot,'probe'),{recursive:true});
+ const base=await mkdtemp(join(tmpdir(),'mod-admission-')),dataRoot=join(base,'data'),modsRoot=join(base,'mods');await initializeData(root,dataRoot);await mkdir(join(modsRoot,'probe'),{recursive:true});
  await writeFile(join(dataRoot,'config/webui.toml'),'bind = "127.0.0.1"\n');
  await writeFile(join(modsRoot,'probe/mod.toml'),'Id="probe"\nFriendlyName="Probe"\nFriendlyDescription="Admission regression"\nAugmentVersion="1.0"\n');
  await writeFile(join(modsRoot,'probe/mod.ts'),`import {appendFile,readFile,writeFile,unlink} from 'node:fs/promises';import {join} from 'node:path';let busy=false;export async function onLaunch(t){await appendFile(join(t.root,'memory/probe-launches'),'launch\\n');await writeFile(join(t.root,'identity/augment.md'),'admitted');try{await readFile(join(t.root,'memory/fail-launch'));throw Error('launch failed');}catch(e){if(e.code!=='ENOENT')throw e;}}export async function onNewSession(t){if(busy)throw Error('overlapping hooks');busy=true;try{await new Promise(r=>setTimeout(r,60));try{await unlink(join(t.root,'memory/fail-new'));throw Error('new failed');}catch(e){if(e.code!=='ENOENT')throw e;}await appendFile(join(t.root,'memory/probe-new'),'new\\n');}finally{busy=false;}}`);
@@ -44,7 +44,7 @@ test('launch failure releases listener, writer and owner lease; shared CLI/WebUI
 function consoleTools(f:Awaited<ReturnType<typeof fixture>>,mods:ModRegistry){return new Tools({skills:new Skills(join(f.dataRoot,'skills'),join(f.dataRoot,'skills/.revisions')),cwd:join(f.dataRoot,'workspace'),settings:config.tools,mods});}
 test('concurrent launch consumers wait and retain identical failure without replay',async()=>{
  const f=await fixture();try{
-  await writeFile(join(f.base,'Mods/probe/mod.ts'),`import {appendFile} from 'node:fs/promises';import {join} from 'node:path';export async function onLaunch(t){await appendFile(join(t.root,'memory/probe-launches'),'attempt');await new Promise(r=>setTimeout(r,100));throw Error('durable failure');}`);
+  await writeFile(join(f.base,'mods/probe/mod.ts'),`import {appendFile} from 'node:fs/promises';import {join} from 'node:path';export async function onLaunch(t){await appendFile(join(t.root,'memory/probe-launches'),'attempt');await new Promise(r=>setTimeout(r,100));throw Error('durable failure');}`);
   const tools=consoleTools(f,f.mods());let settled=false;
   const first=tools.lifecycle('launch'),second=tools.lifecycle('launch');second.then(()=>settled=true,()=>settled=true);
   // Attach rejection handlers immediately; observe pending state before the hook settles.
@@ -64,7 +64,7 @@ test('failed WebUI launch stays failed for shared console and same-registry retr
 });
 test('concurrent console launch joins WebUI success exactly once',async()=>{
  const f=await fixture();let web;try{
-  await writeFile(join(f.base,'Mods/probe/mod.ts'),`import {appendFile,writeFile,access} from 'node:fs/promises';import {join} from 'node:path';export async function onLaunch(t){await appendFile(join(t.root,'memory/probe-launches'),'launch');await writeFile(join(t.root,'memory/entered'),'');while(true){try{await access(join(t.root,'memory/release'));break;}catch{await new Promise(r=>setTimeout(r,5));}}}`);
+  await writeFile(join(f.base,'mods/probe/mod.ts'),`import {appendFile,writeFile,access} from 'node:fs/promises';import {join} from 'node:path';export async function onLaunch(t){await appendFile(join(t.root,'memory/probe-launches'),'launch');await writeFile(join(t.root,'memory/entered'),'');while(true){try{await access(join(t.root,'memory/release'));break;}catch{await new Promise(r=>setTimeout(r,5));}}}`);
   const registry=f.mods(),starting=f.start(0,registry);let entered=false;for(let i=0;i<100;i++){try{await readFile(join(f.dataRoot,'memory/entered'));entered=true;break;}catch{await new Promise(r=>setTimeout(r,10));}}assert.ok(entered);
   let settled=false;const consoleLaunch=consoleTools(f,registry).lifecycle('launch').then(()=>settled=true);
   await new Promise(r=>setTimeout(r,20));const early=settled;await writeFile(join(f.dataRoot,'memory/release'),'');web=await starting;await consoleLaunch;assert.equal(early,false);await consoleTools(f,registry).lifecycle('launch');assert.equal(await readFile(join(f.dataRoot,'memory/probe-launches'),'utf8'),'launch');
@@ -78,6 +78,6 @@ for(const webui of [true,false])test(`actual CLI malformed clock blocks console 
  const child=spawnSync(process.execPath,['--import',probe,join(root,'app/cli.ts')],{cwd:root,env:{...process.env,AUGMENT_DATA_DIR:f.dataRoot},input:'/exit\n',encoding:'utf8',timeout:20000});
  assert.equal(child.status,1,child.stdout+child.stderr);assert.match(child.stdout+child.stderr,/Malformed or duplicate clock block/);assert.doesNotMatch(child.stdout,/YOU/);
  await assert.rejects(readFile(calls),{code:'ENOENT'});
- assert.equal(await readFile(join(f.dataRoot,'identity/augment.md'),'utf8'),identity);assert.deepEqual((await readdir(join(f.dataRoot,'memory/history'))).filter(n=>n.endsWith('.json')),[]);
+ assert.equal(await readFile(join(f.dataRoot,'identity/augment.md'),'utf8'),identity);assert.deepEqual((await readdir(join(f.dataRoot,'memory/history')).catch(e=>{if(e.code==='ENOENT')return [];throw e;})).filter(n=>n.endsWith('.json')),[]);
  }finally{await f.clean();}
 });

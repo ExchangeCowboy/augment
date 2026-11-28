@@ -10,7 +10,7 @@ export { requireChatGPTLogin } from "./codex-login.ts";
 import { renderHarness } from "../harness.ts";
 import { codexUsage } from "../usage.ts";
 import type { ProcessResult } from "../process.ts";
-import { MEMORY_BATCH_SCHEMA, MEMORY_EXTRACTION_SCHEMA } from "../memory-review.ts";
+import { safeDiagnosticError } from "../diagnostics.ts";
 
 /** Codex exec reports structured service errors on stdout, sometimes with empty stderr. */
 export function codexFailure(result: ProcessResult): string {
@@ -37,7 +37,7 @@ export function codexFailure(result: ProcessResult): string {
     "\nNo Augment tool was executed for this failed model request; earlier tool actions may have completed.";
 }
 
-import { ACTION_SCHEMA, parseAction } from "./protocol.ts";
+import { ACTION_SCHEMA, actionSchema, correctedAction, parseAction } from "./protocol.ts";
 export { ACTION_SCHEMA, parseAction } from "./protocol.ts";
 
 /** Subscription adapter: the official Codex runtime handles ChatGPT authentication. */
@@ -46,7 +46,7 @@ export class CodexProvider implements Provider {
   model?: string;
   harness: string;
   compactionHarness?: string;
-  memoryHarness?: string;
+  dreamHarness?: string;
   authenticated = false;
   server?: CodexServer;
   directory?: string;
@@ -54,12 +54,12 @@ export class CodexProvider implements Provider {
   threadConfig: Record<string, unknown> = {};
   busy = false;
   environment:NodeJS.ProcessEnv;
-  constructor(options: { harness: string; compactionHarness?: string; memoryHarness?: string; executable?: string; model?: string; environment?:NodeJS.ProcessEnv }) {
+  constructor(options: { harness: string; compactionHarness?: string; dreamHarness?: string; executable?: string; model?: string; environment?:NodeJS.ProcessEnv }) {
     this.executable = options.executable ?? findCodex();
     this.model = options.model;
     this.harness = options.harness;
     this.compactionHarness = options.compactionHarness;
-    this.memoryHarness = options.memoryHarness;
+    this.dreamHarness = options.dreamHarness;
     this.environment=options.environment??process.env;
   }
   async ready(): Promise<void> {
@@ -96,16 +96,24 @@ export class CodexProvider implements Provider {
     if (this.directory) { await rm(this.directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); this.directory = undefined; }
   }
   async next(input: ProviderInput): Promise<Action> {
-    const memory = input.mode === "memory" || input.mode === "memory_batch";
-    const harness = memory ? this.memoryHarness : input.mode === "compaction" ? this.compactionHarness : this.harness;
+    return correctedAction(input, value => this.requestAction(value));
+  }
+  private async requestAction(input: ProviderInput): Promise<Action> {
+    const outputSchema = input.mode === "dream" ? input.responseSchema ?? ACTION_SCHEMA : input.mode === "compaction" ? ACTION_SCHEMA : actionSchema(input.tools);
+    const memory = input.mode === "dream";
+    const harness = memory ? this.dreamHarness : input.mode === "compaction" ? this.compactionHarness : this.harness;
     if (!harness) throw new Error(`${memory ? "Memory extraction" : "Compaction"} harness is unavailable; no model request or tool execution occurred.`);
     await this.ready();
     if (this.busy) throw new Error("Concurrent Codex decisions are not supported.");
     this.busy = true;
     const server = this.server!;
+    const abort=()=>server.close(new Error('Provider request interrupted. No request was replayed.'));
+    input.signal?.addEventListener('abort',abort,{once:true});
+    if(input.signal?.aborted)abort();
     const started = performance.now();
     const prompt = renderHarness(harness, { ...input, history: [] });
     const conversation = JSON.stringify(input.history);
+    input.diagnostics?.emit("provider_request_started",{providerKind:"codex",mode:input.mode??"decision",baseInstructionsCharacters:prompt.length,conversationCharacters:conversation.length,historyEntries:input.history.length,toolCount:input.tools.length});
     let threadId: string | undefined;
     let setupMs = 0, generationStarted = 0, firstTextMs: number | null = null;
     let response = "", preview = "";
@@ -121,7 +129,7 @@ export class CodexProvider implements Provider {
       generationStarted = performance.now();
       await new Promise<void>((resolve, reject) => {
         server.onFailure = reject;
-        timer = setTimeout(() => server.close(new Error("Codex model request timed out; no request was replayed.")), 120_000);
+        timer = setTimeout(() => server.close(new Error("Codex model request timed out; no request was replayed.")), input.mode === "dream" ? input.timeoutMs ?? 300_000 : 120_000);
         server.onNotification = (method, params) => {
           if (params?.threadId !== threadId) return;
           if (method === "item/agentMessage/delta") {
@@ -148,11 +156,15 @@ export class CodexProvider implements Provider {
         };
         void server.request("turn/start", {
           threadId, input: [{ type: "text", text: conversation }],
-          outputSchema: input.mode === "memory_batch" ? MEMORY_BATCH_SCHEMA : memory ? MEMORY_EXTRACTION_SCHEMA : ACTION_SCHEMA,
+          outputSchema,
         }).catch(reject);
       });
-      return memory ? { kind: "reply", message: response } : parseAction(response);
+      input.diagnostics?.emit("provider_response_received",{providerKind:"codex",mode:input.mode??"decision",responseCharacters:response.length,status:"completed"});
+      try {const action=memory ? { kind: "reply" as const, message: response } : parseAction(response, input.mode ? undefined : input.tools);input.diagnostics?.emit("provider_parse_completed",{providerKind:"codex",actionKind:action.kind,responseCharacters:response.length});return action;}
+      catch(error){input.diagnostics?.emit("provider_parse_failed",{providerKind:"codex",responseCharacters:response.length,error:safeDiagnosticError(error)});throw error;}
+    } catch(error){input.diagnostics?.emit("provider_response_received",{providerKind:"codex",mode:input.mode??"decision",status:"failed",error:safeDiagnosticError(error)});throw error;
     } finally {
+      input.signal?.removeEventListener('abort',abort);
       clearTimeout(timer);
       server.onNotification = undefined; server.onFailure = undefined;
       input.onTiming?.({ startupMs: this.startupMs, setupMs, firstTextMs,
@@ -164,6 +176,7 @@ export class CodexProvider implements Provider {
         catch { server.close(); }
       }
       this.busy = false;
+      if(input.signal?.aborted){await server.stopped;await this.close();this.server=undefined;}
     }
   }
 }

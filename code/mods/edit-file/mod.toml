@@ -1,0 +1,7 @@
+Id = "edit-file"
+FriendlyName = "Edit File"
+FriendlyDescription = "Edit files using the existing patch protocol and path safeguards."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+Tools = true
+Skills = true

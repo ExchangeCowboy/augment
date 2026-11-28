@@ -1,3 +1,4 @@
+import { configText } from "./config-text.ts";
 import { readFile, writeFile, rename, copyFile, rm, mkdir } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,48 +8,22 @@ import { randomUUID } from "node:crypto";
 import { parse, stringify } from "smol-toml";
 import { loadConfig, parseConfig, TOOL_NAMES, type Config, type ProviderSettings } from "./config.ts";
 import { ModRegistry } from "./mods.ts";
+import {legacyToolNames} from "./tool-aliases.ts";
 
 type Ask = (question: string) => Promise<string>;
 // Update only simple provider/tool assignments; retain other sections and comments.
 export function setupText(source: string, config: Config): string {
-  let text = source;
-  const newline = source.includes("\r\n") ? "\r\n" : "\n";
-  for (const [section, settings] of Object.entries({ tools: config.tools, provider: config.provider })) {
-    const pattern = new RegExp(`^\\[${section}\\][^\\r\\n]*(?:\\r?\\n|$)[\\s\\S]*?(?=^\\[|$(?![\\s\\S]))`, "m");
-    if (section==="tools" && Object.keys(settings).length===0) { text=text.replace(pattern,""); continue; }
-    const found = text.match(pattern);
-    const lines = (found?.[0] ?? `[${section}]${newline}`).split(/\r?\n/);
-    const remaining = new Map(Object.entries(settings));
-    const updated = lines.flatMap(line => {
-      const assignment = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=.*$/);
-      if (!assignment) return [line];
-      const key = assignment[1];
-      if (!remaining.has(key)) return [];
-      const value = remaining.get(key);
-      remaining.delete(key);
-      return [`${key} = ${JSON.stringify(value)}`];
-    });
-    while (updated.at(-1) === "") updated.pop();
-    for (const [key, value] of remaining) updated.push(`${key} = ${JSON.stringify(value)}`);
-    const replacement = updated.join(newline) + newline + newline;
-    text = found ? text.replace(pattern, () => replacement) : text + newline + replacement;
-  }
-  const expected=parseConfig(config);
-  try {
-    if (JSON.stringify(parseConfig(parse(text)))===JSON.stringify(expected)) return text;
-  } catch { /* Valid unusual table/key spelling requires structural serialization. */ }
   const structure=parse(source);
   structure.provider={...config.provider};
-  if (Object.keys(config.tools).length) structure.tools=Object.fromEntries(Object.entries(config.tools).filter((entry): entry is [string,boolean]=>typeof entry[1]==="boolean")); else delete structure.tools;
-  text=stringify(structure);
-  if(JSON.stringify(parseConfig(parse(text)))!==JSON.stringify(expected)) throw new Error("Setup could not safely write this TOML layout; nothing was saved.");
-  return text;
+  if(Object.keys(config.tools).length)structure.tools=Object.fromEntries(Object.entries(config.tools).filter((entry):entry is [string,boolean]=>typeof entry[1]==='boolean'));else if(structure.tools)structure.tools={};
+  return configText(source,structure);
+
 }
 
 export async function runSetup(file: string, ask: Ask, print: (message: string) => void, options: {installer?: boolean; fresh?: boolean; onSaved?:(files:{path:string;content:string}[])=>Promise<void>} = {}): Promise<boolean> {
   const current = await loadConfig(file);
   const productRoot=resolve(dirname(fileURLToPath(import.meta.url)),"..");
-  const mods=new ModRegistry(join(productRoot,"Mods"),dirname(file));
+  const mods=new ModRegistry(join(productRoot,"mods"),dirname(file));
   const registry=new ToolRegistry([join(productRoot,"tools"),...mods.toolRoots()],dirname(file));
   const names=registry.names().sort();
   const toolBefore=new Map(await Promise.all(names.map(async name=>[name,await readFile(join(dirname(file),`${name}.toml`),"utf8")] as const)));
@@ -91,13 +66,12 @@ export async function runSetup(file: string, ask: Ask, print: (message: string) 
   }
   const next = parseConfig({ ...current, provider });
   for (const name of names) {
-    const initial: Record<string,boolean> = {dream:true,clock:true,web_read:true,web_search:true,update_memory:true,update_soul:true,run_command:true,search_history:true,cortex:false,a2a:false};
-    const enabled = options.fresh && name in initial ? initial[name] : (current.tools[name] ?? registry.enabled(name));
+    const initial: Record<string,boolean> = {dream:true,clock:true,web_read:true,web_search:true,remember:true,a2a:false};
+    const enabled = options.fresh && name in initial ? initial[name] : (current.tools[name] ?? current.tools[legacyToolNames[name]] ?? registry.enabled(name));
     const answer = await choose(`Enable ${name}? (yes/no)`, enabled === false ? "no" : "yes");
     if (!["yes", "no", "y", "n"].includes(answer.toLowerCase())) throw new Error("Answer yes or no. Nothing was saved.");
     selected[name] = ["yes", "y"].includes(answer.toLowerCase());
   }
-  if (next.onboarding?.first_run && (selected.load_skill === false || selected.update_soul === false || selected.complete_onboarding === false)) throw new Error("First-run onboarding needs load_skill, update_soul, and complete_onboarding. Complete onboarding before disabling them. Nothing was saved.");
   next.tools={};
   const content = setupText(source, next);
   print(`Provider: ${type}; model: ${provider.model ?? "default"}${provider.base_url ? `; endpoint: ${provider.base_url}` : ""}\nDisabled tools: ${names.filter(name => selected[name] === false).join(", ") || "none"}`);

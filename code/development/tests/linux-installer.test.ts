@@ -32,8 +32,8 @@ test('installer setup offers Subscription first, API key, Local (or LAN) Model a
   assert.equal(saved,true);
   assert.match(questions[0],/Subscription.*API key.*Local \(or LAN\) Model/);
   assert.match(output.join('\n'),/Codex.*dependency/);
-  for(const name of ['dream','clock','web_read','web_search','update_memory','update_soul','run_command','search_history']) assert.equal(parse(await readFile(join(root,`config/${name}.toml`),'utf8')).enabled,true,name);
-  for(const name of ['cortex','a2a']) assert.equal(parse(await readFile(join(root,`config/${name}.toml`),'utf8')).enabled,false,name);
+  for(const name of ['dream','clock','web_read','web_search','remember']) assert.equal(parse(await readFile(join(root,`config/${name}.toml`),'utf8')).enabled,true,name);
+  assert.equal(parse(await readFile(join(root,'config/cortex.toml'),'utf8')).enabled,true);assert.equal((await import('node:fs')).existsSync(join(root,'config/a2a.toml')),false);
  }finally{await rm(root,{recursive:true,force:true});}
 });
 

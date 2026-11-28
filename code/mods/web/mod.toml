@@ -1,0 +1,7 @@
+Id = "web"
+FriendlyName = "Web"
+FriendlyDescription = "Search the web and read public pages with bounded source evidence."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+Skills = true
+Tools = true

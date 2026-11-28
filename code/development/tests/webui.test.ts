@@ -26,9 +26,10 @@ const fetch:typeof globalThis.fetch=(input,init)=>{const url=String(input),origi
 async function fixture() {
  const dataRoot=await mkdtemp(join(tmpdir(),'augment-webui-'));
  await initializeData(root,dataRoot);
+ await writeFile(join(dataRoot,'config/mods.toml'),'[mods]\nload-skill = true\nrun-command = true\nedit-file = true\nonboarding = true\n');
  await writeFile(join(dataRoot,'config','augment.toml'),'webui = true\n[onboarding]\nfirst_run = false\n');
  await writeFile(join(dataRoot,'config/webui.toml'),'bind = "127.0.0.1"\n');
- const config=parseConfig({webui:true,onboarding:{first_run:false},tools:{clock:false,a2a:false,cortex:false,memory_indexer:false}});
+ const config=parseConfig({webui:true,onboarding:{first_run:false},tools:{clock:false,a2a:false,cortex:false,}});
  const {startWebUI}=await import('../../app/webui/server.ts');
  const authenticatedStart:typeof startWebUI=async(options)=>{const server=await startWebUI(options);await authenticate(server.url,dataRoot);return server;};
  return {dataRoot,config,startWebUI:authenticatedStart,cleanup:()=>rm(dataRoot,{recursive:true,force:true})};
@@ -95,9 +96,9 @@ test('real TCP boundaries, native DemoProvider tools, restart and independent se
  assert.equal((await post(url,`/api/sessions/${a.id}/turn`,{message:'alpha private'})).status,202);
  const done=await until(url,a.id);
  assert.equal(done.error,null);
- assert.ok(done.activity.some((row:any)=>row.name==='run_command'&&row.input.includes('command')&&row.output.includes('Augment command runner works.')));
+ assert.ok(done.activity.some((row:any)=>row.name==='run-command'&&row.output.includes('omitted')));
  assert.equal(done.currentTool,null);
- assert.ok(done.history.some((e:any)=>e.role==='tool'&&e.content.includes('Augment command runner works.')));
+ assert.ok(done.history.some((e:any)=>e.role==='tool'&&e.content.includes('Payload omitted for privacy.')));
  assert.equal(done.history.at(-1).content,'Augment command runner works.');
  assert.deepEqual((await (await fetch(`${url}/api/sessions/${b.id}`)).json()).history,[]);
  assert.equal((await post(url,`/api/sessions/${b.id}/turn`,{message:'beta private'})).status,202);
@@ -110,12 +111,12 @@ test('real TCP boundaries, native DemoProvider tools, restart and independent se
  assert.equal((await (await fetch(server.url+'/api/sessions')).json()).sessions.length,3);
  assert.equal((await post(server.url,`/api/sessions/${a.id}/turn`,{message:'continue alpha'})).status,202);
  assert.equal((await until(server.url,a.id)).history.filter((e:any)=>e.role==='user').length,2);
- assert.equal(JSON.parse(await readFile(join(f.dataRoot,'memory','history',a.id+'.usage.json'),'utf8')).runs.length,2);
+ assert.equal(JSON.parse(await readFile(join(f.dataRoot,'app','metrics',a.id+'.usage.json'),'utf8')).runs.length,2);
  } finally {await server?.close();await f.cleanup();}
 });
 test('per-session exclusion, cross-session concurrency and cooperative interruption use real Agent',async()=>{
  const f=await fixture(); let release!:()=>void; const wait=new Promise<void>(r=>release=r); const seen:ProviderInput[]=[];
- const providerFactory=():Provider=>({async next(input){seen.push(input); await wait;return {kind:'tool',tool:'run_command',arguments:{command:'printf SHOULD_NOT_RUN',goal:'test'}};}});
+ const providerFactory=():Provider=>({async next(input){seen.push(input); await wait;return {kind:'tool',tool:'run-command',arguments:{command:'printf SHOULD_NOT_RUN',goal:'test'}};}});
  const server=await f.startWebUI({root,dataRoot:f.dataRoot,config:f.config,port:0,providerFactory});
  try {
  const a=await (await post(server.url,'/api/sessions',{title:'One'})).json();
@@ -185,7 +186,7 @@ test('startup rejects HTTP admission until recovery and exclusive worker ownersh
   assert.deepEqual([create.status,turn.status,list.status,asset.status],[503,503,503,503]);
   assert.equal(created,0);assert.equal(calls,0);
   assert.deepEqual((await originalReaddir(directory)).filter(x=>x.endsWith('.json')),[]);
-  assert.deepEqual((await originalReaddir(join(f.dataRoot,'memory/history'))).filter(x=>x.startsWith('web-')),[]);
+  assert.deepEqual((await originalReaddir(join(f.dataRoot,'memory/history')).catch(e=>{if(e.code==='ENOENT')return [];throw e;})).filter(x=>x.startsWith('web-')),[]);
   release();
   assert.match(String(await outcome),/Inbound work active or uncertain/);
   await assert.rejects(fetch(url+'/api/sessions',{signal:AbortSignal.timeout(1000)}));
@@ -245,16 +246,17 @@ test('crash restart retains admitted input, labels uncertainty and never replays
  assert.equal(state.busy,false);assert.match(state.error,/Previous process stopped/);assert.equal(state.history[0].content,'Retain this admitted input');assert.equal(calls,0);
  }finally{child?.kill('SIGKILL');await server?.close();await f.cleanup();}
 });
-test('native onboarding is delivered and its saved completion applies to later sessions',async()=>{
+test('WebUI plain conversation never auto-starts retired onboarding before or after owner completion',async()=>{
  const f=await fixture();let seen:ProviderInput[]=[];
  await writeFile(join(f.dataRoot,'config','augment.toml'),'webui = true\n[onboarding]\nfirst_run = true\n');
  const server=await f.startWebUI({root,dataRoot:f.dataRoot,config:{...f.config,onboarding:{first_run:true}},port:0,providerFactory:()=>({async next(input){seen.push(input);return {kind:'reply',message:'Onboarding fixture'};}})});
  try{
  const a=await (await post(server.url,'/api/sessions',{title:'Before completion'})).json();await post(server.url,`/api/sessions/${a.id}/turn`,{message:'Hello'});await until(server.url,a.id);
- assert.match(JSON.stringify(seen[0].history),/personal-onboarding/);
+ assert.doesNotMatch(JSON.stringify(seen[0].history),/onboarding-skill/);
+ assert.match(await readFile(join(f.dataRoot,"config/augment.toml"),"utf8"),/first_run = true/);
  await writeFile(join(f.dataRoot,'config','augment.toml'),'webui = true\n[onboarding]\nfirst_run = false\n');
  const b=await (await post(server.url,'/api/sessions',{title:'After completion'})).json();await post(server.url,`/api/sessions/${b.id}/turn`,{message:'Hello again'});await until(server.url,b.id);
- assert.doesNotMatch(JSON.stringify(seen[1].history),/personal-onboarding/);
+ assert.doesNotMatch(JSON.stringify(seen[1].history),/onboarding-skill/);
  }finally{await server.close();await f.cleanup();}
 });
 test('shutdown closes speculative TCP sockets without waiting for HTTP header timeout',async()=>{

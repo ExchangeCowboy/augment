@@ -1,0 +1,5 @@
+enabled = true
+token_mode = "economy"
+user_updates = false
+soul_updates = false
+automatic_updates = false

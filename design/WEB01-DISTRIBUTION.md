@@ -4,4 +4,4 @@ The optional development download server and pinned bootstrap live under `code/d
 
 Configure the server bind and bootstrap URL for the intended network. Source examples use synthetic addresses, not an operating deployment. Download the bootstrap to a private temporary file before running it so terminal setup retains stdin. The bootstrap checks the pinned archive hash and refuses existing destinations.
 
-The normal product installer is `code/install.sh` / `code/app/install.ts`. See [INSTALLATION.md](../INSTALLATION.md) for the supported handoff and setup choices. Numbered releases use the release checklist; this helper is not an automatic release publisher.
+The normal product installer is `code/install.sh` / `code/app/install.ts`: harness/dependencies and PATH only, with no automatic setup, login, service or chat. `augment uninstall` uses an exact default-No confirmation and owned-artifact checks. See [INSTALLATION.md](../INSTALLATION.md) and [distribution tooling](../code/development/distribution/README.md) for rendering, isolated package exercise and operator cutover. Numbered releases still require owner authorization; this helper never deploys or publishes.

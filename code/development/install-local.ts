@@ -6,22 +6,24 @@ import { runProcess } from "../app/process.ts";
 import { preserveInstallation, packageInputAllowed } from "../app/installation-state.ts";
 
 const source=resolve(dirname(fileURLToPath(import.meta.url)),"..");
+if(process.platform==='linux'){
+ const prerequisites=await runProcess('/bin/bash',[join(source,'app/linux-prerequisites.sh'),'--check'],{cwd:source});
+ if(prerequisites.exitCode!==0)throw new Error(`Linux runtime prerequisites failed: ${prerequisites.stderr}\nUse the downloaded/extracted installer for approved package provisioning.`);
+}
 const workspace=resolve(source,"..");
 const work=join(workspace,"testing","work");
 await mkdir(work,{recursive:true});
 const id=randomUUID(), stage=join(work,`install-${id}`), target=join(workspace,"augment");
 await mkdir(stage);
-for (const name of ["app","tools","Mods","config","identity","skills"]) {
+for (const name of ["app","tools","mods","config","identity","skills"]) {
   await cp(join(source,name),join(stage,name),{recursive:true,filter:packageInputAllowed});
 }
-await mkdir(join(stage,"memory"),{recursive:true});
-await cp(join(source,"memory","memory.md"),join(stage,"memory","memory.md"));
-for (const folder of ["memory/history","memory/cortex","memory/legacy","app/logs","app/temp","workspace"]) await mkdir(join(stage,folder),{recursive:true});
+for (const folder of ["app/logs","app/temp","workspace"]) await mkdir(join(stage,folder),{recursive:true});
 const manifest=JSON.parse(await readFile(join(source,"package.json"),"utf8"));
 manifest.scripts={start:"node cli.ts"};
 await writeFile(join(stage,"app","package.json"),JSON.stringify(manifest,null,2)+"\n");
 await cp(join(source,"package-lock.json"),join(stage,"app","package-lock.json"));
-for (const name of ["LICENSE","RELEASE_NOTES.md"]) await cp(join(workspace,name),join(stage,"app",name));
+for (const name of ["LICENSE","NOTICE","RELEASE_NOTES.md"]) await cp(join(workspace,name),join(stage,"app",name));
 await cp(join(source,"INSTALLATION.md"),join(stage,"app","INSTALLATION.md"));
 for (const name of ["augment.cmd","start.ps1","install.cmd","install.ps1","install-command.ps1","install.sh"]) await cp(join(source,name),join(stage,"app",name));
 const lock=JSON.parse(await readFile(join(source,"package-lock.json"),"utf8"));
@@ -34,7 +36,7 @@ for (const [path,entry] of Object.entries(lock.packages) as [string,{dev?:boolea
   }
 }
 await preserveInstallation(target,stage);
-// The shipped clock moved into Mods/clock. Do not resurrect the obsolete generated tool path.
+// The shipped clock moved into mods/clock. Do not resurrect the obsolete generated tool path.
 await rm(join(stage,"tools","clock"),{recursive:true,force:true});
 const check=await runProcess(process.execPath,[join(stage,"app","cli.ts"),"--help"],{cwd:stage});
 if(check.exitCode!==0)throw new Error(`Packaged startup failed: ${check.stderr}`);

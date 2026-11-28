@@ -32,7 +32,7 @@ export function projectActivity(history:readonly Entry[]):Activity[]{
   if(entry.role==='assistant'&&value.kind==='tool'&&typeof value.tool==='string'){
    let args=value.arguments;
    // File edits show operation/path markers, never source bodies or replacements.
-   if(value.tool==='apply_patch'&&typeof args?.patch==='string')args={paths:args.patch.split('\n').filter((line:string)=>/^\*\*\* (?:Add|Update|Delete) File: /.test(line)).slice(0,12)};
+   if(value.tool==='edit-file'&&typeof args?.patch==='string')args={paths:args.patch.split('\n').filter((line:string)=>/^\*\*\* (?:Add|Update|Delete) File: /.test(line)).slice(0,12)};
    rows.push({id:identity(entry.content),name:clean(value.tool).slice(0,100),input:preview(args,inputs),output:'',status:'requested'});
   }
   else if(entry.role==='tool'&&typeof value.name==='string'){

@@ -1,0 +1,39 @@
+import type {Tools} from '../../../../app/tools.ts';
+import type {Arguments} from '../../../../app/types.ts';
+import {Vault,text,vaultError} from '../../store.ts';
+import {httpDiagnostic} from '../../http-transport.ts';
+export async function execute(tools:Tools,args:Arguments){
+ let vault:Vault|undefined;
+ try {
+  const action=text(args.action,40);
+  const allowed:Record<string,string[]>={list:[],get:['id'],query:['query'],add:['title','target'],update:['id','revision','title','target'],delete:['id','revision'],'http-basic':['id','method','body'],'http-form':['id'],'http-login':['id'],'http-request':['id','path','method','body','fields'],'http-logout':['id'],'ssh-exec':['id','command','timeout_ms'],'ssh-trust':['id'],'ssh-reset':['id','revision','old_fingerprint','new_fingerprint'],teach:['id','peer','remote_id'],'remote-list':['peer'],'remote-get':['peer','remote_id'],'remote-delete':['peer','remote_id','revision']};
+  if(!Object.hasOwn(allowed,action)||Object.keys(args).some(k=>k!=='action'&&!allowed[action].includes(k)))throw vaultError();
+  if(action.startsWith('remote-')||action==='teach'){
+   const {remote}=await import('../../transport.ts');
+   return {ok:true,data:await remote(tools,text(args.peer,128),action==='teach'?'teach':action==='remote-list'?'list':action==='remote-get'?'get':'delete',args.remote_id===undefined?undefined:text(args.remote_id,256),action==='teach'?text(args.id,256):undefined,process.env,args.revision as number|undefined)};
+  }
+  vault=new Vault(tools.root);
+  if(action==='list')return {ok:true,data:{entries:vault.list()}};
+  if(action==='query'){const q=text(args.query).toLowerCase();return {ok:true,data:{entries:vault.list().filter(e=>[e.title,e.target,e.username].some(x=>x.toLowerCase().includes(q)))}};}
+  const id=action==='add'?undefined:text(args.id,256),old=id?vault.get(id):undefined;
+  if(action!=='add'&&!old)throw vaultError();
+  if(action==='get')return {ok:true,data:{entry:old}};
+  if(action==='delete'){if(args.revision!==old!.revision)throw vaultError();return {ok:true,data:vault.remove(id!,old!.revision)};}
+  if(action==='ssh-exec'||action==='ssh-trust'){const {sshUse,sshTrust}=await import('../../ssh.ts');const data=action==='ssh-trust'?await sshTrust(tools,vault,id!):await sshUse(tools,vault,id!,args.command as string,args.timeout_ms as number|undefined);return {ok:data.status==='trusted'||data.status==='completed'&&data.exitCode===0,data};}
+  if(action==='ssh-reset'){const {sshReset}=await import('../../ssh.ts');const data=await sshReset(tools,vault,id!,args.revision as number,text(args.old_fingerprint,64),text(args.new_fingerprint,64));return {ok:data.status==='reset_completed',data};}
+  if(action==='http-logout'){vault.clearSession(id!);return {ok:true,data:{session_ready:false,local_session_removed:true}};}
+  if(action==='http-login'){const {httpLogin}=await import('../../http.ts');return {ok:true,data:await httpLogin(vault,id!)};}
+  if(action==='http-request'){const {httpRequest}=await import('../../http.ts');return {ok:true,data:await httpRequest(vault,id!,text(args.path),args.method===undefined?'GET':text(args.method,10),args.body===undefined?undefined:text(args.body,64000),args.fields===undefined?[]:args.fields as string[])};}
+  if(action==='http-basic'||action==='http-form'){const {httpUse}=await import('../../http.ts');return {ok:true,data:await httpUse(vault,id!,action==='http-basic'?'basic':'form',action==='http-form'?'POST':args.method===undefined?'GET':text(args.method,10),args.body===undefined?undefined:text(args.body,64000))};}
+  if(action==='add'||action==='update'){
+   if(action==='update'&&args.revision!==old!.revision)throw vaultError();
+   if(!tools.privateInteraction)throw Error('Private entry requires an interactive terminal chat. WebUI entry is not available; do not enter passwords in chat.');
+   const title=args.title===undefined&&old?old.title:text(args.title,200),target=args.target===undefined&&old?old.target:text(args.target);
+   const {privateForm}=await import('../../private-form.ts');
+   const value=await tools.privateInteraction(signal=>privateForm(title,target,signal));
+   if(!value)return {ok:false,error:'Private password entry cancelled; nothing saved.'};
+   return {ok:true,data:{entry:vault.save({...value,title,target},id,old?.revision??0)}};
+  }
+  throw vaultError();
+ }catch(error){const diagnostic=httpDiagnostic(error);if(diagnostic)return {ok:false,code:diagnostic.code,error:diagnostic.message};return {ok:false,error:error instanceof Error&&error.message.startsWith('Private entry requires')?error.message:vaultError().message};}finally{vault?.close();}
+}

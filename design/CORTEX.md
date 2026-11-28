@@ -1,8 +1,8 @@
-# Built-in Cortex
+# Cortex mod
 
 Cortex is Augment's local maintained Markdown reference library, independent of
 Obsidian and separate from conversation, daily experience and operating-memory
-stores. Documents live in the selected root's memory/cortex. Nothing is imported
+stores. Documents live in the selected root's data/cortex. Nothing is imported
 from another agent or seeded into owner documents. New installations start empty.
 
 The cortex tool supports search, read, create and update. Search returns up to five
@@ -23,6 +23,8 @@ Owner-authorized [teaching](TEACH.md) adds a separate exact-path locally permitt
 import and supplies only that lesson's documents to a task-only demonstration;
 it does not grant peers general Cortex access. Its internal whole-document
 replacement uses the same revision/recovery writer, including empty originals.
+
+Cortex lives entirely in `mods/cortex/`, including its tool/store and `onBeforeTurn` retrieval hook. No component is copied into main tools or skills. New installations default enabled. `augment mods` and Admin → Mods share `config/mods.toml`; disabling Cortex removes its tools and automatic hook on the next normal restart, retaining all documents and settings. Explicit existing mod/tool/main-config disables are preserved. Fresh legacy setup no longer proposes Cortex disabled; A2A defaults are unchanged.
 
 config/cortex.toml is create-only. enabled=false suppresses direct tools and all
 automatic reads/imports. automatic=false leaves explicit tools available but skips
@@ -49,7 +51,7 @@ system or an authorization boundary against arbitrary local processes. Automatic
 queries use only the newest owner message, not the entire conversation.
 
 Cortex writers coordinate through an exclusive per-document .lock. Before publishing
-an update, the original inode moves to a hidden memory/cortex/.revisions UUID file,
+an update, the original inode moves to a hidden data/cortex/.revisions UUID file,
 is checked again, and the replacement is published with a no-clobber hard link.
 A conflicting recreated destination is never overwritten; originals remain available
 for recovery. Successful updates return previous_path. Existing open editor handles

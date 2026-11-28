@@ -1,0 +1,1 @@
+The last response failed action/schema validation and executed no tool. Return a corrected response using the supplied output schema: an action object with a reply or one advertised tool and object arguments, not JSON inside a string. Use null for omitted optional non-nullable fields. Do not repeat earlier completed tool actions; their results remain in the conversation.

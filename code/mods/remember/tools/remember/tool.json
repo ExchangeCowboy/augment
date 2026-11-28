@@ -1,0 +1,42 @@
+{
+  "name": "remember",
+  "description": "Search actual conversations and source-backed tidbits. more requires a message ID (m-<number>); all requires a conversation ID (c-<number>). Search sources explicitly include message_id and conversation_id. Passing a message to all gives a helpful mismatch, never silently changes the operation. correct links the current owner correction (reverse selects a relation). forget previews source/session deletion, then confirms receipt; only an explicit current owner request authorizes it. No query-generation model call.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      },
+      "reference": {
+        "type": "string"
+      },
+      "cursor": {
+        "type": "string"
+      },
+      "reverse": {
+        "type": "string"
+      },
+      "scope": {
+        "type": "string"
+      },
+      "receipt": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "remember.ts",
+  "defaults": {
+    "enabled": true,
+    "token_mode": "economy",
+    "user_updates": false,
+    "soul_updates": false,
+    "automatic_updates": false
+  }
+}

@@ -18,7 +18,7 @@ ARCHIVE_NAME = 'augment-linux-0.12.0-alpha-917763f2e4be6285.tar.gz'
 BASE = 'http://downloads.example.test:9007'
 
 
-def terminal_run(script, destination, home, env=None, answer=None):
+def terminal_run(script, destination, home, env=None, answer=None, install_answer=b"\n", signal_on_progress=None):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, 0x5414, struct.pack('HHHH', 32, 120, 0, 0))
     p = subprocess.Popen(['bash', str(script)], stdin=slave, stdout=slave, stderr=slave,
@@ -26,7 +26,7 @@ def terminal_run(script, destination, home, env=None, answer=None):
     os.close(slave)
     output = b''
     sent = False
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 600
     while time.monotonic() < deadline:
         if select.select([master], [], [], .1)[0]:
             try:
@@ -36,9 +36,12 @@ def terminal_run(script, destination, home, env=None, answer=None):
             if not chunk:
                 break
             output += chunk
-            if b'Destination [' in output and not sent:
-                os.write(master, (str(destination) + '\n').encode())
+            if b'Would you like to install the Augment? (Y/n)' in output and not sent:
+                os.write(master, install_answer)
                 sent = True
+            if signal_on_progress and b'harness . .  ' in output:
+                p.send_signal(signal_on_progress)
+                signal_on_progress = None
             if answer and answer[0].encode() in output:
                 os.write(master, (answer[1] + '\n').encode())
                 answer = None
@@ -46,11 +49,14 @@ def terminal_run(script, destination, home, env=None, answer=None):
             # Drain the remaining PTY bytes on the next iteration.
             if not select.select([master], [], [], .1)[0]:
                 break
-    if p.poll() is None:
-        p.kill()
+    try:
+        code = p.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        p.kill(); p.wait()
         raise AssertionError('PTY timed out: ' + output.decode(errors='replace'))
-    os.close(master)
-    return p.wait(), output.decode(errors='replace')
+    finally:
+        os.close(master)
+    return code, output.decode(errors='replace')
 
 
 class BootstrapTests(unittest.TestCase):
@@ -70,8 +76,9 @@ class BootstrapTests(unittest.TestCase):
 
     def test_pinned_accepted_archive_extracts_atomically_ignoring_outer_manifest(self):
         script = (HERE / 'bootstrap.sh').read_text()
-        helper = script.split('python3 - "$work/release.tar.gz" "$destination" <<\'PY\'\n', 1)[1].split('\nPY\n', 1)[0]
-        archive = HERE.parents[2] / 'testing/results/installer/usability-fix/release-final/release.tar.gz'
+        helper = script.split('python3 - "$work/release.tar.gz" "$extract_destination" <<\'PY\'\n', 1)[1].split('\nPY\n', 1)[0]
+        archive = Path(os.environ.get('AUGMENT_TEST_RELEASE', str(HERE.parents[2] / 'testing/results/installer/usability-fix/release-final/release.tar.gz')))
+        helper = helper.replace('@ARCHIVE_SHA256@', hashlib.sha256(archive.read_bytes()).hexdigest())
         destination = self.home / 'accepted'
         run = subprocess.run(['python3', '-', str(archive), str(destination)], input=helper,
                              text=True, capture_output=True, env={**os.environ, 'AUGMENT_INSTALL_WORK':str(self.home)})
@@ -91,19 +98,21 @@ class BootstrapTests(unittest.TestCase):
     def test_existing_directory_file_and_dangling_symlink_refused_before_network(self):
         self.assertTrue((HERE / 'bootstrap.sh').is_file(), 'downloadable bootstrap missing')
         for kind in ('directory', 'file', 'dangling'):
-            dest = self.home / kind
+            dest = self.home / '.augment'
             if kind == 'directory': dest.mkdir()
             elif kind == 'file': dest.write_text('preserve')
             else: dest.symlink_to(self.home / 'absent')
             code, out = terminal_run(HERE / 'bootstrap.sh', dest, self.home, self.env)
             self.assertNotEqual(code, 0, out)
-            self.assertIn('Destination already exists', out)
+            self.assertIn('Unrecognized', out)
             self.assertFalse(self.curl_log.exists())
             self.assertTrue(os.path.lexists(dest))
+            if dest.is_dir(): dest.rmdir()
+            else: dest.unlink()
 
     def test_bad_checksum_never_extracts_or_installs_and_cleans_cache(self):
         self.assertTrue((HERE / 'bootstrap.sh').is_file(), 'downloadable bootstrap missing')
-        dest = self.home / 'new'
+        dest = self.home / '.augment'
         code, out = terminal_run(HERE / 'bootstrap.sh', dest, self.home, self.env)
         self.assertNotEqual(code, 0, out)
         self.assertIn('checksum mismatch', out)

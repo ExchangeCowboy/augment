@@ -1,0 +1,4 @@
+import {validateUserProfile} from "../../app/user-profile.ts";
+import { randomUUID } from 'node:crypto';
+import { readFile,rename,unlink,writeFile } from 'node:fs/promises';
+export async function updateUserProfile(file:string,draft:string){if(typeof draft!=='string')throw Error('content must be Markdown.');const content=draft.replace(/\r\n/g,'\n').trim()+'\n';const characters=validateUserProfile(content);const current=await readFile(file,'utf8').catch(e=>{if(e.code==='ENOENT')return undefined;throw e;});if(current===content)return {saved:false,characters};const temporary=`${file}.${randomUUID()}.tmp`;try{await writeFile(temporary,content,{flag:'wx',mode:0o600});await rename(temporary,file);}finally{await unlink(temporary).catch(e=>{if(e.code!=='ENOENT')throw e;});}return {saved:true,characters};}

@@ -9,7 +9,7 @@ corememory.db > optional Hermes state.db. Interpret actual contradictions with
 judgment; recency alone does not turn a hypothetical into a correction.
 Harness and owner-only souloverride.md govern behavior, not factual precedence.
 Every decision receives harness, soul, override, user profile and compact memory.
-Soul is self-authored, under 2,000 characters, and changes when the agent judges
+Soul is self-authored and nonempty, has no hard character limit, and changes when the agent judges
 his approach is falling short. Successful behavior requires no personality edit.
 The purpose is to become more useful to this particular user, without prescribing
 a generic role. Current tools establish capabilities; historical access does not.

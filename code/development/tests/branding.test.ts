@@ -6,15 +6,15 @@ import { resolve } from "node:path";
 import { runProcess } from "../../app/process.ts";
 import { ConsoleUI } from "../../app/console.ts";
 
-test("startup banner displays the spaced Augment identity", () => {
+test("startup banner displays the current Augment identity", () => {
   const original = process.stdout.write;
   let output = "";
   const ui = new ConsoleUI(true, () => 110);
   ui.color = false;
   process.stdout.write = ((chunk: string | Uint8Array) => { output += chunk.toString(); return true; }) as typeof process.stdout.write;
-  try { ui.banner("test model", ["run_command"]); }
+  try { ui.banner("test model", ["run-command"]); }
   finally { process.stdout.write = original; ui.stop(); }
-  assert.match(output, /A U G M E N T/);
+  assert.match(output, /AUGMENT/);
   assert.doesNotMatch(output, /B\s*I\s*S\s*H\s*O\s*P/i);
 });
 

@@ -19,27 +19,18 @@ augment/
         user.md
         souloverride.md
     memory/
-        memory.md
-        today.db
-        memory.db
-        corememory.db
-        history/
-        cortex/
-        legacy/state.db        optional, supplied read-only archive
+        mainmemory.db          remember-owned conversations, tidbits and receipts
+        cortex/                authored documentation, created only on use
+        a2a.db                 independent operational communication state
     tools/
-        dream/
-            tool.json          inert discovery metadata and default settings
-            dream.ts
-            runtime.ts
-            dream.md
-            dream-harness.md
-            revisions/         dream-owned file revision records
         <toolname>/
             tool.json
             <toolname>.ts
             <related code and documents>
-    Mods/
+    mods/
         AGENTS.md                author contract and starter example
+        remember/              conversation persistence, recall and identity proposals
+        dream/                 bounded source organization
         clock/
             mod.toml             inert AugmentVersion 1.0 package metadata
             mod.ts               optional generic lifecycle hooks
@@ -59,11 +50,9 @@ augment/
     workspace/                 agent working files; not automatically emptied
 ```
 
-Databases are created when their features first need them; empty installations do
-not pretend an optional legacy archive exists. memory/cortex holds maintained
+Databases are created only when enabled features first need them; no legacy memory archive is loaded. data/cortex holds maintained
 Markdown references, initially empty. The built-in cortex tool searches, reads,
-creates and revision-checks exact updates; bounded relevant excerpts refresh before
-owner decisions, separately from conversation memory. See [CORTEX.md](CORTEX.md).
+creates and revision-checks exact documentation updates; automatic excerpts are off by default. See [CORTEX.md](CORTEX.md).
 
 ## Tool loading and settings
 
@@ -75,17 +64,16 @@ load on first use. New compatible tool folders require no central registration.
 Support-only folders without tool.json are not registered, advertised, configured
 or imported; malformed registered metadata still fails validation. A2A now has a
 working manifest/dispatcher with dedicated strict peer/channel schema validation.
-Its repository creates memory/a2a.db only on use, never during discovery. Explicit
+Its repository creates data/a2a/a2a.db only on use, never during discovery. Explicit
 augment serve starts the loopback service only after inbound commissioning; chat,
 discovery and augment backchatter never start a listener. Shared copies live in
-memory/backchatter.db; config/backchatter.toml contains create-only viewer settings.
+data/a2a/backchatter.db; config/backchatter.toml contains create-only viewer settings.
 Adding a tool adds executable code with the host account's authority; this is not
 a sandbox or equivalent to adding a skill document.
 
-Mods are self-contained under exact `Mods/<id>/`. Their inert manifests require
+Mods are self-contained under exact `mods/<id>/`. Their inert manifests require
 string `AugmentVersion = "1.0"`; unsupported packages contribute nothing executable.
-External packages seed disabled in `config/mods.toml`; the shipped clock seeds
-enabled for compatibility. Desired state is separate from the startup running set,
+New valid packages default off without an earlier choice in `config/mods.toml`; exact legacy and explicit owner choices are preserved. Desired state is separate from the startup running set,
 so Admin toggles always wait for restart. Mod skills are never copied into `skills/`.
 Text widgets join the native dock through authenticated JSON, never arbitrary static
 serving. Installed refresh preserves owner-added package folders while refreshed
@@ -105,7 +93,7 @@ for a provider credential; do not write passwords or provider tokens into TOML.
 
 `augment` starts chat; `augment --help` lists commands. The default command working
 directory is `augment/workspace`; `--cwd` explicitly selects a different directory.
-Identity plus `memory/memory.md` refresh during conversation. Logs and temporary
+Identity Markdown refreshes during conversation; remember provides tool-only source recall. Logs and temporary
 application files stay under `app/logs` and `app/temp`.
 
 `AUGMENT_DATA_DIR` is retained for explicit isolated/test roots, not a default

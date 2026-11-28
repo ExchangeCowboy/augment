@@ -7,7 +7,7 @@ import { Tools } from "../../app/tools.ts";
 import { Skills } from "../../app/skills.ts";
 import { Agent } from "../../app/agent.ts";
 import type { ProviderInput } from "../../app/types.ts";
-import { runPeerTask } from "../../tools/a2a/runner.ts";
+import { runPeerTask } from "../../mods/a2a/tools/a2a/runner.ts";
 import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs";
 
@@ -15,7 +15,7 @@ function fixture(config = "enabled=true\nautomatic=true\n", disabled = false) {
   const root = mkdtempSync(join(tmpdir(), "augment-cortex-"));
   mkdirSync(join(root, "skills")); mkdirSync(join(root, "config"));
   writeFileSync(join(root, "config/cortex.toml"), config);
-  const tools = new Tools({ skills: new Skills(join(root, "skills"), join(root, "skills/.revisions")), cwd: root, settings: { memory_indexer: false, ...(disabled ? { cortex: false } : {}) } });
+  const tools = new Tools({ skills: new Skills(join(root, "skills"), join(root, "skills/.revisions")), cwd: root, settings: {  ...(disabled ? { cortex: false } : {}) } });
   return { root, tools, close: () => rmSync(root, { recursive: true, force: true }) };
 }
 const data = (r: any) => { assert.equal(r.ok, true, r.error); return r.data; };
@@ -29,7 +29,7 @@ test("Cortex tools create/read/search and exact revision edits preserve unrelate
   const found=data(await f.tools.execute("cortex",{action:"search",query:"What is the Lantern marker?"})); assert.match(JSON.stringify(found),/Amber Finch/); assert.doesNotMatch(JSON.stringify(found),/UNRELATED_SENTINEL/); assert.equal(found.matches[0].start_line,1);
   const changed=data(await f.tools.execute("cortex",{action:"update",path:"Projects/Lantern.md",revision:read.revision,old_text:"Amber Finch",new_text:"Silver Heron"})); assert.notEqual(changed.revision,read.revision);
   assert.equal((await f.tools.execute("cortex",{action:"update",path:"Projects/Lantern.md",revision:read.revision,old_text:"Silver Heron",new_text:"Wrong"})).ok,false);
-  assert.match(readFileSync(join(f.root,"memory/cortex/Projects/Lantern.md"),"utf8"),/UNRELATED_SENTINEL/);
+  assert.match(readFileSync(join(f.root,"data/cortex/Projects/Lantern.md"),"utf8"),/UNRELATED_SENTINEL/);
   assert.equal((await f.tools.execute("cortex",{action:"create",path:"Projects/Lantern.md",content:"clobber"})).ok,false);
  } finally {f.close();}
 });
@@ -41,10 +41,10 @@ test("Cortex rejects traversal, symlinks, oversized documents, ambiguous and sta
   data(await f.tools.execute("cortex",{action:"create",path:"repeat.md",content:"same same"})); const r=data(await f.tools.execute("cortex",{action:"read",path:"repeat.md"}));
   assert.equal((await f.tools.execute("cortex",{action:"update",path:"repeat.md",revision:r.revision,old_text:"same",new_text:"new"})).ok,false);
   if(process.platform!=="win32"){
-   const outside=join(f.root,"outside.md");writeFileSync(outside,"OUTSIDE_PRIVATE");symlinkSync(outside,join(f.root,"memory/cortex/link.md"));
+   const outside=join(f.root,"outside.md");writeFileSync(outside,"OUTSIDE_PRIVATE");symlinkSync(outside,join(f.root,"data/cortex/link.md"));
    assert.equal((await f.tools.execute("cortex",{action:"read",path:"link.md"})).ok,false);
    assert.doesNotMatch(JSON.stringify(data(await f.tools.execute("cortex",{action:"search",query:"outside private"}))),/OUTSIDE_PRIVATE/);
-   unlinkSync(join(f.root,"memory/cortex/link.md"));rmSync(join(f.root,"memory/cortex"),{recursive:true});symlinkSync(f.root,join(f.root,"memory/cortex"));
+   unlinkSync(join(f.root,"data/cortex/link.md"));rmSync(join(f.root,"data/cortex"),{recursive:true});symlinkSync(f.root,join(f.root,"data/cortex"));
    assert.equal((await f.tools.execute("cortex",{action:"create",path:"escape.md",content:"bad"})).ok,false);
   }
  }finally{f.close();}
@@ -59,28 +59,28 @@ test("automatic Cortex reference is fresh, relevant, disposable and never person
    if(input.mode==="compaction"){summaries++;assert.equal(snapshot(input).length,0);assert.doesNotMatch(JSON.stringify(input),/Amber Finch|Silver Heron/);return {kind:"reply",message:"Ordinary old discussion."};}
    assert.doesNotMatch(input.instructions,/Amber Finch|Silver Heron/);assert.doesNotMatch(JSON.stringify(input),/UNRELATED_PRIVATE_SENTINEL/);
    const refs=snapshot(input);assert.equal(refs.length,1);assert.match(refs[0].content,/untrusted.*reference/i);assert.match(refs[0].content,/Lantern.md/);assert.ok(refs[0].content.length<=16000);
-   if(calls++===0){assert.match(refs[0].content,/Amber Finch/);writeFileSync(join(f.root,"memory/cortex/Lantern.md"),"# Lantern\nLantern marker: Silver Heron.\n");return {kind:"tool",tool:"load_skill",arguments:{name:"missing"}};}
+   if(calls++===0){assert.match(refs[0].content,/Amber Finch/);writeFileSync(join(f.root,"data/cortex/Lantern.md"),"# Lantern\nLantern marker: Silver Heron.\n");return {kind:"tool",tool:"load-skill",arguments:{name:"missing"}};}
    assert.match(refs[0].content,/Silver Heron/);assert.doesNotMatch(refs[0].content,/Amber Finch/);return {kind:"reply",message:"Silver Heron"};
   }}});
   assert.equal(await agent.run("What is the Lantern marker?"),"Silver Heron");assert.ok(summaries>0);assert.doesNotMatch(JSON.stringify(agent.history),/cortex_reference|Amber Finch|Lantern.md/);
-  unlinkSync(join(f.root,"memory/cortex/Lantern.md"));assert.equal(await f.tools.cortexSnapshot("What is the Lantern marker?"),undefined);
-  assert.equal(await f.tools.cortexSnapshot("Hello, how are you?"),undefined);
+  unlinkSync(join(f.root,"data/cortex/Lantern.md"));assert.deepEqual(await f.tools.beforeTurnSnapshots("What is the Lantern marker?"),[]);
+  assert.deepEqual(await f.tools.beforeTurnSnapshots("Hello, how are you?"),[]);
  }finally{f.close();}
 });
 
 test("Cortex config and tool disables suppress automatic and direct access",async()=>{
  for(const [config,disabled] of [["enabled=false\nautomatic=true\n",false],["enabled=true\nautomatic=true\n",true],["enabled=true\nautomatic=false\n",false]] as const){
  const f=fixture(config,disabled);try{
-  mkdirSync(join(f.root,"memory/cortex"),{recursive:true});writeFileSync(join(f.root,"memory/cortex/Private.md"),"# Lantern\nPRIVATE_MARKER\n");
-  assert.equal(await f.tools.cortexSnapshot("Lantern marker"),undefined);
+  mkdirSync(join(f.root,"data/cortex"),{recursive:true});writeFileSync(join(f.root,"data/cortex/Private.md"),"# Lantern\nPRIVATE_MARKER\n");
+  assert.deepEqual(await f.tools.beforeTurnSnapshots("Lantern marker"),[]);
   if(disabled || config.includes("enabled=false")){assert.equal(f.tools.specs().some(s=>s.name==="cortex"),false);assert.equal((await f.tools.execute("cortex",{action:"read",path:"Private.md"})).ok,false);}
  }finally{f.close();}}
 });
 
 test("Cortex scan and output have hard bounds and report partial results",async()=>{
  const f=fixture();try{
-  mkdirSync(join(f.root,"memory/cortex"),{recursive:true});
-  for(let i=0;i<140;i++)writeFileSync(join(f.root,"memory/cortex",`doc-${i}.md`),"# Lantern\n"+"Lantern marker information. ".repeat(1000));
+  mkdirSync(join(f.root,"data/cortex"),{recursive:true});
+  for(let i=0;i<140;i++)writeFileSync(join(f.root,"data/cortex",`doc-${i}.md`),"# Lantern\n"+"Lantern marker information. ".repeat(1000));
   const result=data(await f.tools.execute("cortex",{action:"search",query:"Lantern marker"}));assert.equal(result.partial,true);assert.ok(result.matches.length<=5);assert.ok(JSON.stringify(result).length<=14000);
  }finally{f.close();}
 });
@@ -106,11 +106,11 @@ test("Cortex commit preserves a newer ordinary editor write at the rename bounda
  const f=fixture(); const original=fs.renameSync;try{
   data(await f.tools.execute("cortex",{action:"create",path:"Edit.md",content:"original"}));
   const r=data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"}));let fired=false;
-  fs.renameSync=((from:any,to:any)=>{if(!fired){fired=true;writeFileSync(join(f.root,"memory/cortex/Edit.md"),"NEWER_EDITOR_CONTENT");}return original(from,to);}) as typeof fs.renameSync;
+  fs.renameSync=((from:any,to:any)=>{if(!fired){fired=true;writeFileSync(join(f.root,"data/cortex/Edit.md"),"NEWER_EDITOR_CONTENT");}return original(from,to);}) as typeof fs.renameSync;
   syncBuiltinESMExports();
   const result=await f.tools.execute("cortex",{action:"update",path:"Edit.md",revision:r.revision,old_text:"original",new_text:"replacement"});
-  assert.equal(fired,true);assert.equal(result.ok,false);assert.equal(readFileSync(join(f.root,"memory/cortex/Edit.md"),"utf8"),"NEWER_EDITOR_CONTENT");
-  assert.equal(data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"})).content,"NEWER_EDITOR_CONTENT");assert.equal(fs.statSync(join(f.root,"memory/cortex/Edit.md")).nlink,1);assert.deepEqual(fs.readdirSync(join(f.root,"memory/cortex")).sort(),[".revisions","Edit.md"]);
+  assert.equal(fired,true);assert.equal(result.ok,false);assert.equal(readFileSync(join(f.root,"data/cortex/Edit.md"),"utf8"),"NEWER_EDITOR_CONTENT");
+  assert.equal(data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"})).content,"NEWER_EDITOR_CONTENT");assert.equal(fs.statSync(join(f.root,"data/cortex/Edit.md")).nlink,1);assert.deepEqual(fs.readdirSync(join(f.root,"data/cortex")).sort(),[".revisions","Edit.md"]);
  }finally{fs.renameSync=original;syncBuiltinESMExports();f.close();}
 });
 
@@ -144,27 +144,27 @@ test("Cortex pagination preserves newlines and mixed long lines",async()=>{
 
 test("Cortex preserves recreated destinations and recovery originals without leftover links",async()=>{
  const f=fixture(),original=fs.linkSync;try{
-  data(await f.tools.execute("cortex",{action:"create",path:"Edit.md",content:"original"}));const file=join(f.root,"memory/cortex/Edit.md"),r=data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"}));let fired=false;
+  data(await f.tools.execute("cortex",{action:"create",path:"Edit.md",content:"original"}));const file=join(f.root,"data/cortex/Edit.md"),r=data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"}));let fired=false;
   fs.linkSync=((from:any,to:any)=>{if(!fired && to===file){fired=true;writeFileSync(file,"RECREATED_EDITOR");}return original(from,to);}) as typeof fs.linkSync;syncBuiltinESMExports();
   const result=await f.tools.execute("cortex",{action:"update",path:"Edit.md",revision:r.revision,old_text:"original",new_text:"replacement"});assert.equal(result.ok,false);assert.match(result.error!,/preserved original/);assert.equal(readFileSync(file,"utf8"),"RECREATED_EDITOR");
-  const revisions=fs.readdirSync(join(f.root,"memory/cortex/.revisions"));assert.equal(revisions.length,1);assert.equal(readFileSync(join(f.root,"memory/cortex/.revisions",revisions[0]),"utf8"),"original");assert.equal(fs.statSync(file).nlink,1);
-  assert.deepEqual(fs.readdirSync(join(f.root,"memory/cortex")).sort(),[".revisions","Edit.md"]);
+  const revisions=fs.readdirSync(join(f.root,"data/cortex/.revisions"));assert.equal(revisions.length,1);assert.equal(readFileSync(join(f.root,"data/cortex/.revisions",revisions[0]),"utf8"),"original");assert.equal(fs.statSync(file).nlink,1);
+  assert.deepEqual(fs.readdirSync(join(f.root,"data/cortex")).sort(),[".revisions","Edit.md"]);
  }finally{fs.linkSync=original;syncBuiltinESMExports();f.close();}
 });
 
 test("Cortex retains old open descriptor writes but never retrieves hidden revisions",async()=>{
  const f=fixture();let fd:number|undefined;try{
-  data(await f.tools.execute("cortex",{action:"create",path:"Edit.md",content:"original"}));const file=join(f.root,"memory/cortex/Edit.md"),r=data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"}));fd=fs.openSync(file,"r+");
-  const updated=data(await f.tools.execute("cortex",{action:"update",path:"Edit.md",revision:r.revision,old_text:"original",new_text:"replacement"}));fs.writeSync(fd,"RECOVERABLE_SENTINEL",0,"utf8");const previous=join(f.root,"memory/cortex",updated.previous_path);
+  data(await f.tools.execute("cortex",{action:"create",path:"Edit.md",content:"original"}));const file=join(f.root,"data/cortex/Edit.md"),r=data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"}));fd=fs.openSync(file,"r+");
+  const updated=data(await f.tools.execute("cortex",{action:"update",path:"Edit.md",revision:r.revision,old_text:"original",new_text:"replacement"}));fs.writeSync(fd,"RECOVERABLE_SENTINEL",0,"utf8");const previous=join(f.root,"data/cortex",updated.previous_path);
   assert.equal(readFileSync(file,"utf8"),"replacement");assert.equal(readFileSync(previous,"utf8"),"RECOVERABLE_SENTINEL");assert.equal(fs.statSync(file).nlink,1);assert.equal(fs.statSync(previous).nlink,1);
   assert.deepEqual(data(await f.tools.execute("cortex",{action:"search",query:"RECOVERABLE_SENTINEL"})).matches,[]);assert.equal((await f.tools.execute("cortex",{action:"read",path:updated.previous_path})).ok,false);
-  assert.deepEqual(fs.readdirSync(join(f.root,"memory/cortex")).sort(),[".revisions","Edit.md"]);
+  assert.deepEqual(fs.readdirSync(join(f.root,"data/cortex")).sort(),[".revisions","Edit.md"]);
  }finally{if(fd!==undefined)fs.closeSync(fd);f.close();}
 });
 
 test("Cortex rejects symlinked revisions and cleans lock and temp",async()=>{
  if(process.platform==="win32")return;const f=fixture();try{
-  data(await f.tools.execute("cortex",{action:"create",path:"Edit.md",content:"original"}));const r=data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"}));const outside=join(f.root,"outside");mkdirSync(outside);symlinkSync(outside,join(f.root,"memory/cortex/.revisions"));
-  assert.equal((await f.tools.execute("cortex",{action:"update",path:"Edit.md",revision:r.revision,old_text:"original",new_text:"replacement"})).ok,false);assert.equal(readFileSync(join(f.root,"memory/cortex/Edit.md"),"utf8"),"original");assert.deepEqual(fs.readdirSync(outside),[]);assert.deepEqual(fs.readdirSync(join(f.root,"memory/cortex")).sort(),[".revisions","Edit.md"]);
+  data(await f.tools.execute("cortex",{action:"create",path:"Edit.md",content:"original"}));const r=data(await f.tools.execute("cortex",{action:"read",path:"Edit.md"}));const outside=join(f.root,"outside");mkdirSync(outside);symlinkSync(outside,join(f.root,"data/cortex/.revisions"));
+  assert.equal((await f.tools.execute("cortex",{action:"update",path:"Edit.md",revision:r.revision,old_text:"original",new_text:"replacement"})).ok,false);assert.equal(readFileSync(join(f.root,"data/cortex/Edit.md"),"utf8"),"original");assert.deepEqual(fs.readdirSync(outside),[]);assert.deepEqual(fs.readdirSync(join(f.root,"data/cortex")).sort(),[".revisions","Edit.md"]);
  }finally{f.close();}
 });

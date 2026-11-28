@@ -38,8 +38,9 @@ test('model discovery bounds, timeout, redirects and malformed metadata fall bac
  finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
 });
 
-test('installer contains no rejected approval/disclaimer and completion follows service installation',async()=>{
+test('installer only installs the harness; setup, auth, services and chat remain separate',async()=>{
  const text=await readFile('app/install.ts','utf8');assert.doesNotMatch(text,/unsandboxed alpha|Security levels 1|Only continue on a trusted/);
- assert.ok(text.indexOf('await writeFile(marker')>text.indexOf('await installService('));
+ assert.match(text,/await installHarness\(product\)/);
+ assert.doesNotMatch(text,/runSetup|requireChatGPTLogin|installService\(|spawn\(/);
  const bootstrap=await readFile('development/distribution/bootstrap.sh','utf8');assert.doesNotMatch(bootstrap,/Trusted host-account|HTTP download is not authenticated/);
 });

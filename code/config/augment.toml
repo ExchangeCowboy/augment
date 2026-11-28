@@ -2,22 +2,53 @@
 # Edit this file, save it, and restart Augment to apply changes.
 # Lines starting with # are comments; they explain the settings.
 
-# Native private-LAN browser interface on port 9007. See webui.toml; restart to apply.
+# Terminal display name. Empty uses the personal name in identity/soul.md, then AUGMENT.
+# Reviewed onboarding fills an empty name; an explicit nonempty override always wins.
+# Read at launch and personality/turn refresh; reopen chat for a manual edit immediately.
+agent_name = ""
+
+# User ZIP/timezone is separate from identity/user.md and memory/mainmemory.db.
+# Clock or reviewed /onboarding confirm writes [user_timezone] only after explicit
+# confirmation, with zip as a five-digit string, timezone as an IANA zone, confirmed=true.
+# No default location; clearing memory or rewriting user identity does not clear it.
+
+# Explicit augment webui only: private-LAN browser interface on port 9007. See webui.toml.
 webui = true
 
+[terminal]
+# 169CAC - "Augment Blue"        FF6666 - "War Mode"
+# FF9100 - "Augment Orange"      008B99 - "Ocean Blue"
+# FF8366 - "Pumpkin"             66FFA4 - "Mint"
+# Accent text and status-bar background. Six-digit RGB hex; requires a true-color terminal.
+accent = "#169CAC" # Augment Blue (default). Restart/reopen terminal chat after changing.
+
 [provider]
-# Run augment setup to select the connection, model, and enabled tools.
+# Fresh installs have no provider. Run augment config to choose a connection.
+# Existing explicit provider settings are retained; augment setup is the legacy editor.
 # codex uses an installed Codex app/CLI signed in with ChatGPT.
-type = "codex"
+# type = "codex"
 # Leave model unset for the Codex default; HTTP connections require a model.
 # model = "your-model-id"
 # For type = "openai-compatible", also set base_url and optionally api_key_env.
 # base_url = "http://localhost:11434/v1"
 # api_key_env = "AUGMENT_MODEL_API_KEY" # Variable NAME only, never a secret.
 
+[skill_learning]
+# Automatic reusable skill learning: true = on, false = off; omitted values default true.
+# These switches are independent; onboarding's one answer sets both together.
+# Neither switch disables reading skills or explicitly requested skill edits.
+# Create/improve owner skills during ordinary authorized work.
+foreground = true
+# Review outstanding material every 10 model decisions (reply preparations included),
+# or after 15 seconds quiet. Pending review resumes on next launch; never replays tasks.
+# Periodic checks start after response delivery; the universal quiet check also covers
+# below-threshold material. This is distinct from any future managed-local idle gate.
+# No inference supervisor is integrated; ordinary LAN endpoints remain normal routes.
+background = true
+
 [agent]
-# Normal model decisions per turn, or extraction sections per /memory run (default 100).
-# Chat turns get one extra reply-only decision at the limit; /memory reports locally.
+# Normal model decisions per turn (default 100).
+# Chat turns get one extra reply-only decision at the limit.
 max_decisions = 100
 
 [context]
@@ -27,6 +58,18 @@ max_decisions = 100
 compact_at_characters = 400000
 
 [onboarding]
-# true = begin personal onboarding at startup; completion changes this to false.
-# Set true again to revisit onboarding. Offline --demo leaves it untouched.
+# Pending setup is completed only by explicit /onboarding and owner confirmation.
+# No automatic startup or /new onboarding; repeated /onboarding is allowed.
 first_run = true
+
+[access]
+# /permission 1–5 saves immediately. Fresh default: 3.
+# 1 workspace only; 2 folder with identity/config RO; 3 folder with config RO.
+# 4 Custom Advanced: explicit comma-separated grants (relative to Augment or absolute).
+# 5 I paid for the whole computer (existing OS-account scope).
+level = 3
+paths = ""
+# Exclude means read allowed/write disallowed at levels 1–4, after path grants.
+# Level 5 ignores Augment filesystem exclusions/protections and runs directly
+# with existing OS-account privileges (no automatic sudo).
+exclude = ""

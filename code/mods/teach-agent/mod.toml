@@ -1,0 +1,7 @@
+Id = "teach-agent"
+FriendlyName = "Teach Agent"
+FriendlyDescription = "Transfer owner-permitted Cortex procedures to approved peers."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+Tools = true
+Skills = true

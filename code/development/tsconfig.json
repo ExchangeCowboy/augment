@@ -12,7 +12,7 @@
   "include": [
     "../app/**/*.ts",
     "../tools/**/*.ts",
-    "../Mods/**/*.ts",
+    "../mods/**/*.ts",
     "tests/**/*.ts",
     "install-local.ts"
   ]

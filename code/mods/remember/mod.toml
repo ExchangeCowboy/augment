@@ -1,0 +1,7 @@
+Id = "remember"
+FriendlyName = "Remember"
+FriendlyDescription = "Source-backed conversation memory in one SQLite database."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+Skills = true
+Tools = true

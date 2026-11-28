@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { a2aFixture } from "./a2a-fixture.ts";
-import { A2AService } from "../../app/a2a-service.ts";
+import { A2AService } from "../../mods/a2a/service.ts";
 import { SessionGate } from "../../app/a2a-session-gate.ts";
-import type { A2AConfig } from "../../tools/a2a/config.ts";
+import type { A2AConfig } from "../../mods/a2a/tools/a2a/config.ts";
 const config:A2AConfig={enabled:true,inbound_enabled:true,backchatter_enabled:false,agent_id:"Augment",bind_host:"127.0.0.1",bind_port:9935,incoming_policy:"queue_while_interactive",max_workers:1,peers:{},channels:{}};
 test("single service queues behind foreground and serializes task-only providers",async()=>{
  const f=a2aFixture();let calls=0,active=0,max=0;let resolve:undefined|(()=>void);

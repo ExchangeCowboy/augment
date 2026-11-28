@@ -1,9 +1,10 @@
+import { readFile, lstat } from "node:fs/promises";
 import { parseConfig, type ProviderSettings } from "../config.ts";
 import type { Action, Provider, ProviderInput } from "../types.ts";
 import type { Harnesses } from "./index.ts";
 import { renderHarness } from "../harness.ts";
-import { ACTION_SCHEMA, parseAction } from "./protocol.ts";
-import { MEMORY_BATCH_SCHEMA, MEMORY_EXTRACTION_SCHEMA } from "../memory-review.ts";
+import { ACTION_SCHEMA, actionSchema, correctedAction, InvalidActionResponse, parseAction } from "./protocol.ts";
+import { safeDiagnosticError } from "../diagnostics.ts";
 
 /** Explicit HTTP transport; never discovers Codex or falls back to another service. */
 export class HttpProvider implements Provider {
@@ -13,28 +14,44 @@ export class HttpProvider implements Provider {
     this.settings = parseConfig({ provider: { ...settings, type: "openai-compatible" } }).provider;
     this.harnesses = harnesses;
   }
+  private key?: string;
   async ready(): Promise<void> {
+    if(this.settings.api_key_file) {
+      try {
+        const info=await lstat(this.settings.api_key_file);
+        if(!info.isFile() || (info.mode & 0o077)!==0 || (process.getuid && info.uid!==process.getuid())) throw new Error();
+        this.key=(await readFile(this.settings.api_key_file,"utf8")).trim();
+        if(!this.key || /[\r\n]/.test(this.key)) throw new Error();
+      } catch { throw new Error("Cannot read private API key file. Run augment config to repair it."); }
+    }
     if (this.settings.api_key_env && !process.env[this.settings.api_key_env]?.trim()) throw new Error(`Set environment variable ${this.settings.api_key_env} before starting Augment. No request was sent.`);
   }
   async next(input: ProviderInput): Promise<Action> {
+    return correctedAction(input, value => this.requestAction(value));
+  }
+  private async requestAction(input: ProviderInput): Promise<Action> {
     await this.ready();
-    const memory = input.mode === "memory" || input.mode === "memory_batch";
-    const harness = memory ? this.harnesses.memoryHarness : input.mode === "compaction" ? this.harnesses.compactionHarness : this.harnesses.harness;
-    const schema = input.mode === "memory_batch" ? MEMORY_BATCH_SCHEMA : memory ? MEMORY_EXTRACTION_SCHEMA : ACTION_SCHEMA;
+    const memory = input.mode === "dream";
+    const harness = memory ? this.harnesses.dreamHarness : input.mode === "compaction" ? this.harnesses.compactionHarness : this.harnesses.harness;
+    if(!harness)throw Error('Selected provider harness unavailable.');
+    const schema = input.mode === "dream" ? input.responseSchema ?? ACTION_SCHEMA : input.mode === "compaction" ? ACTION_SCHEMA : actionSchema(input.tools);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (this.settings.api_key_env) headers.Authorization = `Bearer ${process.env[this.settings.api_key_env]}`;
-    let response: Response;
+    const key=this.key ?? (this.settings.api_key_env ? process.env[this.settings.api_key_env] : undefined);
+    if(key) headers.Authorization = `Bearer ${key}`;
+    let response: Response;const prompt=renderHarness(harness,input);
+    input.diagnostics?.emit("provider_request_started",{providerKind:"http",mode:input.mode??"decision",promptCharacters:prompt.length,historyEntries:input.history.length,toolCount:input.tools.length});
     try {
       response = await fetch(this.settings.base_url!.replace(/\/$/, "") + "/chat/completions", {
-        method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(120_000),
+        method: "POST", headers, redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(input.mode === "dream" ? input.timeoutMs ?? 300_000 : 120_000), ...(input.signal?[input.signal]:[])]),
         body: JSON.stringify({ model: this.settings.model, stream: false,
-          messages: [{ role: "user", content: renderHarness(harness, input) }],
+          messages: [{ role: "user", content: prompt }],
           response_format: { type: "json_schema", json_schema: { name: "augment_response", strict: true, schema } },
         }),
       });
-    } catch { throw new Error("Provider connection failed or timed out. No Augment tool was executed for this request."); }
+    } catch(error) { const safe=new Error("Provider connection failed or timed out. No Augment tool was executed for this request.");input.diagnostics?.emit("provider_response_received",{providerKind:"http",status:"failed",error:safeDiagnosticError(error)});throw safe; }
     if (!response.ok) {
       await response.body?.cancel();
+      input.diagnostics?.emit("provider_response_received",{providerKind:"http",status:"failed",httpStatus:response.status});
       throw new Error(`Provider HTTP ${response.status}. Check endpoint, model, credentials, and structured-output support. No Augment tool was executed for this request.`);
     }
     // Bound streamed response size, including memory batches. Never echo raw service errors.
@@ -59,8 +76,13 @@ export class HttpProvider implements Provider {
       if (choice?.finish_reason !== "stop" || choice.message?.refusal || typeof choice.message?.content !== "string") throw new Error();
       const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
       input.onUsage?.({ input: count(data.usage?.prompt_tokens), output: count(data.usage?.completion_tokens), cachedInput: count(data.usage?.prompt_tokens_details?.cached_tokens) });
-      if (memory) { JSON.parse(choice.message.content); return { kind: "reply", message: choice.message.content }; }
-      return parseAction(choice.message.content);
-    } catch { throw new Error("Provider returned an incomplete, invalid, oversized, or unreadable response; nothing was executed for this request."); }
+      input.diagnostics?.emit("provider_response_received",{providerKind:"http",status:"completed",httpStatus:response.status,responseCharacters:choice.message.content.length,responseBytes:body.length});
+      if (memory) { JSON.parse(choice.message.content);input.diagnostics?.emit("provider_parse_completed",{providerKind:"http",actionKind:"reply",responseCharacters:choice.message.content.length});return { kind: "reply", message: choice.message.content }; }
+      const action=parseAction(choice.message.content, input.mode ? undefined : input.tools);input.diagnostics?.emit("provider_parse_completed",{providerKind:"http",actionKind:action.kind,responseCharacters:choice.message.content.length});return action;
+    } catch (error) {
+      input.diagnostics?.emit("provider_parse_failed",{providerKind:"http",responseBytes:body.length,error:safeDiagnosticError(error)});
+      if (error instanceof InvalidActionResponse) throw error;
+      throw new Error("Provider returned an incomplete, invalid, oversized, or unreadable response; no tool was executed for this request; earlier actions may have completed.");
+    }
   }
 }

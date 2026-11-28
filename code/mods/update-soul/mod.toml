@@ -1,0 +1,7 @@
+Id = "update-soul"
+FriendlyName = "Update Soul"
+FriendlyDescription = "Refine agent character using the current profiler prerequisite."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+Tools = true
+Skills = false

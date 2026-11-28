@@ -8,14 +8,14 @@ import {mkdirSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {stringify} from "smol-toml";
 import {a2aFixture} from "./a2a-fixture.ts";
-import {A2AClient} from "../../tools/a2a/client.ts";
-import {A2AStore} from "../../tools/a2a/store.ts";
+import {A2AClient} from "../../mods/a2a/tools/a2a/client.ts";
+import {A2AStore} from "../../mods/a2a/tools/a2a/store.ts";
 import {ServiceLock} from "../../app/a2a-session-gate.ts";
-import type {A2AConfig} from "../../tools/a2a/config.ts";
-import {A2AService} from "../../app/a2a-service.ts";
-import {Role} from "../../app/dependencies/a2a.ts";
-import {Backchatter} from "../../tools/a2a/backchatter.ts";
-import {journalView} from "../../app/backchatter-cli.ts";
+import type {A2AConfig} from "../../mods/a2a/tools/a2a/config.ts";
+import {A2AService} from "../../mods/a2a/service.ts";
+import {Role} from "../../mods/a2a/dependencies/a2a.ts";
+import {Backchatter} from "../../mods/a2a/tools/a2a/backchatter.ts";
+import {journalView} from "../../mods/a2a/backchatter-cli.ts";
 import {DatabaseSync} from "node:sqlite";
 
 const run=promisify(execFile);
@@ -127,7 +127,7 @@ test("reprojecting retained observations cannot invent a fresh successful sync",
  try {
   const event=origin.publish({channel:"operations",recipient:"Augment",conversation:"fixture",kind:"notice",text:"@Augment Retained observation.",responseRequired:false});
   journal.importBatch("Trip",{events:[event],through:1});
-  const db=new DatabaseSync(join(f.roots[0],"memory","backchatter.db"));try{db.prepare("UPDATE sync SET last_success=? WHERE origin='Trip'").run("2001-01-01T00:00:00.000Z");}finally{db.close();}
+  const db=new DatabaseSync(join(f.roots[0],"data/a2a","backchatter.db"));try{db.prepare("UPDATE sync SET last_success=? WHERE origin='Trip'").run("2001-01-01T00:00:00.000Z");}finally{db.close();}
   journal.importOrigin("Trip",[event]);assert.match(journalView(f.roots[0],{limit:10}),/last successful sync 2001-01-01T00:00:00.000Z/);
  }finally{journal.close();origin.close();f.cleanup();}
 });

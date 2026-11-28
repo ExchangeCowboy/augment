@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { statSync, readdirSync } from "node:fs";
 import { envelope, a2aFixture } from "./a2a-fixture.ts";
-const modulePath = "../../tools/a2a/store.ts";
+const modulePath = "../../mods/a2a/tools/a2a/store.ts";
 async function fixture() {
   const f = a2aFixture(); const { A2AStore } = await import(modulePath);
   const store = new A2AStore(f.roots[0], "Augment"); store.openContext("Trip", "ctx-1");
@@ -32,12 +32,12 @@ test("A2A task/context ownership protects get/list/cancel and continuation", asy
   const f = await fixture();
   try {
     const { task } = f.store.admit("Trip", envelope());
-    assert.throws(() => f.store.get("Bishop", task.id), /not found/);
-    assert.deepEqual(f.store.list("Bishop"), []);
-    assert.throws(() => f.store.requestCancel("Bishop", task.id), /not found/);
-    assert.throws(() => f.store.context("Bishop", "ctx-1"), /not found/);
-    assert.throws(() => f.store.openContext("Bishop", "ctx-1"), /not found/);
-    assert.throws(() => f.store.admit("Bishop", envelope({ origin_agent_id: "Bishop", sender_agent_id: "Bishop" })), /not found/);
+    assert.throws(() => f.store.get("FixtureAgent", task.id), /not found/);
+    assert.deepEqual(f.store.list("FixtureAgent"), []);
+    assert.throws(() => f.store.requestCancel("FixtureAgent", task.id), /not found/);
+    assert.throws(() => f.store.context("FixtureAgent", "ctx-1"), /not found/);
+    assert.throws(() => f.store.openContext("FixtureAgent", "ctx-1"), /not found/);
+    assert.throws(() => f.store.admit("FixtureAgent", envelope({ origin_agent_id: "FixtureAgent", sender_agent_id: "FixtureAgent" })), /not found/);
     assert.throws(() => f.store.get("Trip", "../secret"));
     assert.throws(() => f.store.admit("Trip", envelope({ message_id: "msg-2", origin_sequence: 2, task_id: "unknown" })), /not found/);
   } finally { f.store.close(); f.cleanup(); }
@@ -45,7 +45,7 @@ test("A2A task/context ownership protects get/list/cancel and continuation", asy
 test("A2A admission and receipt outbox rollback together on durable write failure", async () => {
   const f = await fixture();
   try {
-    const db = new DatabaseSync(join(f.roots[0], "memory/a2a.db"));
+    const db = new DatabaseSync(join(f.roots[0], "data/a2a/a2a.db"));
     db.exec("CREATE TRIGGER fail_outbox BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'fixture outbox failure'); END");
     assert.throws(() => f.store.admit("Trip", envelope()), /fixture outbox failure/);
     assert.deepEqual(f.store.list("Trip"), []); assert.deepEqual(f.store.outbox(), []);
@@ -58,7 +58,7 @@ test("A2A admission and receipt outbox rollback together on durable write failur
 test("A2A observation and acknowledgements never enter durable execution queue", async () => {
   const f = await fixture();
   try {
-    for (const e of [envelope({ kind: "receipt", response_required: false }), envelope({ kind: "answer", response_required: false }), envelope({ recipient_agent_id: "Bishop", text: "@Bishop Hi." })]) assert.throws(() => f.store.admit("Trip", e), /not actionable/);
+    for (const e of [envelope({ kind: "receipt", response_required: false }), envelope({ kind: "answer", response_required: false }), envelope({ recipient_agent_id: "FixtureAgent", text: "@FixtureAgent Hi." })]) assert.throws(() => f.store.admit("Trip", e), /not actionable/);
     assert.throws(() => f.store.admit("Trip", envelope({ observation: false })), /fields/);
     assert.equal(f.store.claimNext(), undefined); assert.deepEqual(f.counts(), { modelCalls: 0, toolCalls: 0 });
     assert.deepEqual(f.store.outbox(), []);
@@ -165,8 +165,8 @@ test("A2A requested cancellation cannot resume an interrupted task", async () =>
 test("A2A only creates new private a2a database and rerunnable migration", async () => {
   const f = await fixture();
   try {
-    assert.deepEqual(readdirSync(join(f.roots[0], "memory")).filter(n => !n.startsWith("a2a.db")), []);
-    assert.equal(statSync(join(f.roots[0], "memory/a2a.db")).mode & 0o777, 0o600);
+    assert.deepEqual(readdirSync(join(f.roots[0], "data/a2a")).filter(n => !n.startsWith("a2a.db")), []);
+    assert.equal(statSync(join(f.roots[0], "data/a2a/a2a.db")).mode & 0o777, 0o600);
     const s = f.reopen(); assert.deepEqual(s.list("Trip"), []); s.close();
   } finally { f.store.close(); f.cleanup(); }
 });

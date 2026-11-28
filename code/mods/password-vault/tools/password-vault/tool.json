@@ -1,0 +1,82 @@
+{
+  "name": "password-vault",
+  "description": "Per-agent password wallet. Private TUI add/update; list/get/query metadata only. Runtime http-basic/http-form uses passwords without returning values; http-login stores a Proxmox session, http-request uses same-origin API paths and explicit non-secret scalar JSON pointers, http-logout clears it. Teach/update securely via A2A; remote metadata/delete requires owner-configured directional management. Never put a password in arguments/chat. SSH: ssh-exec runs a remote command with stored password only; ssh-exec automatically pins a new host key; ssh-trust explicitly probes/pins without owner input. Changed pins are rejected before authentication with old/new fingerprints. Explain and ask owner; ssh-reset requires id/revision/old_fingerprint/new_fingerprint and local owner confirmation before deleting that entry and exact host/port pin. Then add a new private login. Target ssh://HOST[:PORT]; separate username field e.g. tim. Requires run-command enabled/current required skill. No browser/clipboard paste.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "list",
+          "get",
+          "query",
+          "add",
+          "update",
+          "delete",
+          "http-basic",
+          "http-form",
+          "http-login",
+          "http-request",
+          "ssh-exec",
+          "ssh-trust",
+          "ssh-reset",
+          "http-logout",
+          "teach",
+          "remote-list",
+          "remote-get",
+          "remote-delete"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "target": {
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer"
+      },
+      "peer": {
+        "type": "string"
+      },
+      "remote_id": {
+        "type": "string"
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "GET",
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE",
+          "HEAD"
+        ]
+      },
+      "path": {"type":"string", "description":"Same-origin /api2/json/ path for http-request"},
+      "fields": {"type":"array", "items":{"type":"string"}, "description":"Explicit JSON pointers to non-secret scalar values only, e.g. /data/0/node"},
+      "command": {"type":"string", "description":"Remote shell command; up to 16000 characters. Never include passwords."},
+      "timeout_ms": {"type":"integer", "minimum":1, "maximum":120000, "description":"Total SSH deadline, default 30000 milliseconds; no automatic retry."},
+      "old_fingerprint": {"type":"string", "description":"Exact old fingerprint from host_mismatch; ssh-reset only"},
+      "new_fingerprint": {"type":"string", "description":"Exact new fingerprint from host_mismatch; ssh-reset only. Owner confirms locally, never by tool argument."},
+      "body": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "password-vault.ts",
+  "defaults": {
+    "enabled": true,
+    "managers": []
+  }
+}

@@ -1,5 +1,18 @@
 # Augment architecture
 
+> Current conversion contract: all shipped tool execution now lives in self-contained Mods packages. A2A, run-command, edit-file, teach-agent, update-soul, update-user and onboarding are optional; new unchosen packages default off and exact legacy choices migrate. This supersedes older default-enabled/built-in descriptions below. Onboarding-tool and onboarding-skill are visible only while durable first_run is true; identity saves are separate from tool-confirmed completion. Shared personality validation/profiler guidance and owner/background coordination remain common harness facilities, not optional feature execution.
+
+## Current conversation memory boundary
+
+See [Remember and Dream](MEMORY.md) for the current implementation. mods/remember
+owns mainmemory.db and the optional generic sessionPersistence adapter. Owner input
+is committed before decisions; no old stores, quick notebook or JSON transcript
+fallback remain. Cortex is documentation, automatic injection off by default.
+
+## Historical architecture notes (superseded where they describe memory)
+
+The dated sections below describe earlier revisions, not active memory contracts.
+
 Current development rules are in [AGENTS.md](../AGENTS.md). This document describes components, not mandatory checks for each edit.
 
 ## Optional GPT-Live frontend — November 2, 2026
@@ -142,20 +155,25 @@ Earlier exec/subprocess descriptions below are historical.
 description below. app/experience.ts manages today.db capture, corememory.db
 archives, full-text retrieval, optional read-only Hermes state.db, and dream
 records. app/memory-store.ts now uses memory.db, copying existing memories.sqlite
-without deleting it. tools/dream/dream.ts coordinates bounded tool-restricted reflection,
-quoted-evidence validation, reconciliation, recoverable file publication and
-archival. tools/dream/runtime.ts supplies standalone execution and missing new files.
-Dream proposals use the same pure memory evidence validator as publication before
-any plan is saved. Tool entries remain context, but only user/assistant sources
-can support saved memories. Invalid proposals receive precise feedback and at most
-two correction attempts within the existing 12-decision limit. Exhaustion retains
-the pending batch without publishing files or memories. Source array indexes are
-distinct from original transcript entry indexes; neither is renumbered.
+without deleting it. `mods/dream/tools/dream/dream.ts` coordinates staged extraction,
+code-owned source-label mapping, per-candidate reconciliation/transaction receipts,
+then independent optional user/quick-memory/soul passes. `mods/dream/runtime.ts`
+supplies standalone execution. New 6,000-character/12-entry single-session inputs
+(and partitioned persisted legacy batches) do not expose original entry indexes to
+the extractor. Strict quote and source-role validation still happens locally before
+each fact commit. Invalid items receive at most two focused corrections; other valid
+facts survive. Durable v2 plans resume only unfinished work; the compatibility
+publisher preserves legacy prepared commit IDs. Failed optional edits cannot roll
+back saved facts. File, owner-override and memory-revision guards remain independent.
+Task-specific JSON schemas travel through the existing providers in Dream mode,
+without nested action-string JSON; only this mode uses the configured Dream timeout.
+No provider-side or Augment host tools are offered. Read `mods/dream/README.md` and
+[MEMORY.md](MEMORY.md) for limits, resume semantics and preserved data paths.
 The CLI exposes /dream, /dream <id>, /memory as an alias, and augment dream [id].
 The former broad startup indexing offer is removed. Legacy low-level indexing
 remains available for deliberate source work; nightly dreams use only today.db.
-schedule-dream.ps1 installs a per-user Windows nightly task. New tools are recall,
-update_user and dream (reports). Their switches default enabled; disabling dream
+mods/dream/schedule-dream.ps1 installs a per-user Windows nightly task. New tools are recall,
+update-user and dream (reports). Their switches default enabled; disabling dream
 also blocks standalone/chat processing. Profile and owner-override Markdown are
 refreshed with personality. Factual precedence is active context > memory.md >
 today.db > memory.db > corememory.db > state.db. Harness and overrides are a
@@ -251,7 +269,7 @@ A reply ends the turn. A tool request is recorded, validated and executed throug
 Calls are sequential. The model receives a tool's result before deciding what to
 do next. Command arguments accept an optional nonempty `goal` string; harness
 guidance asks the model to supply it on every command. Request and result events
-carry it to the console, which displays `run_command : goal` in both interactive
+carry it to the console, which displays `run-command : goal` in both interactive
 and redirected output. Goals are stripped of terminal controls, collapsed to one
 line, and limited to 120 characters. Older commands without goals still work.
 The goal is display metadata and is never appended to the executed command.
@@ -314,9 +332,9 @@ every model decision. There is no hardcoded personality fallback in application
 source. Edit the personality Markdown to change identity, voice, or judgment on the next decision;
 empty files and a missing personality folder fail visibly.
 
-identity/soul.md is a bounded evolving component. The complete file
-must contain fewer than 2,000 Unicode characters including headings/whitespace;
-the loader rejects larger files before adding them to context. Other personality
+identity/soul.md is an evolving component. The complete file
+must contain nonempty Markdown, with no hard character limit; ordinary model
+context-window constraints still apply. Other personality
 files keep their existing loading behavior except memory.md, described below.
 
 ## Conversation history search
@@ -484,7 +502,7 @@ call. Raw sections, related records and extraction results are not appended to t
 active chat, only /memory and its outcome; usage records calls as memory extraction.
 Exact quotes validate provenance, not semantic truth; extraction fidelity and
 cross-log deduplication remain model judgments. Known onboarding transcripts are
-identified from personal-onboarding delivery or complete_onboarding tool records;
+identified from onboarding-skill delivery or onboarding-tool tool records;
 all extracted records from them are forced historical. Other experiments can be
 flagged historical by extraction. Soul and notebook are passed as bounded confirmed
 reference context so old names/goals are not adopted over current identity. New
@@ -615,14 +633,14 @@ identity/augment.md labels sampled time, not a ticking clock, and separately
 labels the confirmed user's IANA-zone time when available. The machine timezone
 is never changed. ZIP lookup is offline; every historical database proposal
 requires user confirmation. The clock save action persists the confirmed ZIP
-string and IANA zone in the existing identity/user.md profile. Missing ZIP does
+string and IANA zone in config/augment.toml [user_timezone], independent of identity/user.md and memory. Missing ZIP does
 not reset completed onboarding. See CLOCK.md for contracts and limitations.
 
 ## Personal onboarding
 
 `[onboarding] first_run` is a boolean; an omitted section means no onboarding.
 The shipped config sets it true. Before normal startup inference, the agent
-delivers `personal-onboarding` through the enabled load_skill tool and starts the
+delivers `onboarding-skill` through the enabled load-skill tool and starts the
 introduction using its Markdown instructions. While pending, each user turn
 delivers the current skill again. Missing/disabled skill loading fails visibly
 before inference. Offline demo bypasses onboarding without changing the flag.
@@ -630,9 +648,9 @@ before inference. Offline demo bypasses onboarding without changing the flag.
 The skill explores "Who am I?", "Who are you?", and Augment's purpose across separate turns,
 asking one focused question per reply and following the user's answers. It
 then consolidates agreed lasting
-context into soul.md through augment-core-profiler and update_soul. It does not
+context into soul.md through augment-core-profiler and update-soul. It does not
 create a separate user profile. After saving or verifying the soul content,
-it calls `complete_onboarding()` with an empty argument object. This tool requires
+it calls `onboarding-tool()` with an empty argument object. This tool requires
 the current onboarding skill hash in the current turn and replaces first_run
 with false in the TOML while retaining comments and other settings. The config
 uses temporary-file replacement. If the config write fails, soul changes may
@@ -680,7 +698,7 @@ adapter can change this transport without replacing the tool dispatcher.
 The editable provider prompt is `app/prompts/harness.md`, loaded once per launch.
 Situational procedures live in optional web-research, memory-use, reading-output,
 command-runner-use, and apply-patch-use skills. Only their catalog entries are
-sent initially; full documents arrive through load_skill. Tool definitions carry
+sent initially; full documents arrive through load-skill. Tool definitions carry
 compact calling information; direct tool use has no new prerequisite.
 The CLI also loads and validates app/prompts/runtime/compacted.md and decision-limit.md
 once per launch. WorkingContext attaches compacted.md as guidance in the generated
@@ -710,19 +728,19 @@ That is a practical installation heuristic, not a semantic version comparison.
 
 | Tool | Inputs | Behavior |
 | --- | --- | --- |
-| `load_skill` | `name` | Returns current full instructions and hash; records delivery for this turn |
-| `save_skill` | `name`, `description`, `body` | Creates or updates a procedure, retaining the prior document |
-| `run_command` | `command` | Runs the requested host-shell command; enabled by default |
-| `apply_patch` | `patch` | Applies exact-context add/update/delete text patches within cwd |
+| `load-skill` | `name` | Returns current full instructions and hash; records delivery for this turn |
+| `skill-management` (skill only) | — | Optional guidance for ordinary file/command authoring; no save tool or automatic revision API |
+| `run-command` | `command` | Runs the requested host-shell command; enabled by default |
+| `edit-file` | `patch` | Applies exact-context add/update/delete text patches within cwd |
 | `web_search` | `query` | Searches DuckDuckGo HTML and returns bounded titles, URLs, and snippets |
 | `web_read` | `url`, optional `offset` | Fetches HTML/plain text and returns readable text, title, final URL, bounded links, and continuation evidence |
-| `update_soul` | `content` | Replaces the fixed soul file after current profiler skill delivery |
+| `update-soul` | `content` | Replaces the fixed soul file after current profiler skill delivery |
 | `update_memory` | `content` | Replaces the fixed memory notebook under 4,000 characters |
 | `search_memories` | `query`, optional `offset`, `limit` | Searches SQLite records with ranked full-text word matching |
 | `memory_indexer` | `action`, action-specific arguments | Reads original chats, saves grounded memories and resumable progress, retires records |
-| `complete_onboarding` | None | Persists first_run = false after current onboarding skill delivery |
+| `onboarding-tool` | None | Persists first_run = false after current onboarding skill delivery |
 
-Tools require exact, nonempty string arguments, except complete_onboarding which
+Tools require exact, nonempty string arguments, except onboarding-tool which
 requires an empty argument object. Unknown tools and
 validation errors return `{ ok: false, error }`. Command failures retain process
 evidence in `data`, even when `ok` is false.
@@ -733,8 +751,8 @@ line prefixes. Optional End of File anchors a hunk to EOF. Updates require one
 unique exact match per hunk in source order. Patch size is limited to 100,000
 characters and 50 files. Moves, fuzzy matches, and section-name hunk anchors are
 not implemented. The tool definition carries a compact syntax summary; full syntax,
-examples, and recovery live in skills/apply-patch-use/SKILL.md, delivered through
-load_skill when needed. This is an optional reference, not an execution prerequisite.
+examples, and recovery live in mods/edit-file/skills/apply-patch-use/SKILL.md, delivered through
+load-skill when needed. This is an optional reference, not an execution prerequisite.
 The normal harness carries general editing guidance rather than patcher instructions.
 
 Paths resolve within the real working directory; outside targets, duplicates,
@@ -812,9 +830,9 @@ and citation basics live in app/prompts/harness.md, with continuation and failur
 guidance in skills/web-research/SKILL.md. No automatic retry, browser
 automation, authenticated browsing, PDF reader, or paid fallback is implemented.
 
-The update_soul tool requires the current augment-core-profiler skill hash to have
+The update-soul tool requires the current augment-core-profiler skill hash to have
 been delivered during this user turn. It normalizes newlines, validates the entire
-replacement under 2,000 characters, and writes via temporary file plus rename.
+replacement as nonempty Markdown without a hard character limit, and writes via temporary file plus rename.
 Rejected drafts leave the previous file untouched; identical content is not
 rewritten. The next model decision reloads personality and sees the new soul.
 This is stored character guidance, not model-weight training or history retrieval.
@@ -848,7 +866,7 @@ Windows PowerShell with `-NoProfile -NonInteractive -Command`, or `/bin/sh -c`.
 The supplied command string is interpreted by that shell. Using `spawn` does not
 turn arbitrary shell input into a constrained API.
 
-Default command timeout is 30 seconds. run_command accepts optional timeout_ms,
+Default command timeout is 30 seconds. run-command accepts optional timeout_ms,
 chosen by Augment for the expected whole command duration. It must be an integer
 from 1 to 2147483647 (Node's timer limit); invalid values fail before launch.
 The result includes the selected timeout_ms. Tool discovery and command guidance
@@ -878,7 +896,7 @@ Description length is at most 400 characters; whole-document length is at most
 32,000 characters.
 
 The harness reads files locally to build the catalog, but sends only names and
-descriptions to the model. Full content reaches model context through `load_skill`.
+descriptions to the model. Full content reaches model context through `load-skill`.
 Invalid library entries currently fail catalog construction rather than being
 silently skipped. Library containment is checked using resolved filesystem paths;
 it is trusted local storage, not a hardened concurrent filesystem service.
@@ -923,7 +941,7 @@ character guard includes tool definitions and conservative template overhead,
 but is not tokenizer accounting and does not include every backend instruction.
 Errors remain visible; automatic replay of a possibly executed command is not
 implemented. Tool events displayed in the terminal show tool name and
-success/failure; load_skill events also show the requested skill name, including
+success/failure; load-skill events also show the requested skill name, including
 automatic onboarding delivery. This is not a complete structured audit interface.
 
 ## Extension boundaries

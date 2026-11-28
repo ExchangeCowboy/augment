@@ -1,11 +1,11 @@
 import {providerURL} from './provider-url.ts';
 
 /** Optional metadata query only; bounded even for streaming/chunked responses. */
-export async function discoverModels(base:string,keyName?:string,timeout=4000):Promise<string[]> {
+export async function discoverModels(base:string,keyName?:string,timeout=4000, secret?:string):Promise<string[]> {
  const url=providerURL(base);url.pathname=url.pathname.replace(/\/$/,'')+'/models';
  if(keyName&&!/^[A-Za-z_][A-Za-z0-9_]*$/.test(keyName))throw new Error('Enter an environment variable name, not a key.');
  try {
-  const key=keyName?process.env[keyName]:undefined;
+  const key=secret ?? (keyName?process.env[keyName]:undefined);
   const response=await fetch(url,{headers:key?{Authorization:`Bearer ${key}`}:{},signal:AbortSignal.timeout(timeout),redirect:'error'});
   if(!response.ok||!response.body){await response.body?.cancel();return [];}
   const reader=response.body.getReader();let bytes=0;const chunks:Uint8Array[]=[];

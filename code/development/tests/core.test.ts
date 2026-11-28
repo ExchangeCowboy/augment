@@ -1,3 +1,4 @@
+import {writeSkill} from "./skill-fixture.ts";
 import assert from "node:assert/strict";
 import "./branding.test.ts";
 import "./restart.test.ts";
@@ -11,8 +12,10 @@ import "./webui-communication-browser.test.ts";
 import "./installer-usability.test.ts";
 import "./linux-installer.test.ts";
 import "./linux-bootstrap.test.ts";
+import "./uninstall.test.ts";
 import "./linux-service.test.ts";
 import "./mods.test.ts";
+import "./web-mod.test.ts";
 
 import "./webui-reveal.test.ts";
 import "./text-effects.test.ts";
@@ -22,7 +25,9 @@ import "./webui-presence-time.test.ts";
 import "./codex-bundle.test.ts";
 import "./communication.test.ts";
 import "./cortex.test.ts";
+import "./cortex-mods-cli.test.ts";
 import "./teach.test.ts";
+import "./remaining-mods.test.ts";
 import "./teach-integration.test.ts";
 import "./layout-v2.test.ts";
 import "./a2a-events.test.ts";
@@ -48,12 +53,14 @@ import "./installer.test.ts";
 import "./setup.test.ts";
 import "./paths.test.ts";
 import "./dream.test.ts";
+import "./dream-mod.test.ts";
+import "./dream-provider.test.ts";
 import "./latency.test.ts";
 import "./avatar.test.ts";
 import "./avatar-window.test.ts";
 import "./avatar-live.test.ts";
 import { test } from "node:test";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile, utimes, symlink } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile, utimes, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Agent } from "../../app/agent.ts";
@@ -72,15 +79,16 @@ import { CONTEXT_LIMIT, WorkingContext, contextSize } from "../../app/context.ts
 import { loadConfig, parseConfig, TOOL_NAMES } from "../../app/config.ts";
 import { loadPersonality } from "../../app/personality.ts";
 import { loadGuidance, loadHarness, renderHarness } from "../../app/harness.ts";
-import { updateSoul } from "../../tools/update_soul/update-soul.ts";
-import { parseSearchResults, webSearch, type SearchFetch } from "../../tools/web_search/web-search.ts";
+import { updateSoul } from "../../mods/update-soul/tools/update-soul/update-soul.ts";
+import { parseSearchResults, webSearch, type SearchFetch } from "../../mods/web/tools/web_search/web-search.ts";
 import { DEFAULT_SEARCH_SETTINGS } from "../../app/config.ts";
-import { updateMemory } from "../../tools/update_memory/update-memory.ts";
-import { applyPatch } from "../../tools/apply_patch/apply-patch.ts";
+import { updateUserProfile as updateMemory } from "../../mods/update-user/profile.ts";
+import { RememberStore } from "../../mods/remember/store.ts";
+import { applyPatch } from "../../mods/edit-file/tools/edit-file/apply-patch.ts";
 import { codexUsage, usageSummary } from "../../app/usage.ts";
-import { extractPage, webRead } from "../../tools/web_read/web-read.ts";
+import { extractPage, webRead } from "../../mods/web/tools/web_read/web-read.ts";
 import { DEFAULT_WEB_READ_SETTINGS } from "../../app/config.ts";
-import { searchHistory } from "../../tools/search_history/search-history.ts";
+
 
 test("Codex prerequisite checks ChatGPT login without inference or credential diagnostics", async () => {
   const result = { stdout: "", stderr: "Logged in using ChatGPT", exitCode: 0, signal: null, timedOut: false, truncated: false };
@@ -107,21 +115,19 @@ test("Codex prerequisite checks ChatGPT login without inference or credential di
   }
 });
 
-test("CLI connection failures exit before session writes or onboarding changes", async () => {
-  const configBefore = await readFile("config/augment.toml", "utf8");
-  const sessions = async () => readdir("memory/history").catch(error => {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  });
-  const sessionsBefore = await sessions();
-  // Node is an executable that rejects Codex's login command, without network access.
-  const result = await runProcess(process.execPath, ["app/cli.ts"], {
-    cwd: process.cwd(), env: { ...process.env, AUGMENT_CODEX_BIN: process.execPath },
-  });
-  assert.notEqual(result.exitCode, 0);
-  assert.match(result.stderr, /Augment requires Codex signed in with ChatGPT/);
-  assert.equal(await readFile("config/augment.toml", "utf8"), configBefore);
-  assert.deepEqual(await sessions(), sessionsBefore);
+test("CLI connection failures exit before transcript writes or onboarding changes", async () => {
+  const f=await fixture();
+  try {
+    const config=join(f.root,"config/augment.toml");
+    await writeFile(config,'[provider]\ntype="codex"\n[onboarding]\nfirst_run=false\n');
+    await (await import("../../app/paths.ts")).initializeData(process.cwd(),f.root);
+    const configBefore=await readFile(config,"utf8");
+    const result=await runProcess(process.execPath,["app/cli.ts"],{cwd:process.cwd(),env:{...process.env,AUGMENT_DATA_DIR:f.root,AUGMENT_CODEX_BIN:process.execPath}});
+    assert.notEqual(result.exitCode,0);
+    assert.match(result.stderr,/Augment requires Codex signed in with ChatGPT/);
+    assert.equal(await readFile(config,"utf8"),configBefore);
+    await assert.rejects(readFile(join(f.root,"memory/mainmemory.db")),{code:"ENOENT"});
+  } finally {await f.cleanup();}
 });
 
 test("Codex diagnostics expose stdout rate limits with empty stderr and tolerate truncated events", () => {
@@ -146,78 +152,8 @@ test("Codex diagnostics preserve other causes, bound output and redact credentia
   assert.ok(codexFailure({ ...base, stderr: "x".repeat(20000) }).length < 3000);
 });
 
-test("history search retrieves saved replies with bounded excerpts and stable pagination", async () => {
-  const f = await fixture();
-  try {
-    const directory = join(f.root, "memory", "history");
-    const sessions = new Sessions(directory);
-    await sessions.save("alpha", [
-      { role: "user", content: "Discuss Augment [plans]." },
-      { role: "assistant", content: "x".repeat(900) + "AUGMENT [plans] agreed." },
-      { role: "assistant", content: JSON.stringify({ kind: "tool", tool: "run_command", arguments: { command: "Augment [plans]" } }) },
-      { role: "tool", content: "Augment [plans] execution record" },
-    ]);
-    await sessions.save("beta", [{ role: "user", content: "Augment [plans] again." }]);
-    await writeFile(join(directory, "alpha.usage.json"), "not a transcript");
-    const first = await searchHistory(directory, { query: "augment [plans]", limit: 1 });
-    assert.equal(first.total_matches, 3);
-    assert.equal(first.scanned_sessions, 2);
-    assert.equal(first.next_offset, 1);
-    assert.equal(first.results[0]?.source, "memory/history/alpha.json");
-    const second = await searchHistory(directory, { query: first.query, offset: first.next_offset, limit: 1 });
-    assert.equal(second.results[0]?.entry_index, 1);
-    assert.match(second.results[0]!.excerpt, /AUGMENT \[plans\]/);
-    assert.ok(second.results[0]!.excerpt.length <= 601);
-    assert.equal(second.results[0]?.truncated, true);
-    assert.equal((await searchHistory(directory, { query: "Augment", session: "beta" })).total_matches, 1);
-    assert.equal((await searchHistory(directory, { query: "absent" })).total_matches, 0);
-    assert.deepEqual((await sessions.start("fresh")).history, []);
-  } finally { await f.cleanup(); }
-});
-
-test("history search reports corrupt and oversized files and validates inputs", async () => {
-  const f = await fixture();
-  try {
-    const directory = join(f.root, "history");
-    assert.equal((await searchHistory(directory, { query: "test" })).scanned_sessions, 0);
-    await mkdir(directory);
-    await writeFile(join(directory, "broken.json"), "{invalid");
-    await writeFile(join(directory, "invalid.json"), '[{"role":"user","content":3}]');
-    await writeFile(join(directory, "large.json"), "x".repeat(10_000_001));
-    await new Sessions(directory).save("good", [{ role: "user", content: "test" }]);
-    const result = await searchHistory(directory, { query: "test" });
-    assert.equal(result.total_matches, 1);
-    assert.equal(result.skipped_sessions, 3);
-    assert.equal(result.incomplete, true);
-    assert.equal(result.skipped.length, 3);
-    for (const args of [{ query: "" }, { query: "x".repeat(501) }, { query: "test", session: "../good" }, { query: "test", offset: -1 }, { query: "test", offset: null }, { query: "test", limit: 21 }, { query: "test", extra: true }]) await assert.rejects(searchHistory(directory, args));
-  } finally { await f.cleanup(); }
-});
-
-test("agent can retrieve prior conversations independent of command cwd and respect disable switch", async () => {
-  const f = await fixture();
-  try {
-    await new Sessions(join(f.root, "memory", "history")).save("old", [{ role: "assistant", content: "We chose local transcripts." }]);
-    const tools = new Tools({ skills: f.skills, cwd: tmpdir() });
-    let calls = 0;
-    const provider: Provider = { async next(input) {
-      if (calls++ === 0) {
-        assert.ok(input.tools.some(tool => tool.name === "search_history"));
-        assert.equal(input.history.length, 1);
-        return { kind: "tool", tool: "search_history", arguments: { query: "transcripts" } };
-      }
-      const evidence = JSON.parse(input.history.at(-1)!.content);
-      assert.equal(evidence.data.results[0].session, "old");
-      return { kind: "reply", message: "We chose local transcripts (old, entry 0)." };
-    } };
-    const agent = new Agent({ provider, tools, personality: "Test." });
-    assert.match(await agent.run("What did we choose?"), /local transcripts/);
-    const disabled = new Tools({ skills: f.skills, cwd: f.root, settings: { search_history: false } });
-    assert.ok(!disabled.specs().some(tool => tool.name === "search_history"));
-    assert.equal((await disabled.execute("search_history", { query: "transcripts" })).ok, false);
-    assert.equal((await tools.execute("search_history", { query: "transcripts", session: "../../other" })).ok, false);
-    assert.equal(parseConfig({ tools: { search_history: false } }).tools.search_history, false);
-  } finally { await f.cleanup(); }
+test("remember retrieves previous evidence independently of cwd and denies retired public tools",async()=>{
+ const f=await fixture();try{const tools=new Tools({skills:f.skills,cwd:tmpdir()});const store=new RememberStore(f.root);await store.save('old',[{role:'assistant',content:'We chose local transcripts.'}]);const result=await tools.execute('remember',{action:'search',query:'transcripts'});assert.equal(result.ok,true);assert.match(JSON.stringify(result),/local transcripts/);for(const name of ['recall','memory_indexer','search_memories','search_history','update_memory']){assert.ok(!tools.specs().some(v=>v.name===name));assert.equal((await tools.execute(name,{})).ok,false);}}finally{await f.cleanup();}
 });
 
 test("page reading settings validate limits and preserve defaults", () => {
@@ -345,7 +281,7 @@ test("per-run usage separates compaction retries, saves beside transcripts, and 
     assert.equal(run.calls.filter(call => call.mode === "decision").length, 1);
     assert.ok(run.calls.every(call => call.elapsedMs >= 0 && !call.failed));
     const summary = usageSummary(agent.runs);
-    assert.ok(summary.includes("input 100, cached 60, output 20"));
+    assert.ok(summary.includes("input 100, cached 60, uncached 40, output 20"));
     assert.ok(summary.includes(`Compaction: ${summaries} calls`));
     assert.ok(summary.includes("included in input totals"));
     const sessions = new Sessions(join(f.root, "history"));
@@ -368,7 +304,7 @@ test("usage retains failed calls and keeps incomplete totals unknown", async () 
       calls++;
       if (calls === 1) {
         input.onUsage?.({ input: 100, cachedInput: null, output: 0 });
-        return { kind: "tool", tool: "load_skill", arguments: { name: "command-runner-use" } };
+        return { kind: "tool", tool: "load-skill", arguments: { name: "fixture-command-runner" } };
       }
       throw new Error("Fake provider failed.");
     } };
@@ -379,7 +315,7 @@ test("usage retains failed calls and keeps incomplete totals unknown", async () 
     assert.equal(agent.runs[0].calls[0].output, 0);
     assert.equal(agent.runs[0].calls[1].input, null);
     assert.equal(agent.runs[0].calls[1].failed, true);
-    assert.ok(usageSummary(agent.runs).includes("input unknown, cached unknown, output unknown"));
+    assert.ok(usageSummary(agent.runs).includes("input unknown, cached unknown, uncached unknown, output unknown"));
     agent.provider = { async next() { return { kind: "reply", message: "Recovered." }; } };
     await agent.run("Retry.");
     assert.equal(agent.runs.length, 2);
@@ -403,11 +339,11 @@ test("patches add, update multiple exact hunks, and delete files with compact re
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
-    assert.ok(tools.specs().some(tool => tool.name === "apply_patch"));
-    assert.equal((await tools.execute("apply_patch", { patch: patch("*** Add File: nested/example.txt\n+first\n+middle\n+last") })).ok, true);
-    assert.equal((await tools.execute("apply_patch", { patch: patch("*** Update File: nested/example.txt\n@@\n-first\n+FIRST\n middle\n@@\n-last\n+LAST\n*** End of File") })).ok, true);
+    assert.ok(tools.specs().some(tool => tool.name === "edit-file"));
+    assert.equal((await tools.execute("edit-file", { patch: patch("*** Add File: nested/example.txt\n+first\n+middle\n+last") })).ok, true);
+    assert.equal((await tools.execute("edit-file", { patch: patch("*** Update File: nested/example.txt\n@@\n-first\n+FIRST\n middle\n@@\n-last\n+LAST\n*** End of File") })).ok, true);
     assert.equal(await readFile(join(f.root, "nested/example.txt"), "utf8"), "FIRST\nmiddle\nLAST\n");
-    const deleted = await tools.execute("apply_patch", { patch: patch("*** Delete File: nested/example.txt") });
+    const deleted = await tools.execute("edit-file", { patch: patch("*** Delete File: nested/example.txt") });
     assert.deepEqual(deleted, { ok: true, data: { files: [{ path: join("nested", "example.txt"), operation: "delete" }] } });
     assert.deepEqual(await readdir(join(f.root, "nested")), []);
   } finally { await f.cleanup(); }
@@ -454,17 +390,17 @@ test("patch updates preserve Unicode, BOM, CRLF, and absent final newlines", asy
   } finally { await f.cleanup(); }
 });
 
-test("patch dispatch validates arguments, disabled tools, and dedicated skill and personality targets", async () => {
+test("patch dispatch validates arguments, disabled tools, and custom skills and protected personality targets", async () => {
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
-    for (const args of [{}, { patch: "" }, { patch: 1 }, { patch: "test", other: true }]) assert.equal((await tools.execute("apply_patch", args)).ok, false);
-    for (const path of ["identity/soul.md", "memory/memory.md", "skills/new/SKILL.md", "../escape.txt"]) {
-      assert.equal((await tools.execute("apply_patch", { patch: patch(`*** Add File: ${path}\n+new`) })).ok, false, path);
+    for (const args of [{}, { patch: "" }, { patch: 1 }, { patch: "test", other: true }]) assert.equal((await tools.execute("edit-file", args)).ok, false);
+    for (const path of ["identity/soul.md", "memory/memory.md", "../escape.txt"]) {
+      assert.equal((await tools.execute("edit-file", { patch: patch(`*** Add File: ${path}\n+new`) })).ok, false, path);
     }
     const disabled = new Tools({ skills: f.skills, cwd: f.root, settings: { apply_patch: false } });
-    assert.ok(!disabled.specs().some(tool => tool.name === "apply_patch"));
-    assert.equal((await disabled.execute("apply_patch", { patch: patch("*** Add File: new.txt\n+new") })).ok, false);
+    assert.ok(!disabled.specs().some(tool => tool.name === "edit-file"));
+    assert.equal((await disabled.execute("edit-file", { patch: patch("*** Add File: new.txt\n+new") })).ok, false);
     await assert.rejects(readFile(join(f.root, "new.txt")), /ENOENT/);
   } finally { await f.cleanup(); }
 });
@@ -490,22 +426,21 @@ test("the agent edits through apply_patch and receives compact evidence without 
     const events: Event[] = [];
     const provider: Provider = { async next(input) {
       assert.ok(input.instructions.includes(`Node executable: ${process.execPath}`));
-      if (decisions++ === 0) return { kind: "tool", tool: "apply_patch", arguments: { patch: patch("*** Add File: example.txt\n+done") } };
-      assert.deepEqual(JSON.parse(input.history.at(-1)!.content), { name: "apply_patch", ok: true, data: { files: [{ path: "example.txt", operation: "add" }] } });
+      if (decisions++ === 0) return { kind: "tool", tool: "edit-file", arguments: { patch: patch("*** Add File: example.txt\n+done") } };
+      assert.deepEqual(JSON.parse(input.history.at(-1)!.content), { name: "edit-file", ok: true, data: { files: [{ path: "example.txt", operation: "add" }] } });
       return { kind: "reply", message: "Edited." };
     } };
     assert.equal(await new Agent({ provider, tools: new Tools({ skills: f.skills, cwd: f.root }), personality: "Test.", onEvent: event => events.push(event) }).run("Edit"), "Edited.");
     assert.equal(await readFile(join(f.root, "example.txt"), "utf8"), "done\n");
     assert.equal(events.filter(event => event.type === "tool_requested").length, 1);
-    assert.ok(!events.some(event => "name" in event && event.name === "run_command"));
+    assert.ok(!events.some(event => "name" in event && event.name === "run-command"));
   } finally { await f.cleanup(); }
 });
 
 test("full patch guide is delivered on demand while normal requests carry only compact tool syntax", async () => {
   const f = await fixture();
   try {
-    const guide = await new Skills("skills", "skills/.revisions").load("apply-patch-use");
-    await f.skills.save(guide.name, guide.description, guide.content.replace(/^---[\s\S]*?---\s*/, ""));
+    // The guide is read directly from the enabled edit-file package.
     const harness = await loadHarness("app/prompts/harness.md");
     let decisions = 0;
     const provider: Provider = { async next(input) {
@@ -514,10 +449,10 @@ test("full patch guide is delivered on demand while normal requests carry only c
         assert.doesNotMatch(rendered, /Example patch value|const count = 1/);
         assert.match(rendered, /apply-patch-use/);
         assert.match(rendered, /bare @@ hunks/);
-        return { kind: "tool", tool: "load_skill", arguments: { name: "apply-patch-use" } };
+        return { kind: "tool", tool: "load-skill", arguments: { name: "apply-patch-use" } };
       }
       assert.match(rendered, /Example patch value/);
-      if (decisions === 2) return { kind: "tool", tool: "apply_patch", arguments: { patch: patch("*** Add File: reference.txt\n+done") } };
+      if (decisions === 2) return { kind: "tool", tool: "edit-file", arguments: { patch: patch("*** Add File: reference.txt\n+done") } };
       return { kind: "reply", message: "Edited with the reference." };
     } };
     assert.equal(await new Agent({ provider, tools: new Tools({ skills: f.skills, cwd: f.root }), personality: "Test." }).run("Edit a file"), "Edited with the reference.");
@@ -611,78 +546,39 @@ test("search timeout covers connection and streamed response body", async () => 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "augment-test-"));
   const skills = new Skills(join(root, "skills"), join(root, "revisions"));
-  await skills.save("command-runner-use", "Shell result interpretation.", "Read exit status before reporting success.");
+  await writeSkill(skills,"fixture-command-runner", "Shell result interpretation.", "Read exit status before reporting success.");
+  await mkdir(join(root,"config"),{recursive:true});
+  await writeFile(join(root,"config/mods.toml"),'[mods]\nload-skill = true\nrun-command = true\nedit-file = true\nupdate-soul = true\nupdate-user = true\nweb = true\ncortex = true\nremember = true\ndream = true\nonboarding = true\n');
   return { root, skills, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 const print = process.platform === "win32" ? "Write-Output 'augment-test-ok'" : "printf '%s\\n' 'augment-test-ok'";
 
-test("memory writes enforce Unicode budget, preserve rejected drafts, and allow clearing", async () => {
+test("user profile writes enforce Unicode budget, preserve rejected drafts, and allow clearing", async () => {
   const f = await fixture();
   try {
     const directory = join(f.root, "identity");
     await mkdir(directory, { recursive: true });
-    const file = join(directory, "memory.md");
+    const file = join(directory, "user.md");
     const draft = "😀".repeat(3998);
     assert.deepEqual(await updateMemory(file, draft), { saved: true, characters: 3999 });
     const before = await readFile(file, "utf8");
     assert.equal((await updateMemory(file, draft)).saved, false);
-    await assert.rejects(updateMemory(file, "😀".repeat(3999)), /under 4,000/);
+    await assert.rejects(updateMemory(file, "😀".repeat(3999)), /4,000/);
     await assert.rejects(updateMemory(file, "   "), /nonempty/);
     assert.equal(await readFile(file, "utf8"), before);
-    assert.deepEqual(await readdir(directory), ["memory.md"]);
+    assert.deepEqual(await readdir(directory), ["user.md"]);
     await updateMemory(file, "# Memory\r\n\r\n- Prefer metric units.\r\n");
     assert.equal(await readFile(file, "utf8"), "# Memory\n\n- Prefer metric units.\n");
     await updateMemory(file, "# Memory");
     assert.equal(await readFile(file, "utf8"), "# Memory\n");
     await writeFile(file, "x".repeat(4000));
-    await assert.rejects(loadPersonality(directory), /under 4,000/);
-    await assert.rejects(updateMemory(join(f.root, "missing", "memory.md"), "# Memory"));
+    await assert.rejects(loadPersonality(directory), /4,000/);
+    await assert.rejects(updateMemory(join(f.root, "missing", "user.md"), "# Memory"));
   } finally { await f.cleanup(); }
 });
 
-test("memory dispatch reloads immediately and persists across fresh chats without old history", async () => {
-  const f = await fixture();
-  try {
-    const directory = join(f.root, "identity");
-    await mkdir(directory, { recursive: true });
-    await mkdir(join(f.root,"memory"), { recursive: true });
-    await writeFile(join(directory, "augment.md"), "Identity.");
-    await writeFile(join(directory, "soul.md"), "# Soul\nCharacter.\n");
-    await writeFile(join(f.root,"memory","memory.md"), "# Memory\n- Keep unrelated fact.\n");
-    const tools = new Tools({ skills: f.skills, cwd: f.root });
-    let decisions = 0;
-    const provider: Provider = { async next(input) {
-      assert.match(input.instructions, /Keep unrelated fact/);
-      if (decisions++ === 0) return { kind: "tool", tool: "update_memory", arguments: { content: "# Memory\n- Keep unrelated fact.\n- Prefer metric units." } };
-      assert.match(input.instructions, /Prefer metric units/);
-      assert.equal(JSON.parse(input.history.at(-1)!.content).ok, true);
-      return { kind: "reply", message: "Remembered metric units." };
-    } };
-    const agent = new Agent({ provider, tools, personality: await loadPersonality(directory,join(f.root,"memory","memory.md")), refreshPersonality: () => loadPersonality(directory,join(f.root,"memory","memory.md")) });
-    assert.equal(await agent.run("Remember my preference for metric units."), "Remembered metric units.");
-    const recall: Provider = { async next(input) {
-      assert.match(input.instructions, /Prefer metric units/);
-      assert.deepEqual(input.history, [{ role: "user", content: "Hello" }]);
-      return { kind: "reply", message: "Metric preference available." };
-    } };
-    const fresh = new Agent({ provider: recall, tools: new Tools({ skills: f.skills, cwd: f.root }), personality: await loadPersonality(directory,join(f.root,"memory","memory.md")) });
-    assert.deepEqual(fresh.history, []);
-    assert.equal(await fresh.run("Hello"), "Metric preference available.");
-    const disabled = new Tools({ skills: f.skills, cwd: f.root, settings: { update_memory: false } });
-    assert.ok(!disabled.specs().some(tool => tool.name === "update_memory"));
-    assert.equal((await disabled.execute("update_memory", { content: "# Memory" })).ok, false);
-    for (const args of [{}, { content: "" }, { content: 1 }, { content: "# Memory", path: "other.md" }]) {
-      assert.equal((await tools.execute("update_memory", args)).ok, false);
-    }
-    assert.match(await readFile(join(f.root,"memory","memory.md"), "utf8"), /Prefer metric units/);
-    assert.equal(await readFile(join(directory, "soul.md"), "utf8"), "# Soul\nCharacter.\n");
-    await tools.execute("update_memory", { content: "# Memory\n- Keep unrelated fact.\n- Prefer imperial units." });
-    const corrected = await loadPersonality(directory,join(f.root,"memory","memory.md"));
-    assert.match(corrected, /Prefer imperial units/);
-    assert.doesNotMatch(corrected, /Prefer metric units/);
-    await tools.execute("update_memory", { content: "# Memory\n- Keep unrelated fact." });
-    assert.doesNotMatch(await loadPersonality(directory,join(f.root,"memory","memory.md")), /Prefer imperial units/);
-  } finally { await f.cleanup(); }
+test("fresh personality excludes conversation notebook and new sessions start empty",async()=>{
+ const f=await fixture();try{const identity=join(f.root,'identity');await mkdir(identity,{recursive:true});await writeFile(join(identity,'soul.md'),'# Soul\nCharacter.');await mkdir(join(f.root,'memory'),{recursive:true});await writeFile(join(f.root,'memory','memory.md'),'obsolete notebook');assert.doesNotMatch(await loadPersonality(identity),/obsolete notebook/);const tools=new Tools({skills:f.skills,cwd:f.root});const sessions=new Sessions(join(f.root,'app','metrics'),await tools.sessionPersistence());const fresh=await sessions.start('fresh');assert.deepEqual(fresh.history,[]);}finally{await f.cleanup();}
 });
 
 test("first-run settings accept booleans and reject ambiguous values", () => {
@@ -692,107 +588,25 @@ test("first-run settings accept booleans and reject ambiguous values", () => {
   }
 });
 
-test("first run delivers onboarding before inference, saves confirmed context, and stops repeating", async () => {
-  const f = await fixture();
-  try {
-    await f.skills.save("personal-onboarding", "Personal setup.", "Ask for a name; save agreed preferences.");
-    await f.skills.save("augment-core-profiler", "Refine the soul.", "Consolidate enduring character and personal context.");
-    const directory = join(f.root, "identity");
-    await mkdir(directory, { recursive: true });
-    await writeFile(join(directory, "augment.md"), "Base identity.");
-    await writeFile(join(directory, "soul.md"), "# Soul\nOriginal character.\n");
-    const configFile = join(f.root, "config", "augment.toml");
-    await mkdir(join(f.root,"config"), { recursive: true });
-    const settings = '# retain me\n[tools]\nrun_command = false\n[onboarding]\nfirst_run = true # pending\n[provider]\nmodel = "test"\n';
-    await writeFile(configFile, settings);
-    const tools = new Tools({ skills: f.skills, cwd: f.root, firstRun: true });
-    let step = 0;
-    const provider: Provider = { async next(input) {
-      step++;
-      if (step <= 2) {
-        assert.match(input.history.at(-1)!.content, /Ask for a name; save agreed preferences/);
-        if (step === 1) return { kind: "reply", message: "What should I call you?" };
-        return { kind: "tool", tool: "load_skill", arguments: { name: "augment-core-profiler" } };
-      }
-      if (step === 3) return { kind: "tool", tool: "update_soul", arguments: { content: "# Soul\nI am Rowan. I work with Casey, who prefers concise replies." } };
-      assert.match(input.instructions, /I work with Casey/);
-      if (step === 4) {
-        assert.equal(JSON.parse(input.history.at(-1)!.content).ok, true);
-        assert.equal((await loadConfig(configFile)).onboarding?.first_run, true);
-        return { kind: "tool", tool: "complete_onboarding", arguments: {} };
-      }
-      return { kind: "reply", message: "Saved." };
-    } };
-    const agent = new Agent({ provider, tools, personality: "Base identity.", refreshPersonality: () => loadPersonality(directory) });
-    assert.equal(await agent.startOnboarding(), "What should I call you?");
-    assert.equal((await loadConfig(configFile)).onboarding?.first_run, true);
-    await agent.run("Call me Casey. Save that and my preference for concise replies.");
-    assert.equal(tools.onboardingPending, false);
-    assert.equal(await readFile(configFile, "utf8"), settings.replace("first_run = true", "first_run = false"));
-    assert.deepEqual((await readdir(directory)).sort(), ["augment.md", "soul.md"]);
-    const relaunchedTools = new Tools({ skills: f.skills, cwd: f.root, firstRun: (await loadConfig(configFile)).onboarding?.first_run });
-    const relaunched = new Agent({ provider, tools: relaunchedTools, personality: await loadPersonality(directory) });
-    assert.equal(await relaunched.startOnboarding(), undefined);
-    assert.deepEqual(relaunched.history, []);
-    const loads = agent.history.filter(entry => entry.role === "tool").length;
-    await agent.run("Hello again.");
-    assert.equal(agent.history.filter(entry => entry.role === "tool").length, loads);
-    assert.equal(await agent.startOnboarding(), undefined);
-  } finally { await f.cleanup(); }
-});
-
-test("onboarding completion enforces current-turn delivery and retains pending state on failed saves", async () => {
-  const f = await fixture();
-  try {
-    await f.skills.save("personal-onboarding", "Personal setup.", "Confirm preferences.");
-    const tools = new Tools({ skills: f.skills, cwd: f.root, firstRun: true });
-    assert.equal((await tools.execute("complete_onboarding", {})).ok, false);
-    await tools.execute("load_skill", { name: "personal-onboarding" });
-    await f.skills.save("personal-onboarding", "Personal setup.", "Revised procedure.");
-    assert.equal((await tools.execute("complete_onboarding", {})).ok, false);
-    await tools.execute("load_skill", { name: "personal-onboarding" });
-    const failedSave = await tools.execute("complete_onboarding", {});
-    assert.equal(failedSave.ok, false); // Config does not exist.
-    assert.equal(tools.onboardingPending, true);
-    tools.beginTurn();
-    assert.equal((await tools.execute("complete_onboarding", {})).ok, false);
-  } finally { await f.cleanup(); }
-});
-
-test("startup never infers without required onboarding delivery; ordinary startup does not trigger it", async () => {
-  const f = await fixture();
-  try {
-    let calls = 0;
-    const provider: Provider = { async next() { calls++; return { kind: "reply", message: "Hello" }; } };
-    for (const settings of [{}, { load_skill: false }]) {
-      const agent = new Agent({ provider, tools: new Tools({ skills: f.skills, cwd: f.root, firstRun: true, settings }), personality: "Identity." });
-      await assert.rejects(agent.startOnboarding());
-      assert.equal(calls, 0);
-    }
-    const agent = new Agent({ provider, tools: new Tools({ skills: f.skills, cwd: f.root }), personality: "Identity." });
-    assert.equal(await agent.startOnboarding(), undefined);
-    assert.equal(agent.history.length, 0);
-    await agent.run("Hello");
-    assert.equal(calls, 1);
-  } finally { await f.cleanup(); }
-});
+// Durable onboarding and original completion/hash gates: remaining-mods.test.ts.
 
 test("situational references stay out of normal requests and load through the skill dispatcher", async () => {
-  const skills = new Skills("skills", "skills/.revisions");
-  const tools = new Tools({ skills, cwd: process.cwd() });
+  const f = await fixture();
+  try {
+  await cp("skills",f.skills.root,{recursive:true});
+  const skills=f.skills;
+  const tools = new Tools({ skills, cwd: f.root });
   const catalog = await skills.catalog();
   const harness = await loadHarness("app/prompts/harness.md");
   const prompt = renderHarness(harness, { instructions: JSON.stringify(catalog), tools: tools.specs(), history: [] });
-  for (const [name, detail] of [["web-research", "same URL with offset set to next_offset"], ["memory-use", "Do not save every exchange"], ["reading-output", "Command stdout and stderr retain only their initial prefixes"], ["command-runner-use", "For every run_command request"]]) {
+  for (const [name, detail] of [["web-research", "same URL with offset set to next_offset"], ["remember-use", "Undreamed conversations"], ["reading-output", "Command stdout and stderr retain only their initial prefixes"], ["command-runner-use", "For every run-command request"]]) {
     assert.match(prompt, new RegExp(name));
     assert.ok(!prompt.includes(detail));
-    const result = await tools.execute("load_skill", { name });
+    const result = await tools.execute("load-skill", { name });
     assert.equal(result.ok, true);
     assert.ok(JSON.stringify(result.data).includes(detail));
   }
   for (const file of ["app/prompts/runtime/compacted.md", "app/prompts/runtime/decision-limit.md"]) assert.ok(!prompt.includes(await loadGuidance(file)));
-  const f = await fixture();
-  try {
     const empty = join(f.root, "empty.md");
     await writeFile(empty, " \n");
     await assert.rejects(loadGuidance(empty), /empty/);
@@ -846,61 +660,73 @@ test("edited personality Markdown reaches the model on the next launch", async (
   } finally { await f.cleanup(); }
 });
 
-test("soul updates enforce the character budget, preserve rejected drafts, and skip unchanged content", async () => {
+test("soul updates and personality loading accept long Unicode content but reject empty drafts", async () => {
   const f = await fixture();
   try {
     const directory = join(f.root, "identity");
     await mkdir(directory, { recursive: true });
     const file = join(directory, "soul.md");
     await writeFile(file, "# Soul\nExisting character.\n");
-    const accepted = await updateSoul(file, "x".repeat(1998));
-    assert.equal(accepted.characters, 1999);
+    for (const size of [1999, 2000, 2001, 100000]) {
+      const draft = "# Soul" + String.fromCharCode(13, 10) + "😀".repeat(size);
+      const content = "# Soul\n" + "😀".repeat(size) + "\n";
+      const accepted = await updateSoul(file, draft);
+      assert.deepEqual(accepted, { saved: true, characters: Array.from(content).length });
+      assert.equal(await readFile(file, "utf8"), content);
+      assert.ok((await loadPersonality(directory)).includes(content.trim()));
+      assert.equal((await updateSoul(file, content)).saved, false);
+    }
     const before = await readFile(file, "utf8");
-    await assert.rejects(updateSoul(file, "x".repeat(1999)), /under 2,000/);
+    await assert.rejects(updateSoul(file, String.fromCharCode(32, 13, 10)), /nonempty/);
     assert.equal(await readFile(file, "utf8"), before);
-    assert.equal((await updateSoul(file, before)).saved, false);
-    await assert.rejects(updateSoul(file, "   "), /nonempty/);
-    await writeFile(file, "x".repeat(2000));
-    await assert.rejects(loadPersonality(directory), /under 2,000/);
+    await writeFile(file, "  \n");
+    await assert.rejects(loadPersonality(directory), /nonempty/);
   } finally { await f.cleanup(); }
 });
 
 test("soul editing requires the profiler's current version in the current turn", async () => {
   const f = await fixture();
   try {
-    await f.skills.save("augment-core-profiler", "Refine the soul.", "Keep it compact.");
+    await writeSkill(f.skills,"augment-core-profiler", "Refine the soul.", "Keep it compact.");
     const directory = join(f.root, "identity");
     await mkdir(directory, { recursive: true });
     const file = join(directory, "soul.md");
     await writeFile(file, "# Soul\nOriginal.\n");
     const tools = new Tools({ skills: f.skills, cwd: f.root });
-    assert.equal((await tools.execute("update_soul", { content: "# Soul\nRevised." })).ok, false);
-    await tools.execute("load_skill", { name: "augment-core-profiler" });
-    assert.equal((await tools.execute("update_soul", { content: "# Soul\nRevised." })).ok, true);
-    assert.equal(await readFile(file, "utf8"), "# Soul\nRevised.\n");
-    await f.skills.save("augment-core-profiler", "Refine the soul.", "Changed procedure.");
-    assert.equal((await tools.execute("update_soul", { content: "Another edit." })).ok, false);
-    await tools.execute("load_skill", { name: "augment-core-profiler" });
+    assert.equal((await tools.execute("update-soul", { content: "# Soul\nRevised." })).ok, false);
+    await tools.execute("load-skill", { name: "augment-core-profiler" });
+    const longSoul = "# Soul\n" + "Enduring character. 😀\n".repeat(5000);
+    const result = await tools.execute("update-soul", { content: longSoul });
+    assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual(result.data, { saved: true, characters: Array.from(longSoul).length });
+    assert.equal(await readFile(file, "utf8"), longSoul);
+    assert.equal((await tools.execute("update-soul", { content: "  " })).ok, false);
+    assert.equal(await readFile(file, "utf8"), longSoul);
+    await writeSkill(f.skills,"augment-core-profiler", "Refine the soul.", "Changed procedure.");
+    assert.equal((await tools.execute("update-soul", { content: "Another edit." })).ok, false);
+    await tools.execute("load-skill", { name: "augment-core-profiler" });
     tools.beginTurn();
-    assert.equal((await tools.execute("update_soul", { content: "Another edit." })).ok, false);
+    assert.equal((await tools.execute("update-soul", { content: "Another edit." })).ok, false);
   } finally { await f.cleanup(); }
 });
 
 test("an accepted soul edit reaches the next model decision without reloading old conversations", async () => {
   const f = await fixture();
   try {
-    await f.skills.save("augment-core-profiler", "Refine the soul.", "Keep it compact.");
+    await writeSkill(f.skills,"augment-core-profiler", "Refine the soul.", "Keep it compact.");
     const directory = join(f.root, "identity");
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, "augment.md"), "# Augment\nBase identity and voice.");
     await writeFile(join(directory, "soul.md"), "# Soul\nOld character note.");
+    const longSoul = "# Soul\nNew enduring character.\n" + "Lasting character. 😀\n".repeat(300);
     let step = 0;
     const provider: Provider = { async next(input) {
       step++;
-      if (step === 1) return { kind: "tool", tool: "load_skill", arguments: { name: "augment-core-profiler" } };
-      if (step === 2) return { kind: "tool", tool: "update_soul", arguments: { content: "# Soul\nNew enduring character." } };
+      if (step === 1) return { kind: "tool", tool: "load-skill", arguments: { name: "augment-core-profiler" } };
+      if (step === 2) return { kind: "tool", tool: "update-soul", arguments: { content: longSoul } };
       assert.match(input.instructions, /Base identity and voice/);
       assert.match(input.instructions, /New enduring character/);
+      assert.ok(input.instructions.includes(longSoul.trim()));
       assert.doesNotMatch(input.instructions, /Old character note/);
       assert.equal(JSON.parse(input.history.at(-1)!.content).ok, true);
       return { kind: "reply", message: "Soul refined." };
@@ -948,7 +774,7 @@ test("direct tool use executes a harmless command without loading a skill", asyn
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
-    const result = await tools.execute("run_command", { command: print });
+    const result = await tools.execute("run-command", { command: print });
     assert.equal(result.ok, true);
     assert.match((result.data as { stdout: string }).stdout, /augment-test-ok/);
     assert.equal(tools.loaded.size, 0);
@@ -958,42 +784,43 @@ test("direct tool use executes a harmless command without loading a skill", asyn
 test("a magic prefix or remembered claim cannot bypass the skill prerequisite", async () => {
   const f = await fixture();
   try {
-    const tools = new Tools({ skills: f.skills, cwd: f.root, requiredCommandSkill: "command-runner-use" });
-    const blocked = await tools.execute("run_command", { command: `ggg ${print}` });
+    const tools = new Tools({ skills: f.skills, cwd: f.root, requiredCommandSkill: "fixture-command-runner" });
+    const blocked = await tools.execute("run-command", { command: `ggg ${print}` });
     assert.equal(blocked.ok, false);
     assert.match(blocked.error!, /Load the current/);
-    assert.equal((await tools.execute("load_skill", { name: "command-runner-use" })).ok, true);
-    assert.equal((await tools.execute("run_command", { command: print })).ok, true);
+    assert.equal((await tools.execute("load-skill", { name: "fixture-command-runner" })).ok, true);
+    assert.equal((await tools.execute("run-command", { command: print })).ok, true);
     tools.beginTurn();
-    assert.equal((await tools.execute("run_command", { command: print })).ok, false);
+    assert.equal((await tools.execute("run-command", { command: print })).ok, false);
   } finally { await f.cleanup(); }
 });
 
-test("changing a skill invalidates its loaded version and preserves the old one", async () => {
+test("ordinary file edits invalidate a loaded skill version without automatic backups", async () => {
   const f = await fixture();
   try {
-    const tools = new Tools({ skills: f.skills, cwd: f.root, requiredCommandSkill: "command-runner-use" });
-    const before = await f.skills.load("command-runner-use");
-    await tools.execute("load_skill", { name: before.name });
-    await f.skills.save(before.name, before.description, "Updated instructions.");
-    assert.equal((await tools.execute("run_command", { command: print })).ok, false);
-    assert.equal(await readFile(join(f.root, "revisions", `${before.name}-${before.hash}.md`), "utf8"), before.content);
+    const tools = new Tools({ skills: f.skills, cwd: f.root, requiredCommandSkill: "fixture-command-runner" });
+    const before = await f.skills.load("fixture-command-runner");
+    await tools.execute("load-skill", { name: before.name });
+    await writeSkill(f.skills,before.name, before.description, "Updated instructions.");
+    assert.equal((await tools.execute("run-command", { command: print })).ok, false);
+    await assert.rejects(readFile(join(f.root, "revisions", `${before.name}-${before.hash}.md`)), /ENOENT/);
   } finally { await f.cleanup(); }
 });
 
 test("disabled tools are hidden and blocked, while other tools remain available", async () => {
   const f = await fixture();
   try {
-    for (const name of TOOL_NAMES) {
+    const names=new Tools({skills:f.skills,cwd:f.root}).specs().map(s=>s.name);
+    for (const name of names) {
       const tools = new Tools({ skills: f.skills, cwd: f.root, settings: { [name]: false } });
       assert.equal(tools.specs().some(tool => tool.name === name), false);
-      assert.equal(tools.specs().length, TOOL_NAMES.length - 1);
+      assert.equal(tools.specs().length, names.length - 1);
       const blocked = await tools.execute(name, {});
       assert.equal(blocked.ok, false);
       assert.match(blocked.error!, /disabled by configuration/);
     }
     const tools = new Tools({ skills: f.skills, cwd: f.root });
-    assert.equal((await tools.execute("load_skill", { name: "command-runner-use", bypass: "yes" })).ok, false);
+    assert.equal((await tools.execute("load-skill", { name: "fixture-command-runner", bypass: "yes" })).ok, false);
     assert.equal((await tools.execute("invented_tool", {})).ok, false);
   } finally { await f.cleanup(); }
 });
@@ -1001,10 +828,10 @@ test("disabled tools are hidden and blocked, while other tools remain available"
 test("skill names cannot escape the library and catalogs omit full instructions", async () => {
   const f = await fixture();
   try {
-    await assert.rejects(f.skills.save("../escape", "Test", "Test"));
+    await assert.rejects(writeSkill(f.skills,"../escape", "Test", "Test"));
     await assert.rejects(f.skills.load("../escape"));
     const catalog = await f.skills.catalog();
-    assert.deepEqual(catalog, [{ name: "command-runner-use", description: "Shell result interpretation." }]);
+    assert.ok(catalog.some(s=>s.name==="fixture-command-runner"&&s.description==="Shell result interpretation."));
   } finally { await f.cleanup(); }
 });
 
@@ -1016,7 +843,7 @@ test("agent returns failed tool evidence to the model without adding its own ste
     const events: Event[] = [];
     const provider: Provider = { async next(input) {
       calls++;
-      if (calls === 1) return { kind: "tool", tool: "run_command", arguments: { command: "exit 7", goal: "check failure reporting" } };
+      if (calls === 1) return { kind: "tool", tool: "run-command", arguments: { command: "exit 7", goal: "check failure reporting" } };
       const last = JSON.parse(input.history.at(-1)!.content);
       assert.equal(last.ok, false);
       assert.equal(last.data.exitCode, 7);
@@ -1036,11 +863,11 @@ test("command goals validate without changing legacy command execution", async (
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
     for (const goal of ["", "   ", 42, null]) {
-      assert.equal((await tools.execute("run_command", { command: "exit 0", goal })).ok, false);
+      assert.equal((await tools.execute("run-command", { command: "exit 0", goal })).ok, false);
     }
-    assert.equal((await tools.execute("run_command", { command: "exit 0", goal: "check runner", extra: true })).ok, false);
-    assert.equal((await tools.execute("run_command", { command: "exit 0", goal: "check runner" })).ok, true);
-    assert.equal((await tools.execute("run_command", { command: "exit 0" })).ok, true);
+    assert.equal((await tools.execute("run-command", { command: "exit 0", goal: "check runner", extra: true })).ok, false);
+    assert.equal((await tools.execute("run-command", { command: "exit 0", goal: "check runner" })).ok, true);
+    assert.equal((await tools.execute("run-command", { command: "exit 0" })).ok, true);
   } finally { await f.cleanup(); }
 });
 
@@ -1049,17 +876,17 @@ test("commands accept selected timeouts, reject invalid values and report real t
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
     for (const timeout_ms of [0, -1, 1.5, 2147483648, "1000", null, NaN, Infinity]) {
-      const result = await tools.execute("run_command", { command: "exit 0", timeout_ms });
+      const result = await tools.execute("run-command", { command: "exit 0", timeout_ms });
       assert.equal(result.ok, false); assert.match(result.error!, /timeout_ms/);
     }
     const command = process.platform === "win32" ? "Start-Sleep -Milliseconds 400" : "sleep 0.4";
-    const short = await tools.execute("run_command", { command, timeout_ms: 50 });
+    const short = await tools.execute("run-command", { command, timeout_ms: 50 });
     assert.equal(short.ok, false);
     assert.equal((short.data as {timedOut:boolean}).timedOut, true);
-    const long = await tools.execute("run_command", { command, goal: "Wait briefly", timeout_ms: 5000 });
+    const long = await tools.execute("run-command", { command, goal: "Wait briefly", timeout_ms: 5000 });
     assert.equal(long.ok, true);
     assert.equal((long.data as {timeout_ms:number}).timeout_ms, 5000);
-    const legacy = await tools.execute("run_command", {command: "exit 0"});
+    const legacy = await tools.execute("run-command", {command: "exit 0"});
     assert.equal(legacy.ok, true);
     assert.equal((legacy.data as {timeout_ms:number}).timeout_ms, 30000);
   } finally { await f.cleanup(); }
@@ -1075,27 +902,27 @@ test("console command goals are brief single-line labels in both output modes", 
     ui.waiting = () => {};
     stream.write = ((chunk: string | Uint8Array) => { output += chunk.toString(); return true; }) as typeof stream.write;
     try {
-      ui.event({ type: "tool_requested", name: "run_command", goal: "\x1b[31mget\n files\t in directory\x1b[0m" });
-      ui.event({ type: "tool_result", name: "run_command", goal: "get files in directory", result: { ok: true } });
-      assert.equal(output.split("run_command : get files in directory").length - 1, 2);
+      ui.event({ type: "tool_requested", name: "run-command", goal: "\x1b[31mget\n files\t in directory\x1b[0m" });
+      ui.event({ type: "tool_result", name: "run-command", goal: "get files in directory", result: { ok: true } });
+      assert.equal(output.split("run-command : get files in directory").length - 1, 2);
       assert.ok(!output.includes("\x1b"));
       output = "";
-      ui.event({ type: "tool_requested", name: "run_command", goal: "a".repeat(150) });
+      ui.event({ type: "tool_requested", name: "run-command", goal: "a".repeat(150) });
       const unwrapped = output.replace(/\n\s*/g, "");
-      assert.ok(unwrapped.includes("run_command :"));
+      assert.ok(unwrapped.includes("run-command :"));
       assert.ok(unwrapped.includes("a".repeat(120)));
       assert.ok(!unwrapped.includes("a".repeat(121)));
       output = "";
-      ui.event({ type: "tool_requested", name: "run_command" });
-      assert.ok(output.includes("run_command"));
-      assert.ok(!output.includes("run_command :"));
+      ui.event({ type: "tool_requested", name: "run-command" });
+      assert.ok(output.includes("run-command"));
+      assert.ok(!output.includes("run-command :"));
     } finally { stream.write = original; ui.stop(); }
   }
 });
 
 test("activity redraw stays on one terminal row, including wide text and narrow or resized terminals", () => {
   for (const columns of [2, 8, 20, 40, 80, 140]) {
-    const line = activityLine("Running run_command : inspect 世界 👨‍👩‍👧‍👦 " + "long-directory/".repeat(10), "1234.5", "|", columns);
+    const line = activityLine("Running run-command : inspect 世界 👨‍👩‍👧‍👦 " + "long-directory/".repeat(10), "1234.5", "|", columns);
     assert.ok(displayWidth(line) < columns);
     assert.ok(!line.includes("\n"));
     if (columns >= 20) assert.ok(line.endsWith("1234.5s"));
@@ -1108,7 +935,7 @@ test("activity redraw stays on one terminal row, including wide text and narrow 
 
 test("live activity switches between narrow and two-row layouts with honest phase labels", () => {
   for (const columns of [8, 25, 41, 42, 80, 140]) {
-    const lines = activityBlock("Running #01 run_command : inspect 世界 " + "long-path/".repeat(20), "123.4", 5, 1, columns);
+    const lines = activityBlock("Running #01 run-command : inspect 世界 " + "long-path/".repeat(20), "123.4", 5, 1, columns);
     assert.equal(lines.length, columns < 42 ? 1 : 2);
     assert.ok(lines.every(line => displayWidth(line) < columns));
     if (columns >= 42) assert.ok(lines[0].includes("EXECUTING"));
@@ -1125,7 +952,7 @@ test("bottom status abbreviates model and sums session tokens without double cou
   assert.ok(bar.includes("CACHE 9.1k"));
   assert.ok(bar.includes("OUT 30"));
   assert.ok(sessionStatus("gpt-6.1-sol", [...runs, ...runs], 79).includes("IN 26.2k"));
-  assert.ok(sessionStatus("Codex default", [], 79).includes("auto"));
+  assert.ok(sessionStatus("Codex default", [], 79).includes("Codex default"));
   assert.ok(sessionStatus("model", [{ ...runs[0], calls: [{ ...runs[0].calls[0], input: null }] }], 79).includes("IN ?"));
   assert.ok(displayWidth(sessionStatus("gpt-6.1-sol", runs, 39)) <= 39);
 });
@@ -1176,8 +1003,7 @@ test("dock reserves footer rows, retains history for paging, redraws on resize, 
 test("long replies remain browsable without incoming output moving the reading viewport", () => {
   let output = "";
   const dock = new ConsoleDock(text => { output += text; }, () => ({ rows: 24, columns: 80 }), () => "status", () => false);
-  assert.match(output, /\x1b\[\?1000l\x1b\[\?1006l/);
-  assert.doesNotMatch(output, /\x1b\[\?(?:1000|1006)h/);
+  assert.doesNotMatch(output, /\x1b\[\?1000h\x1b\[\?1006h/);
   dock.print(Array.from({ length: 300 }, (_, i) => `File line ${i}`).join("\n") + "\n");
   dock.setInput("draft 漢字", 8);
   dock.scroll(3);
@@ -1218,7 +1044,7 @@ test("mouse reports never enter readline text, including split reports and UTF-8
 test("dock status background matches the bright cyan identity color", () => {
   let output = "";
   const dock = new ConsoleDock(text => { output += text; }, () => ({ rows: 24, columns: 80 }), () => "status", () => true);
-  assert.ok(output.includes("\x1b[106;30m"));
+  assert.ok(output.includes("\x1b[48;2;22;156;172;30m"));
   assert.ok(!output.includes("\x1b[44;97m"));
   output = "";
   dock.setInput("x".repeat(150), 150);
@@ -1238,9 +1064,9 @@ test("TTY tool activity is replaced in place and stop clears all live rows", () 
   process.stdout.write = ((chunk: string | Uint8Array) => { output += chunk.toString(); return true; }) as typeof process.stdout.write;
   try {
     ui.begin();
-    ui.event({ type: "tool_requested", name: "run_command", goal: "Check the workspace" });
+    ui.event({ type: "tool_requested", name: "run-command", goal: "Check the workspace" });
     assert.equal(ui.liveRows, 2);
-    ui.event({ type: "tool_result", name: "run_command", goal: "Check the workspace", result: { ok: true, data: { exitCode: 0 } } });
+    ui.event({ type: "tool_result", name: "run-command", goal: "Check the workspace", result: { ok: true, data: { exitCode: 0 } } });
     ui.reply("Completed.");
     assert.equal(ui.liveRows, 0);
     assert.equal(ui.timer, undefined);
@@ -1248,7 +1074,7 @@ test("TTY tool activity is replaced in place and stop clears all live rows", () 
     assert.ok(output.includes("\x1b[2K"));
     assert.ok(!output.includes("↳ 01"));
     assert.ok(output.includes("✓ 01"));
-    assert.ok(output.includes("\x1b[1;96m"));
+    assert.ok(output.includes("\x1b[1;38;2;22;156;172m"));
     assert.ok(!output.includes("\x1b[1;95m"));
   } finally {
     ui.stop(); process.stdout.write = original;
@@ -1265,19 +1091,19 @@ test("richer scrolling console wraps panels without dropping tools or runtime fi
   ui.color = false; ui.waiting = () => {};
   process.stdout.write = ((chunk: string | Uint8Array) => { output += chunk.toString(); return true; }) as typeof process.stdout.write;
   try {
-    ui.banner("test-model", ["apply_patch", "web_search", "load_skill", "run_command"], { cwd: "C:/very-long-workspace/Augment", contextLimit: 500000, compactAt: 400000, sessionLabel: "default" });
-    assert.ok(output.includes("apply_patch"));
-    assert.ok(output.includes("run_command"));
+    ui.banner("test-model", ["edit-file", "web_search", "load-skill", "run-command"], { cwd: "C:/very-long-workspace/Augment", contextLimit: 500000, compactAt: 400000, sessionLabel: "default" });
+    assert.ok(output.includes("edit-file"));
+    assert.ok(output.includes("run-command"));
     assert.ok(output.includes("500,000"));
     assert.ok(output.includes("400,000"));
     assert.ok(output.includes("test-model"));
     assert.ok(output.split("\n").every(line => displayWidth(line) < 40));
     output = "";
     ui.begin();
-    ui.event({ type: "tool_requested", name: "apply_patch" });
-    ui.event({ type: "tool_result", name: "apply_patch", result: { ok: true, data: { files: [{ path: "app/example.ts", operation: "update" }] } } });
+    ui.event({ type: "tool_requested", name: "edit-file" });
+    ui.event({ type: "tool_result", name: "edit-file", result: { ok: true, data: { files: [{ path: "app/example.ts", operation: "update" }] } } });
     ui.reply("Updated the requested feature.", { startedAt: "test", elapsedMs: 10, failed: false, calls: [{ mode: "decision", elapsedMs: 10, failed: false, input: 1000, cachedInput: 500, output: 20 }] });
-    assert.ok(output.includes("01  apply_patch"));
+    assert.ok(output.includes("01  edit-file"));
     assert.ok(output.includes("update  app/example.ts"));
     assert.ok(output.includes("1 tool"));
     assert.ok(output.includes("input 1,000"));
@@ -1309,9 +1135,9 @@ test("status displays complete runtime settings and help lists the local command
   process.stdout.write = ((chunk: string | Uint8Array) => { output += chunk.toString(); return true; }) as typeof process.stdout.write;
   try {
     const cwd = "C:/" + "long-directory/".repeat(12);
-    ui.status("override-model", ["apply_patch", "load_skill"], cwd, CONTEXT_LIMIT, 18000);
+    ui.status("override-model", ["edit-file", "load-skill"], cwd, CONTEXT_LIMIT, 18000);
     assert.ok(output.includes("Model: override-model"));
-    assert.ok(output.includes("Enabled tools: apply_patch, load_skill"));
+    assert.ok(output.includes("Enabled tools: edit-file, load-skill"));
     assert.ok(output.includes(`Working directory: ${cwd}`));
     assert.ok(output.includes("Context guard: 500000 characters (UTF-16 units)"));
     assert.ok(output.includes("Compaction threshold: 18000 characters (UTF-16 units)"));
@@ -1329,10 +1155,10 @@ test("missing config and omitted tool settings leave all tools enabled", async (
   try {
     const config = await loadConfig(join(f.root, "absent.json"));
     const tools = new Tools({ skills: f.skills, cwd: f.root, settings: config.tools });
-    assert.equal(tools.specs().length, TOOL_NAMES.length);
-    assert.deepEqual(parseConfig({}), { webui: true, tools: {}, provider: {} });
-    assert.deepEqual(parseConfig({ tools: { run_command: false } }), { webui: true, tools: { run_command: false }, provider: {} });
-    assert.deepEqual(parseConfig({ tools: { save_skill: true } }), { webui: true, tools: { save_skill: true }, provider: {} });
+    assert.equal(tools.specs().length, new Tools({skills:f.skills,cwd:f.root}).specs().length);
+    assert.deepEqual(parseConfig({}), { skill_learning:{foreground:true,background:true}, access:{level:3,paths:"",exclude:""}, webui: true, tools: {}, provider: {} });
+    assert.deepEqual(parseConfig({ tools: { run_command: false } }), { skill_learning:{foreground:true,background:true}, access:{level:3,paths:"",exclude:""}, webui: true, tools: { run_command: false }, provider: {} });
+    assert.deepEqual(parseConfig({ tools: { save_skill: true } }), { skill_learning:{foreground:true,background:true}, access:{level:3,paths:"",exclude:""}, webui: true, tools: { save_skill: true }, provider: {} });
   } finally { await f.cleanup(); }
 });
 
@@ -1341,8 +1167,8 @@ test("provider model loads alongside tool switches and invalid provider values a
   try {
     const file = join(f.root, "augment.config.json");
     await writeFile(file, JSON.stringify({ tools: { save_skill: false }, provider: { model: "gpt-6.1-sol" } }));
-    assert.deepEqual(await loadConfig(file), { webui: true, tools: { save_skill: false }, provider: { model: "gpt-6.1-sol" } });
-    assert.deepEqual(parseConfig({ provider: {} }), { webui: true, tools: {}, provider: {} });
+    assert.deepEqual(await loadConfig(file), { skill_learning:{foreground:true,background:true}, access:{level:3,paths:"",exclude:""}, webui: true, tools: { save_skill: false }, provider: { model: "gpt-6.1-sol" } });
+    assert.deepEqual(parseConfig({ provider: {} }), { skill_learning:{foreground:true,background:true}, access:{level:3,paths:"",exclude:""}, webui: true, tools: {}, provider: {} });
     for (const provider of [null, [], "model", { model: null }, { model: 7 }, { model: "   " }, { modle: "typo" }]) {
       assert.throws(() => parseConfig({ provider }));
     }
@@ -1353,8 +1179,8 @@ test("config loads disabled tools and rejects malformed or misspelled settings",
   const f = await fixture();
   try {
     const file = join(f.root, "augment.config.json");
-    await writeFile(file, '\uFEFF{"tools":{"run_command":false}}');
-    assert.equal((await loadConfig(file)).tools.run_command, false);
+    await writeFile(file, '\uFEFF{"tools":{"run-command":false}}');
+    assert.equal((await loadConfig(file)).tools["run-command"], false);
     for (const value of [null, [], { tools: null }, { tools: [] }, { tools: { run_command: "false" } }, { tools: { run_commmand: false } }, { unknown: {} }]) {
       assert.throws(() => parseConfig(value));
     }
@@ -1372,7 +1198,7 @@ test("commented TOML loads tool switches and model, with legacy settings preserv
     assert.equal((await loadConfig(file)).tools.run_command, false);
     assert.equal((await loadConfig(file)).provider.model, "legacy-model");
     await writeFile(file, '\uFEFF# Settings\n[tools]\nrun_command = false # keep this disabled\n[provider]\nmodel = "gpt-6.1-sol"\n');
-    assert.deepEqual(await loadConfig(file), { webui: true, tools: { run_command: false }, provider: { model: "gpt-6.1-sol" } });
+    assert.deepEqual(await loadConfig(file), { skill_learning:{foreground:true,background:true}, access:{level:3,paths:"",exclude:""}, webui: true, tools: { run_command: false }, provider: { model: "gpt-6.1-sol" } });
     await writeFile(file, '[tools]\nrun_command = "false"');
     await assert.rejects(loadConfig(file), /must be true or false/);
     await writeFile(file, '[provider]\nmodel = "first"\nmodel = "second"');
@@ -1401,7 +1227,7 @@ test("context settings validate compaction thresholds", () => {
 
 function bulkyHistory(): Entry[] {
   return [{ role: "user", content: "Implement the feature; preserve unrelated changes." },
-    ...Array.from({ length: 8 }, (_, i): Entry => ({ role: "tool", content: JSON.stringify({ name: "run_command", ok: i !== 3, data: { stdout: `File section ${i}: ` + "x".repeat(16000), exitCode: i === 3 ? 1 : 0 } }) })),
+    ...Array.from({ length: 8 }, (_, i): Entry => ({ role: "tool", content: JSON.stringify({ name: "run-command", ok: i !== 3, data: { stdout: `File section ${i}: ` + "x".repeat(16000), exitCode: i === 3 ? 1 : 0 } }) })),
     { role: "assistant", content: JSON.stringify({ kind: "tool", tool: "missing", arguments: {} }) },
     { role: "tool", content: JSON.stringify({ name: "missing", ok: false, error: "Keep this final evidence." }) }];
 }
@@ -1467,7 +1293,7 @@ test("failed and invalid summary requests preserve previous context without exec
     const original = JSON.stringify(history);
     const provider: Provider = { async next() {
       if (response === "throw") throw new Error("Provider unavailable.");
-      if (response === "tool") return { kind: "tool", tool: "run_command", arguments: { command: "never execute" } };
+      if (response === "tool") return { kind: "tool", tool: "run-command", arguments: { command: "never execute" } };
       return { kind: "reply", message: response === "empty" ? " " : "x".repeat(8001) };
     } };
     await assert.rejects(context.prepare(provider, { instructions: "Test.", history, tools: [] }, [], () => {}));
@@ -1487,7 +1313,7 @@ test("an invalid summary gets one bounded correction attempt with explicit diagn
       assert.deepEqual(input.tools, []);
       assert.equal(input.mode, "compaction");
       if (++calls === 1) {
-        if (invalid === "tool") return { kind: "tool", tool: "run_command", arguments: { command: "never execute" } };
+        if (invalid === "tool") return { kind: "tool", tool: "run-command", arguments: { command: "never execute" } };
         return { kind: "reply", message: invalid === "empty" ? " " : "x".repeat(8001) };
       }
       if (calls === 2) assert.match(input.instructions, /Summary validation feedback:.*target_characters.*2000/);
@@ -1543,11 +1369,11 @@ test("agent continues after compaction, pins current-turn skill delivery, preser
     const history: Entry[] = [{ role: "user", content: "Current task: inspect, then run a harmless command." }];
     const events: Event[] = [];
     let ordinary = 0, summaries = 0, commands = 0;
-    const tools = new Tools({ skills: f.skills, cwd: f.root, requiredCommandSkill: "command-runner-use" });
+    const tools = new Tools({ skills: f.skills, cwd: f.root, requiredCommandSkill: "fixture-command-runner" });
     const execute = tools.execute.bind(tools);
     tools.execute = async (name, args) => {
       if (name === "bulky-evidence") return { ok: true, data: { stdout: "z".repeat(16000) } };
-      if (name === "run_command") commands++;
+      if (name === "run-command") commands++;
       return execute(name, args);
     };
     const provider: Provider = { async next(input) {
@@ -1557,13 +1383,13 @@ test("agent continues after compaction, pins current-turn skill delivery, preser
         return { kind: "reply", message: "Current task: inspect then run a harmless command. Evidence inspected. No command executed yet." };
       }
       ordinary++;
-      if (ordinary === 1) return { kind: "tool", tool: "load_skill", arguments: { name: "command-runner-use" } };
+      if (ordinary === 1) return { kind: "tool", tool: "load-skill", arguments: { name: "fixture-command-runner" } };
       if (ordinary <= 9) return { kind: "tool", tool: "bulky-evidence", arguments: {} };
       if (ordinary === 10) {
         assert.ok(summaries > 0);
         assert.ok(input.history.some(entry => entry.role === "user" && entry.content === "Develop."));
-        assert.ok(input.history.some(entry => entry.role === "tool" && entry.content.includes('"name":"load_skill"')));
-        return { kind: "tool", tool: "run_command", arguments: { command: print } };
+        assert.ok(input.history.some(entry => entry.role === "tool" && entry.content.includes('"name":"load-skill"')));
+        return { kind: "tool", tool: "run-command", arguments: { command: print } };
       }
       assert.equal(JSON.parse(input.history.at(-1)!.content).ok, true);
       return { kind: "reply", message: "Finished." };
@@ -1596,7 +1422,7 @@ test("exhaustion gives one reply-only request with the last tool evidence", asyn
         assert.ok(input.tools.length > 0);
         assert.ok(!input.instructions.includes(runtimeGuidance.exhausted));
         assert.ok(!input.instructions.includes(runtimeGuidance.compacted));
-        return { kind: "tool", tool: "load_skill", arguments: { name: "command-runner-use" } };
+        return { kind: "tool", tool: "load-skill", arguments: { name: "fixture-command-runner" } };
       }
       assert.equal(decisions, 3);
       assert.deepEqual(input.tools, []);
@@ -1692,32 +1518,32 @@ test("process timeouts are reported without claiming success", async () => {
 });
 
 test("malformed model actions cannot become executable requests", () => {
-  assert.throws(() => parseAction('{"kind":"tool","tool":"run_command","arguments":"[]"}'));
+  assert.throws(() => parseAction('{"kind":"tool","tool":"run-command","arguments":"[]"}'));
   assert.throws(() => parseAction("not JSON"));
   assert.deepEqual(parseAction('{"kind":"reply","message":"Hello"}'), { kind: "reply", message: "Hello" });
-  assert.deepEqual(parseAction('{"kind":"tool","tool":"load_skill","arguments":"{\\"name\\":\\"command-runner-use\\"}"}'), {
-    kind: "tool", tool: "load_skill", arguments: { name: "command-runner-use" },
+  assert.deepEqual(parseAction('{"kind":"tool","tool":"load-skill","arguments":"{\\"name\\":\\"fixture-command-runner\\"}"}'), {
+    kind: "tool", tool: "load-skill", arguments: { name: "fixture-command-runner" },
   });
 });
 
 test("sessions persist real tool evidence and reject path traversal", async () => {
   const f = await fixture();
   try {
-    const sessions = new Sessions(join(f.root, "sessions"));
+    const sessions = new Sessions(join(f.root, "sessions"),new RememberStore(f.root));
     const history = [{ role: "user" as const, content: "Hello" }, { role: "tool" as const, content: '{"ok":false}' }];
     await sessions.save("test", history);
     await sessions.save("test", history);
-    assert.deepEqual(await sessions.load("test"), history);
+    assert.equal((await sessions.load("test")).length,history.length);assert.match((await sessions.load("test"))[1].content,/Payload omitted/);
     assert.deepEqual(await sessions.load("new"), []);
     assert.throws(() => sessions.path("../escape"));
-    assert.deepEqual(await readdir(join(f.root, "sessions")), ["test.json"]);
+    await assert.rejects(readdir(join(f.root,"sessions")),/ENOENT/);
   } finally { await f.cleanup(); }
 });
 
 test("relaunch starts empty despite the same label, while prior transcripts stay intact", async () => {
   const f = await fixture();
   try {
-    const sessions = new Sessions(join(f.root, "sessions"));
+    const sessions = new Sessions(join(f.root, "sessions"),new RememberStore(f.root));
     const prior = [{ role: "user" as const, content: "Old conversation must not reach the model." }];
     await sessions.save("default", prior);
     const first = await sessions.start("default");

@@ -2,7 +2,7 @@
  * Partial text is a preview; the complete action still needs normal validation.
  */
 export function replyPreview(raw: string): string {
-  const match = /^\s*\{\s*"kind"\s*:\s*"reply"\s*,\s*"message"\s*:\s*"/.exec(raw);
+  const match = /^\s*\{\s*(?:"action"\s*:\s*\{\s*)?"kind"\s*:\s*"reply"\s*,\s*"message"\s*:\s*"/.exec(raw);
   if (!match) return "";
   let encoded = "";
   for (let i = match[0].length; i < raw.length; i++) {

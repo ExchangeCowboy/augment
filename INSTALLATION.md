@@ -1,71 +1,108 @@
-# Install Augment — Linux terminal alpha
+# Install Augment — Linux harness alpha
 
-This increment is **Linux-only and terminal-only**. Windows remains a future installer target; its existing scripts are retained, not upgraded or newly verified. There is no graphical installer. The existing native WebUI is unchanged.
+The installer installs the harness and required runtime dependencies, then puts
+`augment` on PATH. After successful installation it automatically invokes the
+installed **`augment config`** on the original terminal. Configuration returns to
+shell without chat; cancellation/failure retains the completed harness for retry.
+No feature/tool prompts are included.
+Windows remains a future installer target; existing Windows scripts are retained
+but are not covered by this Linux installer contract. WebUI code is retained, not
+an installer acceptance gate.
 
-## LAN bootstrap
+## Download and install
 
-If your administrator provides a LAN bootstrap URL, download it to a private temporary file, then run it with `bash` (do not pipe it to bash). Choose a new destination; existing paths are never overwritten. On failed/cancelled setup the bootstrap removes only its own unchanged/installer-updated fresh installation. Added or externally changed files, replaced destinations and ambiguous service rollback are preserved. Completion is recorded after authentication and service choice, before chat; later chat errors never remove a completed installation. Existing extracted folders are not subject to bootstrap cleanup. SIGKILL/power loss cannot run cleanup.
+Download your administrator's bootstrap script to a private file and execute it
+with Bash, keeping terminal input available (do not pipe it to Bash). The single
+install question defaults to Yes; destination is fixed at `~/.augment`. Existing
+files/directories/symlinks are refused.
+The pinned archive is checksum-checked before bounded, no-link extraction and
+atomic publication. HTTP distribution is for a trusted private LAN; the pinned
+hash detects archive changes but cannot authenticate a script downloaded over HTTP.
 
-## Downloaded/extracted runtime
-
-Keep the complete extracted `augment/` folder somewhere writable. Open a terminal there:
+For an already-extracted complete `augment/` directory:
 
 ```sh
 bash app/install.sh
 ```
 
-The installed home contains `app/`, `identity/`, `config/`, `memory/`, `skills/`, `tools/`, `Mods/`, and `workspace/`. There is **no separate data folder**. Do not delete identity, configuration or memories to retry installation.
+The folder is the installation and data home. Keep it in place. Node >=24 and a
+working npm are reused if available. Otherwise the installer downloads pinned
+Node v24.22.3 plus npm from nodejs.org over HTTPS, checks a pinned SHA256, and puts
+it privately under `app/node-runtime/`. Automatic private Node supports Linux
+x64/arm64 with compatible libc; this package was exercised on Linux x64 only.
+No apt packages, repositories or global npm packages are changed. A missing/broken
+locked runtime uses `npm ci --omit=dev --no-audit --no-fund`. Bundled Codex is checked
+with `--version`, not a login/authentication command. Missing base utilities or
+network/runtime failures stop visibly. The bootstrap requires Bash, curl, Python3,
+mktemp and Linux libc renameat2; private Node acquisition also requires tar.
 
-The terminal installer:
-
-1. Detects Node.js >=24, npm and missing runtime dependencies. If anything is missing, asks once, using `I need to install a few dependencies (listed below). Please approve those installations (Y/n)`, followed by the actual list. Blank means approve. Declining stops without installing dependencies.
-2. Automatically installs OS prerequisites only on apt-based Linux with an already configured Node >=24 package candidate. It adds no external repository and runs no downloaded shell installer. Other distributions, unavailable/old candidates, permission failures, network failures and unsuccessful verification stop with instructions; they are not reported as success. Existing complete packaged dependencies require no network/install approval. Missing runtime dependencies use the included npm lockfile; no new npm package or global package is added.
-3. Opens setup directly, without a separate alpha approval step.
-4. Offers **Subscription (ChatGPT / Codex)** first, **API key**, then **Local (or LAN) Model**. Subscription uses the bundled Codex dependency and your own ChatGPT login; interactive login is offered if needed. No automatic provider fallback.
-5. For HTTP services, asks for the base URL first, then an optional API-key environment variable **name**. Queries `/models` (four-second timeout, bounded response) and lets you choose a discovered model number; exact IDs are retained. If unavailable, asks for the model ID manually. Local/private LAN HTTP works in setup and normal chat: private IPv4/IPv6, single-label hostnames and `.lan`, `.local`, `.home`, `.internal`, `.home.arpa`. Public endpoints use HTTPS, with normal certificate verification. Endpoints must support JSON Schema responses.
-6. Offers individual tool switches. New stock installs default dream, clock, web_read, web_search, update_memory, update_soul, run_command and search_history ON, and Cortex/A2A OFF. Other existing tool defaults are unchanged. Only clock is a mod; no bulk tool conversion occurs. Existing modified settings and completed installer choices remain the starting choices on rerun. Web can be deselected. First-run onboarding still needs load_skill, update_soul and complete_onboarding; deselecting these stops setup rather than pretending onboarding can finish.
-7. Asks **Run Augment as a service?** with default **Y** (shown as `(Y/n)`). See service semantics below.
-8. Starts the existing **terminal chat immediately**, including the existing first-use personal-onboarding skill. `/exit` closes terminal chat. Normal chat may also start the existing WebUI; the installer does not open a browser, replace that UI, or disable it globally. Chat/model connection errors remain visible and produce a nonzero exit status.
-
-Afterward, from the installed root:
-
-```sh
-node app/cli.ts chat
-node app/cli.ts setup       # existing standalone setup
-node app/cli.ts webui       # existing native application, not an installer GUI
-node app/cli.ts restart     # restart running Augment user services on this machine
-```
-
-No Linux PATH entry is installed. Keep Node >=24 on PATH. Settings take effect on the next launch; existing state is preserved. A complete runtime built on Linux bundles that host's native dependencies, not Windows binaries.
-
-Where an `augment` launcher is already on PATH, use `augment restart`. This restarts running supported Augment user services, including application and connection-forward services. It does not start stopped units or restart external inference servers. Close and reopen interactive terminal/voice sessions separately.
-
-## Optional native Linux service
-
-No service wrapper dependency is used. The installer creates an exclusive, user-owned `augment.service` under `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/` and never overwrites an existing unit. It pins the actual Node executable, application path and selected data root. It enables the native **WebUI runtime**, not a hidden terminal session; this keeps Augment running without a terminal/browser open. It does not add a cron scheduler or A2A listener.
-
-Selecting Yes authorizes `loginctl enable-linger <current-user>` if necessary. Linger allows the user manager to start at boot and remain after logout; OS/polkit authorization may be required. Missing systemd user manager, unavailable loginctl, disabled WebUI, permission denial, or verification failure stops the installer. Existing units require manual review, not overwrite. Units are read back; enabled/active status is checked. On a handled install failure, only the newly created unit is disabled/removed; an enabled linger setting remains until explicitly disabled. This is not a crash-proof transaction or a health/readiness guarantee for the model.
-
-API-key variables set only in a terminal are not automatically available to systemd. The installer refuses service creation if the configured variable is absent from the user manager. Provision that environment privately, or choose No service; no key is written into the unit. Subscription uses this user's existing Codex login, never another agent's account.
+The launcher is `~/.local/bin/augment`. The installer adds one marked PATH block to
+`.profile`, `.bashrc` and `.zshrc`, preserving other shell content and refusing
+symlinks/conflicting registrations. Open a new terminal, or in the current one run:
 
 ```sh
-systemctl --user status augment.service
-journalctl --user -u augment.service
-systemctl --user disable --now augment.service
-# After reviewing other uses, if no longer wanted:
-loginctl disable-linger "$USER"
+export PATH="$HOME/.local/bin:$PATH"
+augment --help
 ```
 
-The service's own WebUI address/password-file location is in its journal. If service and terminal both try to start the native WebUI, the existing CLI reports the occupied listener and keeps console chat available. No duplicate daemon is silently installed.
+Help works without a configured provider. `augment config` selects a Codex ChatGPT
+subscription (existing Codex default model) or a custom OpenAI-compatible endpoint
+with a masked optional API key and an actual discovered model ID. API keys are
+stored in a private mode-0600 file, not argv/logs. Config is separate from legacy
+`augment setup`. Unsupported shells may need a manual PATH entry. Existing
+launchers from another installation are not overwritten.
 
-## Developer/isolated verification
+The existing non-WebUI background mode requires commissioned A2A. On a fresh
+installation, config reports this blocker and lets you finish without service;
+it does not enable WebUI, commission peers or create a meaningless idle daemon.
 
-Authoritative source and npm live in `code/`; the workspace `augment/` is generated. Do not run installation tests over everyday identity or services. The source installer requires an explicit isolated root:
+## Belongings and uninstall
+
+Configuration, identity, memories, skills, tools/mods and workspace live inside the
+installation. `AUGMENT_DATA_DIR` can select separate runtime data, but is not deletion
+authority: the installer refuses an external override and uninstall never deletes
+an external override. Source installation is refused; build/extract a package.
 
 ```sh
-AUGMENT_DATA_DIR=/absolute/path/to/fresh-stock-root bash code/install.sh
+augment uninstall
 ```
 
-For a numbered release, run npm commands from `code/`: `npm test`, `npm run check`, and `AUGMENT_DATA_DIR=<isolated-root> npm run demo`. During development, check only the changed behavior and directly affected parts locally. `npm run install:local` generates the product; release packaging uses `development/build-release.py`. For this increment, generation and extracted-package tests use a separate stock workspace, not the owner's everyday generated installation. No live deployment is implied.
+Exactly one confirmation is shown, with this literal text:
 
-Current contract and release checks: [design/INSTALLER.md](design/INSTALLER.md), [release checklist](design/VERIFICATION.md). Windows execution, actual systemd installation/boot/logout, distribution-package installation and real provider sign-in require separate authorized platform acceptance; offline fixtures and native unit parsing are not substitutes for those claims.
+> Are you sure you want to uninstall Augment? This is operation is irreversable and will delete everything. (y/N)
+
+Only `y` or `yes` (case-insensitive) proceeds. Blank, other input and EOF cancel.
+There is no bypass/force flag. Yes removes the recorded installation tree and all
+belongings inside it, its exact owned launcher and marked shell PATH blocks, and
+recorded native service registrations after hash/manager ownership checks and a
+verified stop/disable. It does not follow nested symlinks, remove shared Node/npm
+or other system dependencies, outside provider credentials, unrelated services,
+external data roots or user linger settings. Close other Augment processes first;
+unmanaged processes are not killed. Files in the installation are deliberately
+lost, including workspace files. Empty shell files/directories may remain.
+
+Ownership is recorded in `.augment-installation.json` with root device/inode and
+exact external artifacts. Changed launchers/PATH blocks, replaced roots, foreign
+service fragments, unregistered legacy installs and unverifiable service state
+fail closed for manual review. This is not an adversarial filesystem lock or a
+crash-proof uninstall transaction. A partial service/PATH failure keeps remaining
+installation files for review; do not treat it as successful removal.
+
+The bootstrap cleans a failed fresh destination only while its original inode and
+inventory still match. Added/changed files (including partial private dependencies
+or external PATH registration) preserve the destination for review. The completion
+marker is written after harness/PATH registration, never after model setup. No
+successful installation is rolled back for a later separately invoked chat error.
+SIGKILL/power loss cannot run cleanup.
+
+## Development verification
+
+Use isolated stock workspaces/homes only; never uninstall an everyday installation.
+Run npm commands from `code/`. The focused tests are `development/tests/uninstall.test.ts`
+and `linux-bootstrap.test.ts`. `development/distribution/exercise_config_installer.py`
+exercises the final pinned download/install/config/shell/cancel/retry/uninstall lifecycle;
+`exercise_config.py` covers sized PTY selection, masking, signals and offline HTTP/tool turns.
+The older harness-only exercise remains historical,
+optionally including an actual missing-dependency npm repair. Service checks use an
+injected runner, not the host manager. No guest, model, WebUI or reboot test is
+implied. See [distribution tooling](code/development/distribution/README.md).

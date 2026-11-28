@@ -35,7 +35,7 @@ separate authorized capability support and cannot pass this demonstration today.
 
 ## Receipt, conflict and evidence semantics
 
-memory/teach.db stores exact peer/ID permission, provenance, admitted payload,
+data/teach-agent/teach.db stores exact peer/ID permission, provenance, admitted payload,
 phase, file progress and demonstration task ID. Before any import effects the
 phase commits outcome_unknown. Existing destination documents must still match
 permitted revisions; updates use Cortex's recovery/no-clobber writer. A narrow

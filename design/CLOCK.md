@@ -6,9 +6,9 @@ older handoff entries describing pending layout deployment are historical.
 
 ## Module and settings
 
-`Mods/clock/mod.toml` declares the exact `AugmentVersion = "1.0"` package and
-enables only its Tools component. `Mods/clock/tools/clock/tool.json` is inert tool
-metadata; its lazy executable is `Mods/clock/tools/clock/clock.ts`. The shipped
+`mods/clock/mod.toml` declares the exact `AugmentVersion = "1.0"` package and
+enables only its Tools component. `mods/clock/tools/clock/tool.json` is inert tool
+metadata; its lazy executable is `mods/clock/tools/clock/clock.ts`. The shipped
 package is the sole mod that seeds enabled for existing-install compatibility.
 Discovery creates only missing `config/clock.toml`:
 
@@ -87,22 +87,33 @@ This requires a valid five-digit ZIP string, a runtime-recognized IANA zone, and
 `confirmed: true`. Explicitly confirmed corrections/manual zones are permitted
 when the historical proposal is ambiguous or unresolved. The tool does not
 pretend to verify the user's speech: the model must obtain real confirmation
-before setting the flag. Fixed UTC-offset strings are rejected. A single marked
-block in the existing owner profile, `identity/user.md`, retains the confirmed
-ZIP/zone, preserving unrelated notes and validating the profile size limit.
-The profile and sampled identity writes are separate: if the second write fails,
-the profile may already be saved; report the error and retry the sample. No
-cross-file crash-atomic transaction is claimed.
+before setting the flag. Fixed UTC-offset strings are rejected. The schema-2 memory build stores
+`[user_timezone]` in `config/augment.toml`: `zip` is text, `timezone` is an IANA
+zone, `confirmed = true`. No default location is seeded. Identity prose and
+`memory/mainmemory.db` are independent: rewriting user.md or resetting memory
+cannot erase the saved setting.
 
-`personal-onboarding` now asks the ZIP question on its own turn, documents both
-tool actions and confirmation, permits declining/skipping and handles disabled
-clock explicitly. Existing completed onboarding is not reset for a missing ZIP.
-On-demand location updates use the same contract; repeat whole onboarding only
-when the owner explicitly requests it. Other `update_user` edits must preserve
-the labeled timezone block. Existing custom/owner-edited skills remain preserved
-on install. The installer updates the former stock onboarding document only when
-its bytes match the shipped `previous-default.sha256`; edited copies require an
-owner-approved merge of the new ZIP guidance.
+Clock has a narrow validated writer for only that table at its fixed destination;
+it cannot change access/provider/other config values. Parsed unrelated fields
+survive, including quoted/indented TOML. General config writes remain denied at
+access levels 2/3. Explicit grants, exclusions and symlink rejection still apply.
+An exact old confirmed profile block is relocated transactionally only when the
+selected access policy permits removing it, preserving all other profile bytes;
+malformed/conflicting blocks refuse without overwrite. The default level 3 allows
+this relocation; restrictive policies can require owner adjustment. No generic
+config-write capability is exposed. The config/profile relocation recovers handled
+I/O failures, not a process crash. Sample refresh is separate: if it fails after
+save, report the error and retry the sample.
+
+Owner-invoked `/onboarding` uses the internal `app/prompts/onboarding.md` guide,
+not the retired public onboarding skill/tool. It asks ZIP and confirmation on
+separate turns, permits skipping and handles Clock disabled. An optional validated
+`user_timezone` field in the reviewed soul/user proposal saves only with the
+separate owner `/onboarding confirm`; without that field an existing config zone
+survives unchanged. No mod is required for this owner command. Stale timezone
+edits cause refusal; later I/O failure restores handled writes. Missing ZIP never
+restarts completed onboarding. On-demand Clock saves still require confirmation.
+Ordinary `update-user` need not carry a timezone block: the setting is separate.
 
 ## Verification
 

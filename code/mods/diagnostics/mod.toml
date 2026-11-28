@@ -1,0 +1,6 @@
+Id = "diagnostics"
+FriendlyName = "Diagnostics"
+FriendlyDescription = "Bounded privacy-safe run tracing, crash markers, process sampling, and local failure reports."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+

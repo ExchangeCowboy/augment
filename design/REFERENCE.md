@@ -42,7 +42,7 @@ The original launcher still works without registration:
 .\start.ps1
 ```
 
-Every launch starts a fresh conversation. Tools are enabled by default.
+Every launch starts a fresh conversation. New packages default off without an earlier choice; exact legacy choices are preserved.
 
 The scrolling console shows the model, workspace, session, context settings, and
 complete tool list. Tool activity is numbered with goals, timing, errors, and
@@ -117,17 +117,17 @@ model on restart. Explicit transcript search and SQLite memory retrieval are ava
 The harness keeps universal execution rules. Detailed web, memory, command, and
 reading procedures live in optional [web-research](../code/skills/web-research/SKILL.md),
 [memory-use](../code/skills/memory-use/SKILL.md),
-[command-runner-use](../code/skills/command-runner-use/SKILL.md), and
+[command-runner-use](../code/mods/run-command/skills/command-runner-use/SKILL.md), and
 [reading-output](../code/skills/reading-output/SKILL.md) skills. Routine tools remain
 directly usable. [Compacted-context guidance](../code/app/prompts/runtime/compacted.md) appears
 only with a checkpoint; [decision-limit guidance](../code/app/prompts/runtime/decision-limit.md)
 appears only on the final request. Both load on startup without additional model calls.
 
-The enabled-by-default apply_patch tool edits files directly using exact-context
+The optional edit-file mod tool edits files directly using exact-context
 patches, with compact results. Its tool definition includes a compact syntax
-summary; [apply-patch-use](../code/skills/apply-patch-use/SKILL.md) is the optional full
+summary; [apply-patch-use](../code/mods/edit-file/skills/apply-patch-use/SKILL.md) is the optional full
 guide loaded when needed, rather than sent in every request. Disable it through
-tools.apply_patch in the settings. Soul, memory, and skills use their dedicated tools.
+tools.edit-file in the settings. Soul/profile updates use their available identity tools; custom skills use ordinary editing/command tools.
 
 Settings and harness instructions reload on launch. Personality Markdown also
 refreshes before each model decision. Keep the
@@ -139,11 +139,11 @@ both hides it and blocks execution.
 
 Augment may refine soul.md after meaningful personality feedback or a recurring
 interaction pattern. The profiler consolidates redundancies rather than logging
-each conversation. The whole soul stays under **2,000 characters**, including
-headings and whitespace. `update_soul` requires the current profiler skill to be
-loaded in the current turn, validates the limit, and applies accepted edits to
-subsequent model requests. Set `tools.update_soul = false` to disable that tool.
-The personality loader also rejects oversized soul files, including manual edits.
+each conversation. Soul must be nonempty and has no hard character limit;
+ordinary model context-window constraints still apply. `update-soul` requires the current profiler skill to be
+loaded in the current turn, validates nonempty content, and applies accepted edits to
+subsequent model requests. Set `tools.update-soul = false` to disable that tool.
+The personality loader also rejects empty soul files, including manual edits.
 History remains separate and is not resumed when the app restarts.
 
 ## Memory

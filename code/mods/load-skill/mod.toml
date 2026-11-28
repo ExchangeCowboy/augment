@@ -1,0 +1,6 @@
+Id = "load-skill"
+FriendlyName = "Load Skill"
+FriendlyDescription = "Read full instructions from the skill catalog."
+AugmentVersion = "1.0"
+Version = "0.1.0"
+Tools = true

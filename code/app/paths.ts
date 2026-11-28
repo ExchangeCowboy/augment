@@ -1,3 +1,8 @@
+import { commitConfiguration } from "./config-transaction.ts";
+import { migrateCustomSkills } from "./custom-skills.ts";
+import { configText } from "./config-text.ts";
+import { parse } from "smol-toml";
+import { readFile, writeFile } from "node:fs/promises";
 import { cp, mkdir, readdir, copyFile, lstat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { resolve, join } from "node:path";
@@ -10,7 +15,7 @@ export async function dataDirectory(productRoot: string, override = process.env.
 
 /** Create missing defaults only. Never reset identity, memories or workspace. */
 export async function initializeData(productRoot: string, root: string): Promise<void> {
-  for (const name of ["app/logs","app/temp","identity","memory/history","memory/cortex","memory/legacy","config","skills","workspace"]) {
+  for (const name of ["app/logs","app/temp","identity","config","skills","workspace"]) {
     const target=join(root,name);
     await mkdir(target,{recursive:true});
     if ((await lstat(target)).isSymbolicLink()) throw new Error(`Installation directory must not be a symlink: ${name}.`);
@@ -26,11 +31,13 @@ export async function initializeData(productRoot: string, root: string): Promise
       await copyFile(source,target,constants.COPYFILE_EXCL).catch(error=>{if(error.code!=="EEXIST")throw error;});
     }
   }
-  const source=join(productRoot,"memory","memory.md"),target=join(root,"memory","memory.md");
-  if (resolve(source)!==resolve(target)) await copyFile(source,target,constants.COPYFILE_EXCL).catch(error=>{if(!["EEXIST","ENOENT"].includes(error.code))throw error;});
   if (resolve(productRoot)!==resolve(root)) {
     await cp(join(productRoot,"skills"),join(root,"skills"),{recursive:true,force:false,errorOnExist:false,filter:path=>!path.includes(".revisions")}).catch(error=>{if(error.code!=="ENOENT")throw error;});
   }
+  migrateCustomSkills(join(root,"skills"));
+  const file=join(root,"config/augment.toml"),before=await readFile(file,"utf8");
+  const updated=configText(before,parse(before));
+  if(updated!==before)await commitConfiguration([{path:file,before,content:updated}],join(root,"config"));
 }
 
 export function configureTemporaryDirectory(root:string):void {

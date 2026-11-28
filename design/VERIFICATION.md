@@ -5,6 +5,10 @@ Use the smallest real check of the requested behavior and directly affected code
 
 The owner tests the disposable development installations. Copy changed code, restart Augment, report command failures, then stop. Do not add remote acceptance testing or guest-state preservation work.
 
+Reuse results for unchanged behavior. When a packaged check is needed, run it once on the final candidate; source/unnumbered/numbered/installed repetitions are not separate required gates. Broaden checks for a specific changed boundary or reproduced concern, not merely because the previous task ran them. For terminal fixes, test the affected real interaction in a controlling PTY.
+
+Refreshing the LAN installer remains required for code updates, with normal package integrity/privacy checks and served-byte readback. Broad fresh/update/repeat, rollback, dependency and preservation testing belongs to changes affecting those paths or numbered GitHub releases. One delivery owner records readback; the parent reviews it and investigates discrepancies rather than routinely repeating it. Workflow/documentation-only edits do not require packaging or deployment.
+
 ## Before a numbered GitHub release
 Only release when the owner requests it. Record the exact source commit and candidate version.
 

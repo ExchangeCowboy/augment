@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { A2AServer } from "../../tools/a2a/server.ts";
-import { A2AClient } from "../../tools/a2a/client.ts";
+import { A2AServer } from "../../mods/a2a/tools/a2a/server.ts";
+import { A2AClient } from "../../mods/a2a/tools/a2a/client.ts";
 import { a2aFixture } from "./a2a-fixture.ts";
-import type { A2AConfig } from "../../tools/a2a/config.ts";
-import { TaskState } from "../../app/dependencies/a2a.ts";
+import type { A2AConfig } from "../../mods/a2a/tools/a2a/config.ts";
+import { TaskState } from "../../mods/a2a/dependencies/a2a.ts";
 import {envelope} from "./a2a-fixture.ts";
-import {A2AService} from "../../app/a2a-service.ts";
-import {validateEvent} from "../../tools/a2a/events.ts";
+import {A2AService} from "../../mods/a2a/service.ts";
+import {validateEvent} from "../../mods/a2a/tools/a2a/events.ts";
 
 test("shared projection rejection leaves no admitted work and permits service restart",async()=>{
  const f=await fixture();

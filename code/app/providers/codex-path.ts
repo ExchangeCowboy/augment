@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, statSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
 
 /** Read the official optional packages' platform metadata, not hard-coded triples. */
-function bundledCodex(platform: NodeJS.Platform): string | undefined {
-  const require = createRequire(import.meta.url);
+function bundledCodex(platform: NodeJS.Platform, anchor: string | URL = import.meta.url): string | undefined {
+  const require = createRequire(anchor);
   let manifest: { optionalDependencies?: Record<string,string> };
   try { manifest = JSON.parse(readFileSync(require.resolve('@openai/codex/package.json'), 'utf8')); }
   catch { return undefined; }
@@ -45,6 +46,9 @@ export function findCodex(options: {
     }
     return path;
   }
+  const product=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
+  const runtime=options.bundled === false ? undefined : bundledCodex(platform,join(resolve(env.AUGMENT_DATA_DIR ?? product),"app/runtime/codex/package.json"));
+  if(runtime)return runtime;
   const bundled = options.bundled === false ? undefined : bundledCodex(platform);
   if (bundled) return bundled;
   const pathValue = env.PATH ?? env.Path ?? "";

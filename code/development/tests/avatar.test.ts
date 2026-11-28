@@ -1,7 +1,9 @@
+import { RememberStore } from "../../mods/remember/store.ts";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { avatarMessage } from "../../app/avatar-protocol.ts";
@@ -15,6 +17,8 @@ test("avatar transport rejects malformed input without interpreting arbitrary ob
 
 test("avatar stdio runs real harness with fake provider, fresh sessions and saved history", { timeout: 30000 }, async () => {
   const data = await mkdtemp(join(tmpdir(), 'augment-avatar-'));
+  await (await import('../../app/paths.ts')).initializeData(resolve('.'),data);
+  await writeFile(join(data,'config/mods.toml'),'[mods]\nload-skill=true\nrun-command=true\nremember=true\n');
   const child = spawn(process.execPath, [resolve('app/cli.ts'), '--demo', '--avatar-stdio', '--session', 'avatar-test'], {
     env: { ...process.env, AUGMENT_DATA_DIR: data }, stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -45,9 +49,9 @@ test("avatar stdio runs real harness with fake provider, fresh sessions and save
     assert.equal(ready, 3);
     assert.ok(events.some(event => event.type === 'reply' && event.text?.includes('command runner works')));
     assert.ok(events.some(event => event.type === 'activity'));
-    const files = (await readdir(join(data, 'memory/history'))).filter(name => !name.endsWith('.usage.json'));
+    const db=new DatabaseSync(join(data,'memory/mainmemory.db'),{readOnly:true});const files=db.prepare('SELECT id FROM sessions').all().map(v=>String(v.id));db.close();
     assert.equal(files.length, 2);
-    const histories = await Promise.all(files.map(name => readFile(join(data, 'memory/history', name), 'utf8').then(JSON.parse)));
+    const histories = await Promise.all(files.map(name => new RememberStore(data).load(name)));
     assert.ok(histories.some(history => history.length === 0));
     assert.ok(histories.some(history => history.some((entry: { role: string }) => entry.role === 'user')));
   } finally { child.kill(); await rm(data, { recursive: true, force: true }); }

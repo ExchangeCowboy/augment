@@ -2,18 +2,18 @@ import {test} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {FullMessages} from '../../tools/a2a/full-messages.ts';
+import {FullMessages} from '../../mods/a2a/tools/a2a/full-messages.ts';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,writeFileSync,mkdirSync,readFileSync} from 'node:fs';
-import {TeachStore} from '../../tools/teach/store.ts';
+import {TeachStore} from '../../mods/teach-agent/tools/teach-agent/store.ts';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {A2AService} from '../../app/a2a-service.ts';
-import {A2AClient} from '../../tools/a2a/client.ts';
-import {Backchatter} from '../../tools/a2a/backchatter.ts';
-import {communicationPage} from '../../app/webui/communications.ts';
-import type {A2AConfig} from '../../tools/a2a/config.ts';
+import {A2AService} from '../../mods/a2a/service.ts';
+import {A2AClient} from '../../mods/a2a/tools/a2a/client.ts';
+import {Backchatter} from '../../mods/a2a/tools/a2a/backchatter.ts';
+import {communicationPage} from '../../mods/a2a/communication-page.ts';
+import type {A2AConfig} from '../../mods/a2a/tools/a2a/config.ts';
 
 test('full-message wire pages are bounded, exact, origin-authenticated, membership-scoped and immutable',()=>{
  const cfg=(id:string):A2AConfig=>({enabled:true,inbound_enabled:true,backchatter_enabled:true,agent_id:id,bind_host:'127.0.0.1',bind_port:9935,incoming_policy:'isolated_while_interactive',max_workers:1,channels:{Review:{members:['Sender','Receiver','Observer']}},peers:Object.fromEntries(['Sender','Receiver','Observer'].filter(n=>n!==id).map(n=>[n,{agent_id:n,url:'http://127.0.0.1:9935/',protocol_version:'1.0',credential_env:'AUGMENT_A2A_OUT',inbound_credential_env:'AUGMENT_A2A_IN',channels:['Review']}]))});
@@ -43,7 +43,7 @@ test('projection writes wait for a real independent SQLite writer instead of fai
 });
 
 test('native teaching tool exposes explicit channel sharing, not an implicit broadcast',()=>{
- const spec=JSON.parse(readFileSync(new URL('../../tools/teach/tool.json',import.meta.url),'utf8'));assert.equal(spec.parameters.properties.channel?.type,'string');assert.ok(!spec.parameters.required.includes('channel'));
+ const spec=JSON.parse(readFileSync(new URL('../../mods/teach-agent/tools/teach-agent/tool.json',import.meta.url),'utf8'));assert.equal(spec.parameters.properties.channel?.type,'string');assert.ok(!spec.parameters.required.includes('channel'));
 });
 
 test('authenticated channel members retain full multiline results passively without GetTask, including restart',async()=>{
@@ -68,7 +68,7 @@ test('permitted teaching instructions, incompatible refusal and successful demon
  const root=mkdtempSync(join(tmpdir(),'teaching-projection-')),b=join(root,'b'),a=join(root,'a'),o=join(root,'o');
  const channels={Review:{members:['Sender','Receiver','Observer']}};const env={S:'synthetic-sender-token',R:'synthetic-receiver-token',O:'synthetic-observer-token'};
  const config=(id:string,peers:Record<string,string>):A2AConfig=>({enabled:true,inbound_enabled:true,backchatter_enabled:true,agent_id:id,bind_host:'127.0.0.1',bind_port:0,incoming_policy:'isolated_while_interactive',max_workers:1,channels,peers:Object.fromEntries(Object.entries(peers).map(([name,url])=>[name,{agent_id:name,url,protocol_version:'1.0',channels:['Review'],credential_env:id[0],inbound_credential_env:name[0]}]))});
- mkdirSync(join(b,'config'),{recursive:true});for(const name of ['teach','cortex'])writeFileSync(join(b,'config',name+'.toml'),'enabled = true\n');
+ mkdirSync(join(b,'config'),{recursive:true});for(const name of ['teach-agent','cortex'])writeFileSync(join(b,'config',name+'.toml'),'enabled = true\n');
  let calls=0;const reply='Actual successful teaching demonstration response.';
  const service=new A2AService(b,config('Receiver',{Sender:'http://127.0.0.1:1/',Observer:'http://127.0.0.1:2/'}),()=>({async next(){calls++;return {kind:'reply',message:reply};}}),env);
  let sender:A2AClient|undefined,observer:A2AClient|undefined;

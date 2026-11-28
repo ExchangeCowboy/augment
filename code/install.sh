@@ -1,71 +1,92 @@
 #!/usr/bin/env bash
-# Terminal bootstrap; no curl-to-shell, new repositories, or global npm packages.
+# Harness/dependencies only. Required distro packages use the single installer consent.
 set -euo pipefail
 if [[ ${1:-} == --help ]]; then
-  printf '%s\n' 'Augment Linux terminal installer' 'Usage: bash app/install.sh (extracted release), or bash code/install.sh (source)' 'Installs approved prerequisites, configures provider/tools, optionally enables a user service, then starts terminal chat.'
+  printf '%s\n' 'Augment Linux harness installer' 'Usage: bash app/install.sh (extracted release)' 'Installs runtime dependencies and the augment PATH launcher. Setup is separate.'
   exit 0
 fi
-if [[ $# != 0 ]]; then printf 'Unknown installer option. Use --help.\n' >&2; exit 1; fi
-if [[ $(uname -s) != Linux ]]; then printf 'This increment supports Linux only.\n' >&2; exit 1; fi
-if [[ ! -t 0 || ! -t 1 ]]; then printf 'Installation requires an interactive terminal; piped approvals are not accepted.\n' >&2; exit 1; fi
+[[ $# == 0 ]] || { printf 'Unknown installer option.\n' >&2; exit 1; }
+[[ $(uname -s) == Linux ]] || { printf 'Linux is required.\n' >&2; exit 1; }
 base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd -- "$base"
-if [[ -f cli.ts ]]; then entry=install.ts; else entry=app/install.ts; fi
-for file in package.json package-lock.json "$entry"; do
-  [[ -f $file ]] || { printf 'Missing %s; extract the complete release.\n' "$file" >&2; exit 1; }
-done
-missing=()
-os_packages=()
+[[ -f cli.ts && -f package.json && -f package-lock.json && ! -d ../development ]] || { printf 'Extract the complete release and run bash app/install.sh.\n' >&2; exit 1; }
+# Bootstrap already owns consent/progress. Standalone extracted installs use the same UI.
+source "$base/linux-prerequisites.sh"
+if [[ ${AUGMENT_PREPARE_ONLY:-} != 1 && ${AUGMENT_INSTALL_WORKER:-} != 1 && -z ${AUGMENT_INSTALL_WORK:-} ]]; then
+  source "$base/install-ui.sh"
+  if [[ -e $HOME/.augment || -L $HOME/.augment ]]; then
+    printf 'Destination already exists: ~/.augment. Run augment uninstall explicitly first; nothing overwritten.\n' >&2
+    exit 1
+  fi
+  installer_ui env AUGMENT_INSTALL_WORKER=1 bash "$base/install.sh"
+  exit $?
+fi
+linux_verify_prerequisites || exit 1
+if [[ ${AUGMENT_PREPARE_ONLY:-} != 1 && -z ${AUGMENT_INSTALL_WORK:-} ]]; then
+  # Copy the extracted product, publishing without replacement. Never install in place.
+  python3 - "$base/.." "$HOME/.augment" <<'COPY'
+import ctypes, os, shutil, sys, tempfile
+source, target = map(os.path.abspath, sys.argv[1:])
+if os.path.lexists(target): sys.exit('Destination already exists; run augment uninstall explicitly first. Nothing overwritten.')
+stage = tempfile.mkdtemp(prefix='.augment-stage-', dir=os.path.dirname(target))
+try:
+    shutil.copytree(source, stage + '/product', symlinks=True)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(stage + '/product'), -100, os.fsencode(target), 1):
+        e = ctypes.get_errno(); raise OSError(e, os.strerror(e))
+finally:
+    shutil.rmtree(stage)
+COPY
+  base=$(cd -- "$HOME/.augment/app" && pwd)
+  cd -- "$base"
+fi
+if [[ ${AUGMENT_PREPARE_ONLY:-} != 1 ]]; then
+  [[ $(cd -- "$base/.." && pwd) == $(cd -- "$HOME" && pwd)/.augment ]] || { printf 'Installation destination must be ~/.augment.\n' >&2; exit 1; }
+  [[ ! -e ../.augment-installation.json && ! -L ../.augment-installation.json ]] || { printf 'Already installed; use the download bootstrap to update.\n' >&2; exit 1; }
+fi
 node_ok() { command -v node >/dev/null && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' 2>/dev/null; }
-npm_ok() { command -v npm >/dev/null && npm --version >/dev/null 2>&1; }
-if ! node_ok; then missing+=('Node.js >=24 (distribution package nodejs)'); os_packages+=(nodejs); fi
-if ! npm_ok; then missing+=('npm (distribution package npm)'); os_packages+=(npm); fi
-approve() {
-  printf '%s\n' 'I need to install a few dependencies (listed below). Please approve those installations (Y/n)'
-  printf '  - %s\n' "$@"
-  read -r answer
-  case ${answer,,} in ''|y|yes) ;; *) printf 'Installation cancelled; dependencies not installed.\n' >&2; exit 1;; esac
-}
+# Prefer our private runtime when already present; shared Node installations are never changed.
+if [[ -x node-runtime/bin/node ]]; then export PATH="$base/node-runtime/bin:$PATH"; fi
+if ! node_ok || ! command -v npm >/dev/null || ! npm --version >/dev/null 2>&1; then
+  for tool in curl tar python3; do command -v "$tool" >/dev/null || { printf 'Missing prerequisite: %s\n' "$tool" >&2; exit 1; }; done
+  case $(uname -m) in
+    x86_64) arch=x64; digest=061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2;;
+    aarch64|arm64) arch=arm64; digest=261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8;;
+    *) printf 'Private Node runtime supports Linux x64/arm64 only. Install Node >=24 and npm, then retry.\n' >&2; exit 1;;
+  esac
+  [[ ! -e node-runtime && ! -L node-runtime ]] || { printf 'Existing private runtime is broken; refusing to overwrite it.\n' >&2; exit 1; }
+  work=$(mktemp -d "$base/.node-download.XXXXXXXX")
+  trap 'rm -rf -- "$work"' EXIT
+  printf 'Installing private Node.js v24.22.3 and npm (shared system packages unchanged).\n'
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 \
+    --output "$work/node.tar.gz" "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-$arch.tar.gz"
+  python3 - "$work/node.tar.gz" "$digest" <<'PY'
+import hashlib, pathlib, sys
+if hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest() != sys.argv[2]:
+    sys.exit('Node archive checksum mismatch.')
+PY
+  mkdir "$work/runtime"
+  tar -xzf "$work/node.tar.gz" --strip-components=1 -C "$work/runtime"
+  mv -T -- "$work/runtime" node-runtime
+  rm -rf -- "$work"
+  trap - EXIT
+  export PATH="$base/node-runtime/bin:$PATH"
+fi
 verify_runtime() {
-  node --input-type=module - "$entry" <<'NODE'
+  node --input-type=module - <<'NODE'
 import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
-import {pathToFileURL} from 'node:url';
-import {resolve,dirname} from 'node:path';
 import {spawnSync} from 'node:child_process';
-const r=createRequire(process.cwd()+'/package.json');
-for(const p of Object.keys(r('./package.json').dependencies))JSON.parse(readFileSync('node_modules/'+p+'/package.json','utf8'));
-const {findCodex}=await import(pathToFileURL(resolve(dirname(process.argv[2]),'providers/codex-path.ts')).href);
-// Verify the bundled native dependency, never probe another account's auth or PATH.
-const executable=findCodex({env:{PATH:''}});
-if(spawnSync(executable,['--version'],{stdio:'ignore'}).status!==0)throw Error('Bundled Codex cannot execute on this platform.');
+for(const p of Object.keys(JSON.parse(readFileSync('package.json','utf8')).dependencies))JSON.parse(readFileSync('node_modules/'+p+'/package.json','utf8'));
+const {findCodex}=await import('./providers/codex-path.ts');
+if(spawnSync(findCodex({env:{PATH:''}}),['--version'],{stdio:'ignore'}).status!==0)throw Error('Bundled Codex cannot execute on this platform.');
 NODE
 }
-# Approve OS and runtime dependencies once. A complete extracted release is offline.
-runtime_missing=false
-if node_ok; then
-  verify_runtime >/dev/null 2>&1 || runtime_missing=true
-else runtime_missing=true; fi
-if $runtime_missing; then missing+=('Augment locked runtime dependencies (npm ci, includes bundled Codex; no global install)'); fi
-if (( ${#missing[@]} )); then
-  approve "${missing[@]}"
-  if (( ${#os_packages[@]} )); then
-    if command -v apt-get >/dev/null && command -v apt-cache >/dev/null; then
-      if [[ " ${os_packages[*]} " == *' nodejs '* ]]; then
-        candidate=$(apt-cache policy nodejs | while IFS= read -r line; do case $line in *Candidate:*) printf '%s' "${line##*Candidate: }";; esac; done)
-        major=${candidate#*:}; major=${major%%.*}
-        if [[ ! $major =~ ^[0-9]+$ ]] || (( major < 24 )); then
-          printf 'Your apt repositories do not offer Node.js >=24. No OS packages changed. Install Node.js >=24 with npm from https://nodejs.org/en/download then rerun. No third-party repository is added.\n' >&2; exit 1
-        fi
-      fi
-      if (( EUID == 0 )); then apt-get install -y "${os_packages[@]}"; else sudo apt-get install -y "${os_packages[@]}"; fi
-    else
-      printf 'Automatic OS prerequisites currently support apt repositories offering Node >=24 only. Install Node.js >=24 and npm using your distribution, then rerun.\n' >&2; exit 1
-    fi
-  fi
-  node_ok && npm_ok || { printf 'Prerequisite verification failed: Node >=24 and npm required. Reopen your terminal after updating PATH.\n' >&2; exit 1; }
-  if $runtime_missing; then npm ci --omit=dev --no-audit --no-fund || { printf 'Dependency installation failed; see npm diagnostics above.\n' >&2; exit 1; }; fi
+if ! verify_runtime >/dev/null 2>&1; then
+  printf 'Installing locked harness dependencies. No providers, tools or features are configured.\n'
+  npm ci --omit=dev --no-audit --no-fund
 fi
-node_ok || { printf 'Node >=24 verification failed.\n' >&2; exit 1; }
-verify_runtime || { printf 'Runtime dependency verification failed.\n' >&2; exit 1; }
-exec node "$entry"
+node_ok && verify_runtime || { printf 'Runtime verification failed.\n' >&2; exit 1; }
+if [[ ${AUGMENT_PREPARE_ONLY:-} == 1 ]]; then
+  exec node cli.ts --help
+fi
+exec node install.ts

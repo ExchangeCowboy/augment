@@ -26,11 +26,11 @@ test("A2A foundation without manifest is inert, unadvertised and never imported"
 });
 
 // Dynamic import lets every missing-contract assertion report independently in RED.
-const modulePath = "../../tools/a2a/events.ts";
+const modulePath = "../../mods/a2a/tools/a2a/events.ts";
 const authority = { authenticatedPeerId: "Trip", localAgentId: "Augment", route: "direct" as const };
 for (const [name, change] of Object.entries({
-  "recipient prefix mismatch": { text: "@Bishop No." }, "forged sender": { sender_agent_id: "Bishop" },
-  "forged origin": { origin_agent_id: "Bishop" }, "newline": { text: "@Augment a\nb" },
+  "recipient prefix mismatch": { text: "@FixtureAgent No." }, "forged sender": { sender_agent_id: "FixtureAgent" },
+  "forged origin": { origin_agent_id: "FixtureAgent" }, "newline": { text: "@Augment a\nb" },
   "terminal escape": { text: "@Augment \x1b[31m" }, "C1 control": { text: "@Augment \u009b31m" },
   "bidi control": { text: "@Augment \u202eevil" }, "line separator": { text: "@Augment a\u2028b" },
   "too long": { text: "@Augment " + "😀".repeat(232) }, "traversal ID": { task_id: "../secret" },
@@ -59,7 +59,7 @@ test("A2A observation, nonrecipient and acknowledgements activate zero models/to
   try {
     for (const [event, auth] of [
       [envelope(), { ...authority, route: "observation" }],
-      [envelope({ recipient_agent_id: "Bishop", text: "@Bishop Inspect." }), authority],
+      [envelope({ recipient_agent_id: "FixtureAgent", text: "@FixtureAgent Inspect." }), authority],
       [envelope({ kind: "receipt", response_required: false }), authority],
       [envelope({ kind: "answer", response_required: false }), authority],
     ] as const) {

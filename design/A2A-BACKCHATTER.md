@@ -11,7 +11,7 @@ Augment supports configured authenticated A2A peers and a read-only Backchatter 
 - Backchatter records full available communication. A shared record is not another task, and receipts must not trigger receipt loops.
 
 ## Configuration and code
-See `code/config/a2a.toml`, `code/tools/a2a/`, `code/app/a2a-cli.ts` and [compatibility notes](A2A-COMPATIBILITY.md). Keep providers' credentials out of peer content. Configuration determines whether the capability is enabled; installed files alone do not establish a live peer connection.
+See the installed `config/a2a.toml` (seeded when the A2A mod is enabled), `code/mods/a2a/tools/a2a/`, `code/mods/a2a/cli.ts` and [compatibility notes](A2A-COMPATIBILITY.md). Keep providers' credentials out of peer content. Configuration determines whether the capability is enabled; installed files alone do not establish a live peer connection.
 
 ## Checks
 Use a focused local test for changes. The owner tests disposable development peers. Real protocol, reconnect, deduplication, context and packaged-runtime checks belong to the relevant numbered release checklist, not every edit.

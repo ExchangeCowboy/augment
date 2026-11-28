@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { dataDirectory, initializeData } from "../../app/paths.ts";
@@ -26,12 +26,14 @@ test("initialization and later upgrades preserve personal settings and learned s
     const data = join(root, "personal");
     await initializeData(root, data);
     const settings = join(data, "config", "augment.toml");
-    const skill = join(data, "skills", "command-runner-use", "SKILL.md");
+    await mkdir(join(data,"skills/custom/owner-routine"),{recursive:true});
+    const skill = join(data, "skills/custom/owner-routine/SKILL.md");
     await writeFile(settings, "# Personal settings\n");
     await writeFile(skill, "My learned routine\n");
     await writeFile(join(root, "config", "augment.toml"), "# New defaults\n");
     await initializeData(root, data);
-    assert.equal(await readFile(settings, "utf8"), "# Personal settings\n");
+    assert.ok((await readFile(settings, "utf8")).startsWith("# Personal settings\n"));
+    assert.match(await readFile(settings,"utf8"),/# Automatic reusable skill learning/);
     assert.equal(await readFile(skill, "utf8"), "My learned routine\n");
   } finally { await rm(root, { recursive: true, force: true }); }
 });

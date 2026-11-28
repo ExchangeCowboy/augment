@@ -1,3 +1,5 @@
 # dream settings. Existing settings are never overwritten.
 enabled = true
 max_batches = 100
+# Per Dream request only; ordinary chat timeouts are unchanged.
+timeout_seconds = 300

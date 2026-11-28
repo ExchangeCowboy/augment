@@ -43,11 +43,11 @@ test('login and conversation ship local password/logout controls without private
  const dom=new JSDOM(await readFile(join(root,'app/webui/assets/login.html'),'utf8'));assert.equal(dom.window.document.querySelector('input')?.type,'password');assert.equal(dom.window.document.querySelector('#admin-status'),null);dom.window.close();
 });
 async function fixture(bind='127.0.0.1'){
- const dataRoot=await mkdtemp(join(tmpdir(),'augment-lan-'));await initializeData(root,dataRoot);
+ const dataRoot=await mkdtemp(join(tmpdir(),'augment-lan-'));await initializeData(root,dataRoot);await writeFile(join(dataRoot,'config/mods.toml'),'[mods]\nload-skill=true\nrun-command=true\nremember=true\n');
  await writeFile(join(dataRoot,'config/augment.toml'),'webui = true\n[onboarding]\nfirst_run = false\n');
- await writeFile(join(dataRoot,'config/webui.toml'),`bind = "${bind}"\nallowed_hosts = ["augment:9007", "augment2:9007"]\nsession_lifetime_seconds = 1\n`);
+ await writeFile(join(dataRoot,'config/webui.toml'),`bind = "${bind}"\nallowed_hosts = ["augment:9007", "augment2:9007"]\nsession_lifetime_seconds = 3\n`);
  const {startWebUI}=await import('../../app/webui/server.ts');
- const server=await startWebUI({root,dataRoot,config:parseConfig({tools:{clock:false,a2a:false,cortex:false,memory_indexer:false}}),port:0,providerFactory:()=>new DemoProvider()});
+ const server=await startWebUI({root,dataRoot,config:parseConfig({tools:{clock:false,a2a:false,cortex:false,}}),port:0,providerFactory:()=>new DemoProvider()});
  return {server,dataRoot,close:async()=>{await server.close();await rm(dataRoot,{recursive:true,force:true});}};
 }
 function probe(url:string,path:string,method='GET',headers:Record<string,string>={},value?:unknown):Promise<{status:number;headers:any;body:string}>{
@@ -74,12 +74,12 @@ test('LAN login fails closed; password files private; native authenticated Agent
  assert.equal(history.history.at(-1).content,'Augment command runner works.');
  assert.equal((await post(url,'/api/logout',{}, {Cookie:cookie})).status,200);
  assert.equal((await probe(url,'/api/sessions','GET',{Cookie:cookie})).status,401);
- const second=await post(url,'/api/login',{password});const expired=second.headers['set-cookie'][0].split(';')[0];await new Promise(r=>setTimeout(r,1100));
+ const second=await post(url,'/api/login',{password});const expired=second.headers['set-cookie'][0].split(';')[0];await new Promise(r=>setTimeout(r,3100));
  assert.equal((await probe(url,'/api/sessions','GET',{Cookie:expired})).status,401);
  }finally{await f.close();}
 });
 test('validated LAN aliases use exact request authority and exact origin port; malformed Hosts rejected',async()=>{
- const ip=Object.values(networkInterfaces()).flat().find(x=>x?.family==='IPv4'&&!x.internal&&x.address.startsWith('192.168.'))?.address;
+ const ip=Object.values(networkInterfaces()).flat().find(x=>x?.family==='IPv4'&&!x.internal&&(x.address.startsWith('192.168.')||x.address.startsWith('10.')||/^172\.(1[6-9]|2\d|3[01])\./.test(x.address)))?.address;
  assert.ok(ip,'Actual LAN interface required for acceptance');const f=await fixture(ip);try{
  const url=f.server.url;assert.equal(new URL(url).hostname,ip);
  const password=(await readFile(join(f.dataRoot,'config/webui-auth/initial-password'),'utf8')).trim();

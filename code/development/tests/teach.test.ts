@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { TeachStore, exportTopic } from "../../tools/teach/store.ts";
-import { createDocument, readDocument, updateDocument } from "../../tools/cortex/store.ts";
+import { TeachStore, exportTopic } from "../../mods/teach-agent/tools/teach-agent/store.ts";
+import { createDocument, readDocument, updateDocument } from "../../mods/cortex/tools/cortex/store.ts";
 
 const fixture=()=>{const root=mkdtempSync(join(tmpdir(),"augment-teach-"));mkdirSync(join(root,"memory"));return root;};
 const doc="# Lantern\nPrerequisites: task_write.\nWrite Amber Finch to result.txt.\nVerify with task_read.\nTroubleshooting: do not overwrite existing files.\n";
@@ -25,9 +25,9 @@ test("teaching requires exact local permission, retains provenance and readback,
 });
 test("incompatible destinations return concrete missing tools/platform and do not import",()=>{
  const t=fixture(),r=fixture(),b=bundle(t),s=new TeachStore(r);
- try{s.permit("teacher","lesson2",["Lessons/Lantern.md"],"Demonstrate.");b.requirements.tools.push("run_command");b.requirements.platforms=["nonexistent-os"];
+ try{s.permit("teacher","lesson2",["Lessons/Lantern.md"],"Demonstrate.");b.requirements.tools.push("run-command");b.requirements.platforms=["nonexistent-os"];
  const out=s.receive("teacher",{action:"import",id:"lesson2",bundle:b},()=>{throw Error("must not run");});
- assert.equal(out.phase,"incompatible");assert.deepEqual(out.missing_tools,["run_command"]);assert.throws(()=>readDocument(r,"Lessons/Lantern.md"));}finally{s.close();}
+ assert.equal(out.phase,"incompatible");assert.deepEqual(out.missing_tools,["run-command"]);assert.throws(()=>readDocument(r,"Lessons/Lantern.md"));}finally{s.close();}
 });
 test("destination edits after permission conflict and are preserved; changed-payload retry rejected",()=>{
  const t=fixture(),r=fixture(),b=bundle(t),s=new TeachStore(r);createDocument(r,"Lessons/Lantern.md","Original");
@@ -42,5 +42,5 @@ test("uncertain task admission is durable and never automatically retried",()=>{
  const out=s.receive("teacher",input,()=>{calls++;return "task";});assert.equal(out.phase,"outcome_unknown");assert.equal(calls,1);}finally{s.close();}
 });
 test("ordinary teaching skill is discoverable and describes real runtime actions",()=>{
- const text=readFileSync(new URL("../../skills/augment-teach/SKILL.md",import.meta.url),"utf8");assert.match(text,/name: augment-teach/);assert.match(text,/teach another agent/i);assert.match(text,/permit/);assert.match(text,/demonstrat/i);assert.match(text,/newer edits/i);
+ const text=readFileSync(new URL("../../mods/teach-agent/skills/augment-teach/SKILL.md",import.meta.url),"utf8");assert.match(text,/name: augment-teach/);assert.match(text,/teach another agent/i);assert.match(text,/permit/);assert.match(text,/demonstrat/i);assert.match(text,/newer edits/i);
 });

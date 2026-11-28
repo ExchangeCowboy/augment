@@ -4,13 +4,13 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync,mkdirSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {FullMessages} from '../../tools/a2a/full-messages.ts';
-import {communicationPage} from '../../app/webui/communications.ts';
-import type {A2AConfig} from '../../tools/a2a/config.ts';
+import {FullMessages} from '../../mods/a2a/tools/a2a/full-messages.ts';
+import {communicationPage} from '../../mods/a2a/communication-page.ts';
+import type {A2AConfig} from '../../mods/a2a/tools/a2a/config.ts';
 test('communication time orders delayed multi-origin imports, ties and unknown history with complete stable cursor paging',async()=>{
- const root=mkdtempSync(join(tmpdir(),'communication-order-'));mkdirSync(join(root,'memory'));
+ const root=mkdtempSync(join(tmpdir(),'communication-order-'));mkdirSync(join(root,'data/a2a'),{recursive:true});
  const config=(id:string):A2AConfig=>({agent_id:id,enabled:true,inbound_enabled:true,backchatter_enabled:true,bind_host:'127.0.0.1',bind_port:0,incoming_policy:'isolated_while_interactive',max_workers:1,channels:{Review:{members:['Sender','Receiver','Observer']}},peers:Object.fromEntries(['Sender','Receiver','Observer'].filter(n=>n!==id).map(n=>[n,{agent_id:n,url:'http://127.0.0.1:1/',protocol_version:'1.0',credential_env:'SYNTHETIC',inbound_credential_env:'SYNTHETIC',channels:['Review']}]))});
- const a=new DatabaseSync(':memory:'),b=new DatabaseSync(':memory:'),o=new DatabaseSync(join(root,'memory/a2a.db'));
+ const a=new DatabaseSync(':memory:'),b=new DatabaseSync(':memory:'),o=new DatabaseSync(join(root,'data/a2a/a2a.db'));
  try{
   o.exec("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);INSERT INTO metadata VALUES('local_agent_id','Observer')");
   const older=new FullMessages(a,config('Sender')),newer=new FullMessages(b,config('Receiver')),observer=new FullMessages(o,config('Observer'));

@@ -1,0 +1,7 @@
+Id = "a2a"
+FriendlyName = "A2A"
+FriendlyDescription = "Approved peer tasks, inbound awareness and Backchatter."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+Tools = true
+Skills = false

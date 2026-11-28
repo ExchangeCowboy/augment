@@ -1,5 +1,7 @@
 # Augment purpose and design
 
+> Current tools are self-contained optional Mods. New packages default off without an earlier choice; exact saved/legacy choices are preserved. Onboarding is one optional package, with onboarding-tool and onboarding-skill hidden after durable completion across open and fresh chats. No skill is required for ordinary conversation.
+
 Established October 13, 2026.
 
 Augment is a personal replacement for Hermes, built around an existing
@@ -96,9 +98,9 @@ Merge duplicate instructions rather than growing overlapping prompt files.
 The requested `augment-core-profiler` skill lets Augment refine `soul.md` after
 meaningful personality feedback or stable interaction patterns. Keep it tidy,
 consolidate redundant ideas, and avoid turning it into a transcript or a rule
-for every interaction. The implementation interprets "under 2k" as fewer than
-2,000 Unicode characters, including headings and whitespace. The dedicated
-`update_soul` tool enforces that limit and requires the current profiler skill
+for every interaction. Soul must be nonempty and has no hard character limit;
+ordinary model context-window constraints still apply. The dedicated
+`update-soul` tool validates nonempty content and requires the current profiler skill
 to be loaded in the turn. Personality refreshes before each model decision;
 settings and harness text reload on startup.
 

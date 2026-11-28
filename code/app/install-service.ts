@@ -1,6 +1,7 @@
-import {mkdir,readFile,writeFile,rm,lstat} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,rm,lstat,mkdtemp} from 'node:fs/promises';
 import {join,resolve,isAbsolute} from 'node:path';
 import {spawnSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
 
 export type ServiceRun=(executable:string,args:string[])=>Promise<{stdout:string;status:number}>;
 export const serviceRun:ServiceRun=async(executable,args)=>{
@@ -13,14 +14,14 @@ function quote(value:string):string{
  if(/[\x00-\x1f\x7f]/.test(value))throw new Error('Service paths may not contain control characters.');
  return '"'+value.replaceAll('\\','\\\\').replaceAll('"','\\"').replaceAll('%','%%')+'"';
 }
-export function serviceUnit(cli:string,node:string,data:string):string{
- return `[Unit]\nDescription=Augment native WebUI background runtime\nAfter=network.target\n\n[Service]\nType=simple\nExecStart=${quote(node).replaceAll('$',()=> '$$')} ${quote(cli).replaceAll('$',()=> '$$')} webui\nEnvironment=${quote('AUGMENT_DATA_DIR='+data)}\nRestart=on-failure\nRestartSec=5\nUMask=0077\n\n[Install]\nWantedBy=default.target\n`;
+export function serviceUnit(cli:string,node:string,data:string,mode:"webui"|"serve"|"daemon"="webui"):string{
+ return `[Unit]\nDescription=Augment ${mode === "daemon" ? "owner-local task harness" : mode === "serve" ? "commissioned A2A harness" : "native WebUI"} background runtime\nAfter=network.target\n\n[Service]\nType=simple\nExecStart=${quote(node).replaceAll('$',()=> '$$')} ${quote(cli).replaceAll('$',()=> '$$')} ${mode}\nEnvironment=${quote('AUGMENT_DATA_DIR='+data)}\nRestart=on-failure\nRestartSec=5\nUMask=0077\n\n[Install]\nWantedBy=default.target\n`;
 }
-export async function installService(options:{cli:string;node:string;data:string;configHome:string;username:string;run?:ServiceRun;webui?:boolean;onOwnership?:(owned:boolean)=>Promise<void>;onReady?:(rollback:()=>Promise<void>)=>void}):Promise<string>{
- if(options.webui===false)throw new Error('Service requires webui = true. Enable it explicitly or rerun and choose no service.');
+export async function installService(options:{cli:string;node:string;data:string;configHome:string;username:string;run?:ServiceRun;webui?:boolean;mode?:"webui"|"serve"|"daemon";onOwnership?:(owned:boolean)=>Promise<void>;onReady?:(rollback:()=>Promise<void>)=>void}):Promise<string>{
+ if((options.mode??'webui')==='webui'&&options.webui===false)throw new Error('Service requires webui = true. Enable it explicitly or rerun and choose no service.');
  const run=options.run??serviceRun;
  const target=join(options.configHome,'systemd/user/augment.service');
- const unit=serviceUnit(options.cli,options.node,options.data);
+ const unit=serviceUnit(options.cli,options.node,options.data,options.mode);
  const refuseFile=async(path:string)=>{
   try{await lstat(path);}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error;}
   throw new Error(`Service unit already exists: ${path}. Review/manage it manually; installer will not overwrite it.`);
@@ -46,6 +47,12 @@ export async function installService(options:{cli:string;node:string;data:string
  };
  await invoke('systemctl',['--user','show-environment']);
  await vacant();
+ // Validate before publishing a fragment or altering linger/manager state.
+ const staging=await mkdtemp(join(tmpdir(),'augment-unit-'));
+ try {
+  const candidate=join(staging,'augment.service');await writeFile(candidate,unit,{mode:0o600});
+  await invoke('systemd-analyze',['--user','verify',candidate]);
+ } finally {await rm(staging,{recursive:true,force:true});}
  const linger=await invoke('loginctl',['show-user',options.username,'--property=Linger']);
  if(!/^Linger=yes$/m.test(linger)){
   await invoke('loginctl',['enable-linger',options.username]);
@@ -64,6 +71,8 @@ export async function installService(options:{cli:string;node:string;data:string
   await invoke('systemctl',['--user','is-enabled','--quiet','augment.service']);
   await invoke('systemctl',['--user','is-active','--quiet','augment.service']);
   await ownFragment();
+  const {registerOwnedService} = await import('./uninstall.ts');
+  await registerOwnedService(resolve(options.cli,'../..'),target,unit);
   options.onReady?.(async()=>{
    await ownFragment();
    await invoke('systemctl',['--user','disable','--now','augment.service']);

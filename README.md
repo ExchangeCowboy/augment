@@ -2,81 +2,60 @@
 
 <img src="images/augmentlogo.png" alt="Augment pendant" width="160">
 
-Augment is a customizable personal AI agent that runs on your own computer or server. It brings together conversation, tools, persistent memory, a maintained reference library, and agent-to-agent collaboration.
+Augment is a customizable personal AI agent for your own Linux computer or server. It combines terminal and browser conversation, optional tools and mods, searchable local conversation memory, Markdown reference material, and agent-to-agent collaboration.
 
-It is built to be inspectable and adaptable: readable configuration, editable instructions, on-demand skills, and self-contained mods. Connect it to Codex through your ChatGPT login or to a compatible local or hosted model service.
+**Under active development.** The v1 build number identifies a source payload, not a claim of production readiness or universal model compatibility.
 
-**Status: alpha.** Augment is under active development. Expect rough edges and changing interfaces. It is intended for people comfortable configuring AI tools and managing the systems those tools can access.
+## Install on Linux
 
-## What it does
-
-- **Terminal and browser conversation.** The native web interface has a docked, resizable workspace, agent badges, a separate administration page, and configurable text effects.
-- **Tools that do work.** Run host commands, edit files, search the web, read pages, and work with local knowledge. Tools can be disabled individually.
-- **Persistent memory and reference material.** Local SQLite-backed history and experience memory sit alongside a Markdown Cortex for maintained knowledge. These serve different purposes; neither requires Obsidian.
-- **Editable behavior and on-demand skills.** Keep instructions and procedures in readable files rather than burying them in provider code.
-- **Self-contained mods.** Package tools, skills, and simple widgets together under `Mods/`. Enable or disable a package, then restart Augment to apply the change.
-- **Agent-to-agent collaboration.** Connect configured peers through A2A, with a read-only Backchatter view of participating agents' recorded communication.
-
-Capabilities depend on the selected model, configuration, and enabled tools. An OpenAI-compatible endpoint alone does not guarantee that its model can follow Augment's decision protocol.
-
-## Model connections
-
-**Codex:** use an existing ChatGPT-authenticated Codex installation. Augment does not silently fall back to a billable API key.
-
-**OpenAI-compatible service:** use a local or hosted endpoint supporting the structured responses Augment needs. Plain HTTP works for loopback and private-LAN endpoints; public endpoints require HTTPS. Hosted providers may charge for usage.
-
-See [provider setup](design/PROVIDER-SETUP.md) for API requirements, configuration, and limitations.
-
-## Getting started from source
-
-You need **Node.js 24 or newer**, npm, and a supported model connection. Linux headless CLI operation has been verified. The project also includes Windows launchers and a desktop/voice path; verification differs between interfaces.
-
-This repository contains the development workspace, not a prebuilt installation. From the repository root:
+Run in an interactive terminal:
 
 ```sh
-cd code
+curl -fsSL https://raw.githubusercontent.com/ExchangeCowboy/augment/main/install-public.sh | bash
+```
+
+The public entry point downloads a syntax-checked native bootstrap from the pinned GitHub release. That bootstrap downloads a SHA256-pinned runtime archive over HTTPS. Interactive questions use `/dev/tty`, not the script pipe. Inspect [the entry point](install-public.sh) or download it before running if you prefer.
+
+The installer asks for consent, installs into `~/.augment`, registers `~/.local/bin/augment`, then opens `augment config`. It does not start a chat automatically. Cancelling configuration leaves the harness installed; retry with `augment config`. Repeating the command updates a recognized native installation while preserving settings and belongings; it refuses unrecognized existing roots. Do not uninstall to update.
+
+Linux x64 is the exercised platform. Prerequisites include Bash, curl, Python 3.11+, util-linux and working Linux user namespaces. Default restricted access needs the distro Bubblewrap package; missing system packages are disclosed before consent and installed through apt with administrator approval where available. Other package managers require manual prerequisite installation. The installer can provision a private Node 24 runtime. Arm64, Windows and native service boot/logout are not verified by the Linux checks. See [installation](INSTALLATION.md) and [access levels](design/ACCESS.md).
+
+After configuration:
+
+```sh
+augment chat
+augment --version
+```
+
+## Models and capabilities
+
+- **Codex / ChatGPT:** device authorization through the installed Codex runtime. Availability depends on your account; Augment does not silently substitute a billable API key.
+- **Compatible local or hosted HTTP service:** configure an endpoint and model supporting Augment's structured decision protocol. Merely exposing an OpenAI-compatible endpoint does not prove compatibility. Public endpoints require HTTPS; private-LAN and loopback HTTP are supported.
+- **Optional tools and mods:** commands, file editing, web research, remember/Dream, skills, Cortex and A2A/Backchatter. Install packages under `mods/`; mod-owned state belongs under `data/<modname>/`. Core conversation memory remains under `memory/`. Enable/disable changes require restart. All mods can be off for plain chat.
+
+See [provider setup](design/PROVIDER-SETUP.md), [mod authoring](code/mods/AUTHORING.md), [memory](design/MEMORY.md), [Cortex](design/CORTEX.md), [A2A](design/A2A-BACKCHATTER.md), [WebUI](design/WEBUI.md) and [whole-installation backup/restore](design/BACKUP-RESTORE.md).
+
+## Data and permissions
+
+Settings, identity and history are stored locally. Relevant instructions, conversation and tool results are sent to the model service you select: local storage does not imply local inference.
+
+Mods are trusted host-account code, not isolated plugins. Command/file enforcement depends on the configured access level; Level 5 permits direct account-level execution. OS permissions still apply. Review extensions, use an appropriate account, and keep credentials and runtime data out of Git.
+
+## From source
+
+Install Node.js 24+ and npm, then:
+
+```sh
+git clone https://github.com/ExchangeCowboy/augment.git
+cd augment/code
 npm ci
-node app/cli.ts setup
+node app/cli.ts config
 node app/cli.ts chat
 ```
 
-Setup selects the provider, model, and enabled tools without making a model request. First-run onboarding establishes the agent's identity and user information. Source runs keep runtime data under `testing/data/` by default.
+Source runs use `testing/data/` by default. No real model account is needed for `npm run demo`. `npm run install:local` generates a separate installation; it is not the public download installer.
 
-To try the offline demo without a model connection, run `npm run demo` from `code/`.
-
-To generate a separate local installation, run `npm run install:local` from `code/`. Read the [workspace layout](design/LAYOUT.md) and [technical reference](design/REFERENCE.md) before moving existing data.
-
-The [installation guide](INSTALLATION.md) covers the Linux terminal installer. Source-checkout commands and extracted-package commands use different paths.
-
-## Your data and access
-
-Augment stores settings, identity, history, memories, and workspace files locally. **Local storage does not mean local inference:** relevant instructions, conversation content, and tool results go to whichever model service you configure.
-
-Tools and enabled mods run with the host account's permissions. Augment has configuration checks and application-level controls, but it is **not a sandbox**. Use an account with appropriate access, review third-party mods before enabling them, and test consequential workflows before relying on them. Keep credentials and personal runtime data out of source control.
-
-## Customization and documentation
-
-- [Configuration and technical reference](design/REFERENCE.md)
-- [Provider connections](design/PROVIDER-SETUP.md)
-- [Web interface](design/WEBUI.md)
-- [Mod authoring](code/Mods/AUTHORING.md)
-- [Cortex reference library](design/CORTEX.md)
-- [A2A and Backchatter](design/A2A-BACKCHATTER.md)
-
-Mod enable/disable changes require a restart. Mods are trusted extensions, not isolated plugins. Design documents also contain plans and historical development notes; they are not all descriptions of current behavior.
-
-## Development
-
-```text
-code/       Authoritative source, defaults, tests, and packaging
-design/     Requirements, architecture, and development notes
-images/     Project artwork
-testing/    Local test data, results, and recovery material
-augment/    Generated local installation; excluded from Git
-data/       Personal runtime data when used by the selected layout; excluded from Git
-```
-
-During development, check the changed behavior locally. The owner tests disposable development installations. Run the full checks from `code/` before an owner-requested numbered release:
+Development checks, from `code/`:
 
 ```sh
 npm test
@@ -84,7 +63,11 @@ npm run check
 npm run demo
 ```
 
-Read [AGENTS.md](AGENTS.md) and the [self-development workflow](design/SELF-DEVELOPMENT.md). Code pushes are not releases. The release-check workflow runs only when requested and does not publish. Product installers must preserve real users' runtime files; the owner's disposable test installations do not require preservation work.
+See [AGENTS.md](AGENTS.md) and [release checks](design/VERIFICATION.md). The public source snapshot preserves the existing GitHub history, while private development/support history and generated results stay out of distribution. Offline fixtures verify plumbing, not live-model quality or account entitlement.
+
+## License and attribution
+
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for creator attribution. Commercial use, redistribution, paid mods and differently named forks are permitted subject to the license and required notices. Augment was created with AI assistance; this is not a claim that every line was hand-written.
 
 ## Community
 

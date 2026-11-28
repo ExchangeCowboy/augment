@@ -104,7 +104,7 @@ widget release was accepted/deployed on .35/.36; this upgrade is local-only.
   first keyset paging of ALL captured records; times are local display of actual
   recorded instants, or absent for legacy content. No global clock ordering claim.
   Native store admissions/results/state/cancel and outbound sends/receipts/get/
-  cancel/error paths retain full participant communication in `memory/a2a.db`.
+  cancel/error paths retain full participant communication in `data/a2a/a2a.db`.
   A separate versioned full-message projection also retains deliberately approved
   channel requests/continuations/replies/meaningful states at every authorized
   member. Each origin is retrieved directly under existing directed credentials;

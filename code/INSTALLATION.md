@@ -1,90 +1,166 @@
 # Install and run Augment
 
-## Linux terminal installer (alpha)
-
-From the complete extracted `augment/` root run `bash app/install.sh`. Keep the
-folder in place. Node.js >=24 and npm are required. Missing dependencies are listed
-under this single approval prompt:
-
-> I need to install a few dependencies (listed below). Please approve those installations (Y/n)
-
-Blank approves; No stops. Automatic OS dependency installation supports apt with
-an already configured Node>=24 candidate only, without adding repositories.
-Otherwise install Node>=24 and npm from your distribution or nodejs.org and retry.
-Missing runtime packages use `npm ci --omit=dev --no-audit --no-fund`; a complete
-packaged runtime needs no download. Failures stop visibly, not as success.
-
-The installer is terminal-only, Linux-only this increment. Existing Windows files
-are retained but not upgraded/tested by this work. No graphical wizard is added.
-
-Choose Subscription (ChatGPT / Codex), API key, or Local (or LAN) Model directly.
-Subscription uses the bundled Codex dependency and your own login; interactive
-login is offered when needed. For HTTP models enter the base URL first, then an
-optional API-key environment variable name (not its value). Setup queries `/models`
-with a four-second timeout and bounded response, then offers model numbers. Exact
-IDs are preserved. If unavailable, enter the model ID manually. Local/private LAN
-HTTP is supported in both setup and chat: private IPv4/IPv6, single-label names,
-`.lan`, `.local`, `.home`, `.internal`, `.home.arpa`. Public endpoints use HTTPS;
-normal TLS certificate checks remain enabled. Models must support JSON Schema.
-
-The downloaded LAN bootstrap refuses existing paths. Failed or cancelled setup
-removes its own fresh installation, unless another writer added/changed files or
-replaced the destination. Completion is recorded after login/service setup and
-before chat, so a later chat error keeps the installation. Already-extracted
-folders are preserved on failure. SIGKILL/power loss cannot run cleanup.
-
-Tools are individually selectable. Fresh stock defaults ON: dream, clock,
-web_read, web_search, update_memory, update_soul, run_command, search_history;
-Cortex and A2A default OFF. Unlisted defaults are unchanged. Existing modified
-settings are retained as starting choices on rerun. Web can be deselected. The
-existing onboarding needs load_skill, update_soul and complete_onboarding; turning
-those off before onboarding completes stops setup. Only clock is currently a mod.
-
-**Run Augment as a service?** defaults Y. This uses a native systemd user unit plus
-`loginctl enable-linger` for boot/logout persistence, not a wrapper. OS permission
-may be needed. The native WebUI runtime runs in the background independently of
-terminal/browser; this does not implement cron or start A2A. The installer never
-overwrites an existing unit, pins paths, reads it back, and verifies enabled/active.
-API-key variables must already be present in the user service manager; terminal
-variables are not silently copied into units. Unavailable managers/permissions or
-failed verification stop installation. A disabled WebUI also rejects service setup. On handled failure the newly created unit
-is disabled/removed; enabled linger remains until explicitly disabled.
+Linux harness-only installation from the complete extracted root:
 
 ```sh
-systemctl --user status augment.service
-journalctl --user -u augment.service
-systemctl --user disable --now augment.service
-# Review other uses before disabling linger:
-loginctl disable-linger "$USER"
+bash app/install.sh
 ```
 
-Setup finishes directly in existing terminal chat and first-use personal onboarding.
-Use `/exit` to leave. Existing WebUI behavior is unchanged; no browser is opened by
-the installer. A running service may own the WebUI listener; console chat still works.
-This release's service/platform verification limits are recorded in the development
-installer report, not implied by generation or offline acceptance.
+The installer asks only `Would you like to install the Augment? (Y/n)` (blank means
+Yes; No/other input/EOF cancels). It installs at **`~/.augment`** only, refusing
+existing files/directories/symlinks without overwriting them. Uninstall explicitly
+before a fresh installation; there is no automatic migration or destination choice.
+It obtains required runtime dependencies and registers
+`~/.local/bin/augment`, with a marked PATH block in `.profile`, `.bashrc` and
+`.zshrc`. Open a new terminal or run `export PATH="$HOME/.local/bin:$PATH"`.
+After successful harness installation it automatically runs installed **`augment config`**
+on the original terminal; no fresh PATH is required. Configuration finishes at the
+shell, without chat. Cancellation/failure retains the completed harness: retry with
+`augment config`. No feature/tool prompts are part of config. `augment --help`
+works without a configured provider.
 
-## Later launches and belongings
+Fresh stock configuration has an empty `[provider]` table. `augment` and
+`augment chat` (including `--prompt`) exit successfully with brief `augment config`
+guidance before creating a provider or loading WebUI. `--model` alone does not
+select a provider. Existing explicit Codex/HTTP settings remain configured; a
+chosen Codex provider still requires its normal ChatGPT authentication.
+Legacy model-only Codex configuration remains recognized. Help, offline `--demo`,
+uninstall, restart and the existing legacy `augment setup` editor do not require
+model configuration. `augment config` is the interactive provider configuration command.
+Choose the provider first, using Up/Down to move, Space to select and Enter to confirm.
+For OpenAI Subscription (ChatGPT), **Use existing configuration** checks existing Codex
+sign-in and discovers its model catalog without logging in. **Reauthenticate with Codex**
+runs the standard device sign-in, then shows the catalog. Custom/local installations
+also offer existing-configuration reuse or full endpoint/authentication setup.
+Discovered model IDs, keep-current and Codex-default choices use the same radio UI.
+Reusing an existing connection changes only the model, preserves settings/comments and
+private key files, and skips service setup. Missing authentication gives an actionable
+no-save error. Escape/Ctrl-C cancels without saving. Restart Augment after a model change.
+Terminal chat never loads/starts the WebUI listener; use explicit `augment webui`.
+
+Node >=24 and npm are reused when available. Otherwise pinned Node v24.22.3/npm
+are downloaded over HTTPS, SHA256-checked and installed privately under
+`app/node-runtime/` (Linux x64/arm64, compatible libc required). No repository or global npm modifications.
+Linux levels 1–4 (including fresh/default Level 3) require distro `bubblewrap` (`/usr/bin/bwrap`) and
+`flock` (`util-linux`). Missing packages are named before the existing install/update
+question; Yes authorizes exactly those apt packages. sudo authentication, if needed,
+uses the original terminal, not a second Augment approval. Both paths verify real
+namespace/capability execution before changing the installation at restricted levels.
+An existing valid Level 5 selection skips Bubblewrap installation and probing; flock
+remains required. Level 5 runs directly with OS-account access and no automatic sudo. Unsupported flags
+or host user-namespace/AppArmor restrictions stop with diagnostics; no host security
+policy is disabled. Non-apt systems need administrator package provisioning.
+The developer `install:local` path checks these prerequisites without running apt. Missing runtime dependencies use
+`npm ci --omit=dev --no-audit --no-fund`; complete packaged dependencies are reused.
+Base utilities must already be available: Bash, curl, Python3, mktemp, setsid,
+tar and Linux libc renameat2 for the LAN bootstrap. Linux x64 is exercised;
+Windows scripts remain retained/unverified future work.
+
+The administrator's pinned bootstrap must be downloaded to a private file before
+execution, not piped into Bash. It refuses existing destinations. Fresh incomplete
+installations are cleaned only when their original inode/inventory still match;
+added/changed files preserve the tree. Completion records successful harness/PATH
+installation, not model setup. HTTP LAN downloads require trust in that LAN/script;
+the checksum alone does not authenticate HTTP bootstrap delivery. The heading and
+completion use Augment Blue (#169CAC) truecolor; routine output is hidden behind
+animated installation dots. Errors are shown; interrupts stop the animation.
+
+## Provider configuration and service boundary
+
+`augment config` clears the screen and uses the owner-specified blue header/footer,
+arrow focus and Space-selected single radio. Enter confirms the selected radio.
+Custom API prompts for URL (default `http://127.0.0.1:11434/v1`) and masked optional
+key, then queries the real authenticated model catalog and saves the exact selected
+ID. The right-side port reference falls below on narrow terminals. Keys are stored
+in a mode-0600 private credential file, never TOML values, process arguments or logs.
+Failed discovery does not save an endpoint; retry/cancel is explicit.
+
+OpenAI Subscription reuses compatible app/private Codex or installs the pinned
+Augment-only runtime without global/Hermes changes, invokes built-in interactive
+ChatGPT login and verifies login before saving. No model list/default is invented.
+No feature prompts or automatic chat are part of this command.
+
+The default-Yes service question reuses the existing commissioned A2A `serve` mode
+when available. **Fresh background service is blocked:** existing other service
+mode is WebUI, and fresh A2A is not commissioned. Config reports that boundary and
+offers retry, finish without service, or cancel; it never silently starts WebUI,
+commissions peers or substitutes an idle timer. A successful provider selection is
+retained if the later optional service step fails/cancels. Existing unit ownership,
+restart and uninstall checks are reused. Service tests inject manager operations;
+actual controller host services are never created. A general fresh harness service
+needs an owner decision rather than invented semantics.
+
+## Terminal conversation
+
+Enter sends the complete draft. Shift+Enter inserts a newline when the terminal
+supports a distinct modified-Enter encoding; Augment requests Kitty disambiguation
+and xterm modifyOtherKeys and accepts both encodings. A terminal/SSH client that
+sends identical bytes for Enter and Shift+Enter cannot be distinguished by the app.
+In that client, configure Shift+Enter to send `ESC [ 13 ; 2 u` (without spaces),
+or use multiline paste. No claim is made that every client honors negotiation.
+
+Bracketed multiline paste preserves blank lines, indentation and trailing newlines
+as an editable, unsent draft. A separate Enter sends once. For an older client
+without bracketed paste, press Ctrl+V **before** pasting, then Ctrl+V to finish
+without sending. Ctrl+C during an unfinished paste retains its draft and ends
+paste mode. Typed and unmarked pasted Enter bytes otherwise cannot be distinguished.
+Arrow keys edit across lines; the composer shows a bounded three-row viewport.
+
+The composer remains editable while working. Escape cancels the current turn and
+keeps the draft. Submitting a new message interrupts and steers, retaining the
+original goal and completed results. Additions, corrections and replacements are
+passed verbatim in order to the next decision; the model interprets their meaning.
+No competing continuation runs. A shell child process group is stopped/reaped;
+other admitted actions finish at a safe boundary before the next turn starts.
+The UI says it is waiting, not that an in-flight action has already stopped.
+Cancellation cannot undo completed/external side effects; inspect recorded results
+before retrying. Partial reply previews are retained as interrupted/unverified,
+not successful final replies. Ctrl+C is still quit, not a copy shortcut.
+
+Normal mouse drag belongs to the terminal, with no Shift-drag requirement. Use its
+ordinary copy/paste actions. Wheel scrolls native terminal scrollback; PgUp/PgDn
+also browse Augment's retained history and Ctrl+End returns to latest. Earlier
+committed output is archived into native scrollback as it leaves the dock. Reading
+a retained page anchors it across incoming output; terminal scrollback capacity and
+selection behavior are still owned by the terminal. No clipboard is automatically
+read, written or logged, and private forms keep passwords masked.
+
+Set top-level `agent_name = "Your name"` in `config/augment.toml` to override terminal
+labels. Empty/omitted uses the soul's personal name, then AUGMENT. Reviewed onboarding
+fills an empty setting with the agreed soul name; existing explicit overrides win.
+Names are sanitized/bounded for the terminal. Reopen chat to see manual edits
+immediately; routine personality and completed-turn refresh also rereads the value.
+This does not rename the product, paths, service or authenticated agent identity.
+
+## Uninstall
 
 ```sh
-node app/cli.ts chat
-node app/cli.ts setup
-node app/cli.ts webui
+augment uninstall
 ```
 
-No Linux PATH registration occurs. Settings live in config/augment.toml and
-config/<tool>.toml; they apply on restart. Identity is under identity/, memories
-and transcripts under memory/, skills under skills/, working files under workspace/.
-App logs/temp are app/logs and app/temp. There is no separate data/ tree. Each
-launch starts a new conversation. Never delete belongings to retry an install.
-AUGMENT_DATA_DIR explicitly selects an isolated/test root; it is not required for
-normal extracted installations. The source installer requires this override.
+Exactly one prompt:
 
-## Explicit A2A and Backchatter
+> Are you sure you want to uninstall Augment? This is operation is irreversable and will delete everything. (y/N)
 
-`augment serve` (or `node app/cli.ts serve`) starts the separately commissioned
-loopback A2A listener; inbound defaults off. Configure approved peers and protected
-environment references, not tokens in TOML. Remote communication needs approved
-TLS or encrypted forwarding. The installer neither commissions nor enables A2A.
-`augment backchatter` is a read-only, model-free local view. Peer work uses its own
-task context and cooperative admission; that is not an OS sandbox.
+Only `y`/`yes` proceeds (case-insensitive). Blank, other input and EOF cancel.
+No force flag. The installer ownership record binds the root inode, launcher,
+PATH blocks and any separately commissioned native service. Confirmed uninstall
+removes the installation/data tree, its unchanged launcher/PATH entries, and
+recorded services after exact file/hash/manager checks and verified stop/disable.
+Nested symlinks are not followed. Shared system dependencies, outside credentials,
+external data, other services and user linger are untouched. Empty shell files
+and parent directories can remain. Changed/unverifiable registrations, source
+roots, symlink roots and legacy installs without a record require manual review.
+Close unmanaged Augment processes first; uninstall does not kill them. Handled
+failures can be partial and retain the remaining installation for review; this is
+not a crash-proof transaction or a lock against concurrent hostile file changes.
+
+Belongings live in `config/`, `identity/`, `memory/`, `skills/`, `tools/`, `mods/`
+and `workspace/` inside this root. Everything inside is deliberately lost on Yes.
+`AUGMENT_DATA_DIR` selects separate runtime state but never authorizes deleting it;
+installation refuses an external override. Source execution is refused: generate
+and extract an isolated package. Never run destructive tests over real user data.
+
+WebUI code remains present but has no installer maintenance/acceptance gate.
+Windows, real model authentication and native service
+boot/logout are outside this increment's verification.

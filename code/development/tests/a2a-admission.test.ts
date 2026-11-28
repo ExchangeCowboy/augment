@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { a2aFixture } from "./a2a-fixture.ts";
 import { SessionGate, ServiceLock } from "../../app/a2a-session-gate.ts";
-import { runPeerTask } from "../../tools/a2a/runner.ts";
+import { runPeerTask } from "../../mods/a2a/tools/a2a/runner.ts";
 import type { Provider, ProviderInput, Action } from "../../app/types.ts";
 
 test("owner sessions queue inbound work and abandoned owners do not expire", () => {
@@ -28,7 +28,7 @@ test("service lock rejects a second writer and becomes available after close", (
 test("peer execution receives only task input and restricted task-owned file tools", async () => {
  const f=a2aFixture(); const root=f.roots[0];mkdirSync(join(root,"identity"));writeFileSync(join(root,"identity","user.md"),"PRIVATE_OWNER_SENTINEL");
  const seen:ProviderInput[]=[]; const actions:Action[]=[
-  {kind:"tool",tool:"run_command",arguments:{command:"cat ../../identity/user.md"}},
+  {kind:"tool",tool:"run-command",arguments:{command:"cat ../../identity/user.md"}},
   {kind:"tool",tool:"task_read",arguments:{name:"../../identity/user.md"}},
   {kind:"tool",tool:"task_write",arguments:{name:"result.txt",text:"safe result"}},
   {kind:"tool",tool:"task_read",arguments:{name:"result.txt"}},

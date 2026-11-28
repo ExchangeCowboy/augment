@@ -12,12 +12,16 @@ Source/npm live in `code/`; `augment/` is generated. Read relevant code and curr
 ## While building
 Make the requested change with one writer. Check changed behavior and directly affected parts on the development side with the smallest useful real test. Test-first is optional, useful for recurring bugs or difficult logic. Do not run full tests/typecheck/demo for each edit or require several AI reviews. Fix your own findings while the work is understood.
 
+Choose checks for this change, not the previous task's checklist. Reuse unchanged results. Where packaging matters, exercise affected behavior once on the final package; source, unnumbered, numbered and installed copies are not mandatory repeat stages. Use a real controlling PTY for affected terminal interactions. Expand checks only for a specific changed boundary or reproduced concern. Reuse existing helpers rather than creating a new verifier/report framework per task.
+
 Use Git commits for source recovery after the baseline. Do not create per-edit backup folders or restore reports. Preserve unrelated/uncommitted work. Update usage/design docs only when behavior changes; a small edit needs a clear commit message, not a report.
 
 ## Owner's disposable test installations
 Overwrite changed code and run `augment restart`. The owner tests there. Do not run remote startup/feature/browser/model tests, whole-tree comparisons, state inventories or backups. Loss of the designated disposable installations, passwords and history is accepted; do not apply this exception to other users or hosts. Report copy/restart errors without claiming a test passed.
 
+Refresh the LAN installer with completed code updates, retain package integrity/privacy checks and verify served bytes. Do not requalify unchanged installer paths: broad fresh/update/repeat, rollback, dependency and preservation checks need an affected path, a concrete concern or a numbered GitHub release. One delivery owner records target readback; a parent reviews it and investigates discrepancies instead of routinely repeating tests/hashes/downloads. Keep one short handoff with outcome, commit/build, actual checks, delivery and blockers. Documentation/workflow-only edits, including this guide, wait for the next code delivery; do not allocate a build or deploy them alone.
+
 ## Numbered releases
 Only publish at the owner's request. Run full tests/typecheck/offline demo and test the actual install package at release time. Keep useful existing tests. Installer/update code must protect real users' belongings even though the owner's development hosts are disposable. Check outgoing files/history for secrets and private data before GitHub transmission.
 
-For personality edits, validate required placeholders and limits; use update_soul with augment-core-profiler, update_memory for the notebook and save_skill for procedures. Never describe source edits as installed or tested remotely when they were not.
+For personality edits, validate required placeholders and limits; use update-soul with augment-core-profiler, remember for conversation evidence and ordinary file/command tools for custom skills (consult skill-management when available) for procedures. Never describe source edits as installed or tested remotely when they were not.

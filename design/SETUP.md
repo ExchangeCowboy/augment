@@ -1,5 +1,7 @@
 # Augment
 
+> Current capability selection: new packages default off without an earlier choice; use augment mods and restart to enable them. Exact legacy tool choices migrate. The legacy setup editor changes settings only for currently active tools; it does not enable packages or force onboarding. All mods off supports plain chat.
+
 The workspace is the Git root. Source and npm live in `code/`; run the source
 commands below there. Everyday Augment is generated in `augment/` and keeps his
 belongings in `data/`. Source launches use `testing/data/`. See [LAYOUT.md](LAYOUT.md).
@@ -70,8 +72,8 @@ interactive chat. Commands execute under your existing OS permissions.
 
 ## Configuration
 
-Soul refinements live in identity/soul.md, under 2,000 characters.
-The augment-core-profiler skill guides edits and removes duplication. update_soul
+Soul refinements live in identity/soul.md, which must be nonempty and has no hard character limit.
+The augment-core-profiler skill guides edits and removes duplication. update-soul
 is enabled by default and can be disabled in config/augment.toml. Changes made
 through it take effect in subsequent model requests without restarting.
 
@@ -85,9 +87,9 @@ Edit `config/augment.toml`:
 
 ```toml
 [tools]
-run_command = true  # Run terminal commands.
-load_skill = true   # Read saved skill instructions.
-save_skill = true   # Create or update skills.
+run-command = true  # Run terminal commands.
+load-skill = true   # Optional mod tool; enable the mod with augment mods first.
+# Custom skills are ordinary skills/<name>/SKILL.md files; no saving tool.
 
 [provider]
 # Leave model unset to use the Codex runtime's default.
@@ -100,9 +102,9 @@ it from memory. Tools omitted from the configuration are enabled by default.
 A missing config file also uses these defaults. Invalid TOML, misspelled tool
 names, and non-boolean settings stop startup with a configuration error.
 
-For example, `run_command = false` disables shell execution while leaving
+For example, `run-command = false` disables shell execution while leaving
 skill loading and saving available. The file is read at startup, not after
-every tool call. If using `--require-command-skill`, leave `load_skill` enabled
+every tool call. If using `--require-command-skill`, leave `load-skill` enabled
 so the model can satisfy the prerequisite.
 
 Lines starting with `#` are comments. Sections use square brackets, text values
@@ -187,7 +189,7 @@ session or skill library are not supported in this starter.
 | File | Responsibility |
 | --- | --- |
 | `app/personality.ts` | Load editable behavior Markdown |
-| `tools/run-command.ts` | Execute host-shell commands |
+| `mods/run-command/tools/run-command/run-command.ts` | Execute host-shell commands |
 | `app/cli.ts` | User interface and session selection |
 | `app/config.ts` | Main configuration loading and validation |
 | `app/agent.ts` | Conversation loop and task-scope instructions |

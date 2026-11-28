@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TeachStore, exportTopic } from "../../tools/teach/store.ts";
-import { createDocument, readDocument } from "../../tools/cortex/store.ts";
-import { A2AClient } from "../../tools/a2a/client.ts";
-import { A2AService } from "../../app/a2a-service.ts";
-import type { A2AConfig } from "../../tools/a2a/config.ts";
+import { TeachStore, exportTopic } from "../../mods/teach-agent/tools/teach-agent/store.ts";
+import { createDocument, readDocument } from "../../mods/cortex/tools/cortex/store.ts";
+import { A2AClient } from "../../mods/a2a/tools/a2a/client.ts";
+import { A2AService } from "../../mods/a2a/service.ts";
+import type { A2AConfig } from "../../mods/a2a/tools/a2a/config.ts";
 import { Skills } from "../../app/skills.ts";
 import { spawnSync } from "node:child_process";
 const root=()=>{const r=mkdtempSync(join(tmpdir(),"teach-wire-"));mkdirSync(join(r,"config"));writeFileSync(join(r,"config/teach.toml"),"enabled = true\n");writeFileSync(join(r,"config/cortex.toml"),"enabled = true\n");return r;};
@@ -43,18 +43,27 @@ test("HTTP authenticated teaching imports exact scope, executes real restricted 
   const evidence=service.server.store.taskHistory("Teacher",status.taskId);assert.ok(evidence.some(e=>e.role==="tool"&&e.content.includes("Amber Finch")));
   const before=decisions;client.close();await service.close();service=new A2AService(r,receiver,factory,env);url=await service.server.listen(0);outgoing.peers.Recipient.url=url;client=new A2AClient(t,outgoing,env);
   const again:any=await client.teach("Recipient",input);assert.equal(again.taskId,status.taskId);await service.step();assert.equal(decisions,before);assert.equal(service.server.store.list("Teacher").length,1);
-  const bad=structuredClone(bundle);bad.requirements.tools=["run_command"];const denied:any=await client.teach("Recipient",{action:"import",id:"bad",bundle:bad});assert.equal(denied.phase,"incompatible");assert.deepEqual(denied.missing_tools,["run_command"]);
-  const retained:any=await client.teach("Recipient",{action:"status",id:"bad"});assert.equal(retained.phase,"incompatible");assert.deepEqual(retained.missing_tools,["run_command"]);
+  const bad=structuredClone(bundle);bad.requirements.tools=["run-command"];const denied:any=await client.teach("Recipient",{action:"import",id:"bad",bundle:bad});assert.equal(denied.phase,"incompatible");assert.deepEqual(denied.missing_tools,["run-command"]);
+  const retained:any=await client.teach("Recipient",{action:"status",id:"bad"});assert.equal(retained.phase,"incompatible");assert.deepEqual(retained.missing_tools,["run-command"]);
   assert.equal(service.server.store.list("Teacher").length,1);assert.equal(readDocument(r,"Unrelated.md").content,"PRIVATE-UNRELATED-SENTINEL");
-  writeFileSync(join(r,"config/teach.toml"),"enabled = false\n");await assert.rejects(()=>client.teach("Recipient",{action:"status",id:"wire"}));
+  writeFileSync(join(r,"config/mods.toml"),'[mods]\nteach-agent = false\ncortex = true\n');
+  assert.ok(await client.teach("Recipient",{action:"status",id:"wire"}),"pending disable waits for restart");client.close();await service.close();service=new A2AService(r,receiver,factory,env);url=await service.server.listen(0);outgoing.peers.Recipient.url=url;client=new A2AClient(t,outgoing,env);await assert.rejects(()=>client.teach("Recipient",{action:"status",id:"wire"}));
  }finally{client.close();await service.close();}
 });
 test("ordinary teaching skill catalog discovery and actual loading",async()=>{
- const skills=new Skills(new URL("../../skills",import.meta.url).pathname,join(root(),"revisions"));const catalog=await skills.catalog();assert.ok(catalog.find(s=>s.name==="augment-teach"&&/teach/i.test(s.description)));assert.match((await skills.load("augment-teach")).content,/newer edits/);
+ const r=root(),library=join(r,"skills");
+ const {mkdirSync,readFileSync}=await import('node:fs');
+ mkdirSync(join(library,"augment-teach"),{recursive:true});
+ writeFileSync(join(library,"augment-teach/SKILL.md"),readFileSync(new URL("../../mods/teach-agent/skills/augment-teach/SKILL.md",import.meta.url)));
+ writeFileSync(join(library,".shipped-guides.json"),JSON.stringify(["augment-teach"]));
+ const skills=new Skills(library,join(r,"revisions")),catalog=await skills.catalog();
+ assert.ok(catalog.find(s=>s.name==="augment-teach"&&/teach/i.test(s.description)));
+ assert.match((await skills.load("augment-teach")).content,/newer edits/);
 });
+
 test("disabled teaching is not imported by the A2A service",()=>{
  const r=root();writeFileSync(join(r,"config/teach.toml"),"enabled = false\n");
- const serverUrl=new URL("../../tools/a2a/server.ts",import.meta.url).href;
- const script=`import {registerHooks} from 'node:module';registerHooks({load(url,c,next){if(url.endsWith('/tools/teach/store.ts'))throw Error('Disabled teaching imported');return next(url,c);}});const {A2AServer}=await import(${JSON.stringify(serverUrl)});const server=new A2AServer(${JSON.stringify(r)},{enabled:true,inbound_enabled:true,backchatter_enabled:false,agent_id:'Recipient',bind_host:'127.0.0.1',bind_port:9945,incoming_policy:'isolated_while_interactive',max_workers:1,peers:{Teacher:{agent_id:'Teacher',url:'http://127.0.0.1:9946/',protocol_version:'1.0',credential_env:'AUGMENT_A2A_OUT',inbound_credential_env:'AUGMENT_A2A_IN',channels:[]}},channels:{}},{AUGMENT_A2A_IN:'synthetic-disabled-token'});try{const url=await server.listen(0);const response=await fetch(url+'teach',{method:'POST',headers:{authorization:'Bearer synthetic-disabled-token','a2a-version':'1.0'},body:JSON.stringify({action:'inspect',id:'disabled'})});if(response.status!==400)throw Error('Disabled route accepted');}finally{await server.close();}`;
+ const serverUrl=new URL("../../mods/a2a/tools/a2a/server.ts",import.meta.url).href;
+ const script=`import {registerHooks} from 'node:module';registerHooks({load(url,c,next){if(url.endsWith('/tools/teach-agent/store.ts'))throw Error('Disabled teaching imported');return next(url,c);}});const {A2AServer}=await import(${JSON.stringify(serverUrl)});const server=new A2AServer(${JSON.stringify(r)},{enabled:true,inbound_enabled:true,backchatter_enabled:false,agent_id:'Recipient',bind_host:'127.0.0.1',bind_port:9945,incoming_policy:'isolated_while_interactive',max_workers:1,peers:{Teacher:{agent_id:'Teacher',url:'http://127.0.0.1:9946/',protocol_version:'1.0',credential_env:'AUGMENT_A2A_OUT',inbound_credential_env:'AUGMENT_A2A_IN',channels:[]}},channels:{}},{AUGMENT_A2A_IN:'synthetic-disabled-token'});try{const url=await server.listen(0);const response=await fetch(url+'teach',{method:'POST',headers:{authorization:'Bearer synthetic-disabled-token','a2a-version':'1.0'},body:JSON.stringify({action:'inspect',id:'disabled'})});if(response.status!==400)throw Error('Disabled route accepted');}finally{await server.close();}`;
  const result=spawnSync(process.execPath,["--input-type=module","-e",script],{encoding:"utf8",timeout:15000});assert.equal(result.status,0,result.stderr);
 });

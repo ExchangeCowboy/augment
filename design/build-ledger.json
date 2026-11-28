@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "builds": [
+    {
+      "schema": 1,
+      "build": 1,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "05ebb8e73d455f5ee275e2de0ceadf2805f3e320",
+      "sourceInputsSha256": "2b09b6604cb8a35c8e2d0461257a39c290a3a8a9216f199ce45e1966c6f681fa"
+    },
+    {
+      "schema": 1,
+      "build": 2,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "312a37c64cd2302f545bc7568a59213c3e1c2172",
+      "sourceInputsSha256": "bc8411bd7383bafacea55e670d48d8e77da8bf1e282cc563c7b316b82bfd4586"
+    },
+    {
+      "schema": 1,
+      "build": 3,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "3ceb3f1de06fc22a729c7d5ebad88b3f8a498fbc",
+      "sourceInputsSha256": "d359cb9e303f71b015d22b0e55b8cceb571a2904819421cdfdb4c4ee431802d0"
+    },
+    {
+      "schema": 1,
+      "build": 4,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "32e605987378f885d6e07c4d86cfd7523b015521",
+      "sourceInputsSha256": "7cead58b6fb5ae5d3a27e140bbbb138f1b0895723e98fa1f719f51f8f815dbdd"
+    },
+    {
+      "schema": 1,
+      "build": 5,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "7b0f89d91eebe5307b388f27e2d1e86fd8c15c9d",
+      "sourceInputsSha256": "f1b96cb61f07e282c984b1258cbe0d3821259d2cb23b86b86ee2b3a4ba67108f"
+    },
+    {
+      "schema": 1,
+      "build": 6,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "dbd2d36621f2f6e07f6376132b695c3bf74c5696",
+      "sourceInputsSha256": "f0af9cddf7b814cab4c9b5670abb2cf2ee888d710c56b9bb45c4be90758d6283"
+    },
+    {
+      "schema": 1,
+      "build": 7,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "561af36ce209f00b5e31ae3bc354f2071cb87acc",
+      "sourceInputsSha256": "4a05c2a598b7a2fd0540cbaee25c528cf69acee00d7937c556526185780da830"
+    },
+    {
+      "schema": 1,
+      "build": 8,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "39e152e8368d3c60cba62d0eb1b5c7a151c18a5f",
+      "sourceInputsSha256": "f33624742bd56adf753a5dc2245dca9c7a430729f90544b528b3441df9c56d9b"
+    },
+    {
+      "schema": 1,
+      "build": 9,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "f85016e889081441dd376bf901fa47bc8da0effb",
+      "sourceInputsSha256": "05f7728d25270b42d666110e69f1fb609e0094166ad91252e92f9f55050830d8"
+    },
+    {
+      "schema": 1,
+      "build": 10,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "1cc31c8fb0914887d9df9bd12514598645b90cf0",
+      "sourceInputsSha256": "94a1543ebb5b86bfc0f60fddc63754f8964ce882bf4526bdcf708a4809e6abbc"
+    },
+    {
+      "schema": 1,
+      "build": 11,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "2f4e7f3954ef8c67f339e2bd65b2d2e58e8046e4",
+      "sourceInputsSha256": "120d4df1c0dd1b25c5c6e1ce560b31040104e8f1a7520a9fc45d71ff8c491b4b"
+    },
+    {
+      "schema": 1,
+      "build": 12,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "278e782b416a2cc47df55b2167b0c80cd956ac6f",
+      "sourceInputsSha256": "165b2aae07ce717e6973d63a58279b3a1114f1abe8519efe69b12ba96d896c35"
+    },
+    {
+      "schema": 1,
+      "build": 13,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "2980f93fdc15428a701ba089a6392f1807737d3b",
+      "sourceInputsSha256": "58d2115d165961f0d70a9d7c5b603b51f7a886b3d14ec297461828d8be814ce1"
+    },
+    {
+      "schema": 1,
+      "build": 14,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "94789191e4f863b3351946776f8425d027956625",
+      "sourceInputsSha256": "6a431f04db5fadecd976f4ab4c63c593d0c245d21c14ebfcc582448d9cf1b129"
+    },
+    {
+      "schema": 1,
+      "build": 15,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "912bf69f96d7d5806ea636f845646b91e736f1a6",
+      "sourceInputsSha256": "e5da8cd8e71bace79b35ab200b92fbfcdaa5947e514bef05aa9dfbf786201be7"
+    },
+    {
+      "schema": 1,
+      "build": 16,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "6eda86fd356b1e7c9662c96642e674df3463ed20",
+      "sourceInputsSha256": "3ea3e9ccd2a0d8695b925455d3cf2a10e0afa50740b0ee1b63632920d23635e9"
+    },
+    {
+      "schema": 1,
+      "build": 17,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "0a8d7b7fa38ef128011325b26391316761d06a22",
+      "sourceInputsSha256": "15c879b7bdc19bdf3129b79419c7b4f149dc1d2a11e5fa98fb5a2335839c451e"
+    },
+    {
+      "schema": 1,
+      "build": 18,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "1ed3433861971c86abef5c12bb136ad736bc227a",
+      "sourceInputsSha256": "bac4a9df4cf767a069927292f8b71ec08d6fd14d645203d0de2024dd17a53677"
+    },
+    {
+      "schema": 1,
+      "build": 19,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "88c868a80c92a1c381a2c1928a7bff5903e916c8",
+      "sourceInputsSha256": "6785641ad1f7bce9e174ef86e69e3d934f12e81157c966022bd201908e52290c"
+    },
+    {
+      "schema": 1,
+      "build": 20,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "bbcc03a25310a4ef832e47d3ba4fd5202c71003d",
+      "sourceInputsSha256": "c247a0a8aeaf8de1131d28540d18ef54b17f924da2f053bb22b9ed0e20ca4a6e"
+    },
+    {
+      "schema": 1,
+      "build": 21,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "a3e2af2dd4d1b4e961587ac55897eef918bd55ab",
+      "sourceInputsSha256": "08249eeb45b0015e1b7cec167dc298c929154a0ef24f000cdc61cc69da672ea9"
+    },
+    {
+      "schema": 1,
+      "build": 22,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "397ed98a7ee9212f9dfd252d9b6f35919e142640",
+      "sourceInputsSha256": "b1d9056a8efb68488b0790a51926abc94fd12ea79c9aecb7a185a8dd73444022"
+    },
+    {
+      "schema": 1,
+      "build": 23,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "6142ba7c8605831f964a653b7db16dbd26f261fb",
+      "sourceInputsSha256": "256bf61aabf6ddd15ab2cac70124bc935aa275494e7264f1b5bfb5da5dd8a1d1"
+    },
+    {
+      "schema": 1,
+      "build": 24,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "60d037be900dbbaf79acda77a535a630103248a2",
+      "sourceInputsSha256": "a12730e6032c41b37da2f67a3656050b9837b885a1901056ff3a6fcf0fb114e8"
+    },
+    {
+      "schema": 1,
+      "build": 25,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "35a5acd4f3ae04184a979e197fad428d130f763f",
+      "sourceInputsSha256": "37c80cdd1bd8eb18b8869bd2d018f9379260b6d7a8dd3f98654d890d6d2da8a3"
+    },
+    {
+      "schema": 1,
+      "build": 26,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "daa653f387c8a1f7cecbb40a1f8fb82d3218f170",
+      "sourceInputsSha256": "41f3d30cfd7a48e1d0750347efd4d129a5757d8e2f5751c29fa2b674c798175e"
+    },
+    {
+      "schema": 1,
+      "build": 27,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "e39c25d3618bccdc6caf68bb2f301c6034f9c08a",
+      "sourceInputsSha256": "18bfac79eccdf0303e421807dcd1d7e88ca9bdb0d31fa8e5bc0cbec5c48f5a98"
+    }
+  ],
+  "abandonedReservations": [
+    {
+      "build": 14,
+      "reason": "Withheld before distribution: owner added approved mismatch recovery after reservation. Build14 accept-new binding and archive remain immutable; expanded recovery payload requires next Build15.",
+      "candidateArchiveSha256": "73a0981e3f652e418a4c5d9a48325081a67b0dc1d3a75ae956a63f6646dded08"
+    },
+    {
+      "build": 8,
+      "reason": "Withheld before distribution: parent regression reproduced the failure report selecting a healthy restart instead of the interrupted run. Corrected report selection, outstanding-span cleanup and active-log retention are exercised in the next immutable build.",
+      "candidateArchiveSha256": "864ee970b1965f8504a9aec92523de5dbbd2dd64a918df09b71795ca8aea3dba"
+    },
+    {
+      "build": 2,
+      "reason": "Rejected before distribution: extracted-package Clock execution could not resolve a newly added bare smol-toml import from the installed sibling Mods directory. Original source binding retained; corrected inputs use the next unused Build 3.",
+      "candidateArchiveSha256": "5d33da72d96a2f0612f1ded227555ac164c6419262f0c0958bbacd164ec7e890"
+    },
+    {
+      "build": 3,
+      "reason": "Rejected before distribution: directly affected native WebUI persistence check exposed reconstruction of already-admitted input without its persisted message ID, duplicating the owner message. Original source binding retained; corrected Agent/WebUI handoff uses the next unused Build 4.",
+      "candidateArchiveSha256": "c4564dac2a08fe8138a1b68a187dfca61b540ecf5f6bc9868b66be9e321ac628"
+    },
+    {
+      "build": 5,
+      "reason": "Withheld before distribution after exact local checks: final stock-config prose sweep found an obsolete all-level universal filesystem protection comment. Runtime behavior passed. Corrected config comments and release notes require a new immutable Build 6, not rebinding Build 5.",
+      "candidateArchiveSha256": "e071380d31d6e579f88aec509d9c29069b8a5690ae7390efabd6621fc438ce24"
+    },
+    {
+      "build": 6,
+      "reason": "Withheld before distribution: final consumer sweep found edit-file wrapper retained a dedicated-target filesystem deny list beyond the shared policy. Build 7 removes that deny list only for Level 5, adds actual soul/user/override/memory editor dispatch contracts and preserves lower-level guards/schema validation.",
+      "candidateArchiveSha256": "07add630dd8fc9f9a17ae80c44c16c1561138ed4ef93fab87fe5d39550215e03"
+    },
+    {
+      "build": 17,
+      "reason": "Withheld before distribution: final failure-path regression showed the absolute skill-review deadline was silently treated as owner preemption. Corrected timeout/startup-failure reporting uses the next immutable build; original binding/archive retained.",
+      "candidateArchiveSha256": "3c24028d6ed056336a2dfdce78312b89444975e369dd112870f09fb36af74622"
+    },
+    {
+      "build": 22,
+      "reason": "Withheld before distribution: owner added explicit runtime-owned destination/start, copy/verification activity and completion/failure visibility during local acceptance. Foreground/default-path correction passed; expanded visible-status payload uses the next immutable Build23. Original binding/archive retained.",
+      "candidateArchiveSha256": "8ad5f83659b7b80ca020a85154363c7d5876f29cb1aed146bafcea321cc2b2b2"
+    }
+  ],
+  "supersededInitialBranding": {
+    "schema": 1,
+    "build": 1,
+    "marketingVersion": "v1",
+    "stage": "Alpha",
+    "sourceCommit": "87bd3f9e30024fe1de65e04b71ce891b28193003",
+    "sourceInputsSha256": "2edeb7e73c7254aea4fa665124cab9883eb88a8a58524407cbbdd9e95456429f"
+  },
+  "initialBrandingCorrection": {
+    "scope": "One-time owner correction to the initial Build 1 label only; not a Build 2 allocation, generic amendment permission, public release/tag or completed-v1 acceptance. Subsequent changed source inputs require the next unused global build number.",
+    "sourceCommit": "05ebb8e73d455f5ee275e2de0ceadf2805f3e320",
+    "supersededReservationCommit": "2fcd5f4",
+    "supersededEvidenceCommit": "504539e",
+    "supersededArchive": "augment-linux-v1-alpha-build-1-ed284e791f53135d.tar.gz",
+    "supersededArchiveSha256": "ed284e791f53135d078d564cd8ad1040c29e0a3799f21b1bad487e9791daa783"
+  }
+}

@@ -1,0 +1,7 @@
+Id = "run-command"
+FriendlyName = "Run Command"
+FriendlyDescription = "Run host shell commands with existing limits and skill prerequisites."
+AugmentVersion = "1.0"
+Version = "1.0.0"
+Tools = true
+Skills = true

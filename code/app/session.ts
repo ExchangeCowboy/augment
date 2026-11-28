@@ -1,46 +1,16 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { randomUUID } from "node:crypto";
-import type { Entry } from "./types.ts";
-import type { RunUsage } from "./usage.ts";
-import { ExperienceStore } from "./experience.ts";
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import type { Entry } from './types.ts';
+import type { RunUsage } from './usage.ts';
+import type { SessionPersistence } from './session-persistence.ts';
 
 export class Sessions {
-  directory: string;
-  experiences?: ExperienceStore;
-  constructor(directory: string, experiences?: ExperienceStore) { this.directory = directory; this.experiences = experiences; }
-  async start(label: string): Promise<{ name: string; history: Entry[] }> {
-    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(label)) throw new Error("Session label must contain 1–64 letters, numbers, underscores, or hyphens.");
-    const name = `${label}-${randomUUID()}`;
-    const history: Entry[] = [];
-    await this.save(name, history);
-    return { name, history };
-  }
-  path(name: string): string {
-    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(name)) throw new Error("Session filename must contain 1–128 letters, numbers, underscores, or hyphens.");
-    return join(this.directory, `${name}.json`);
-  }
-  async load(name: string): Promise<Entry[]> {
-    try {
-      const data: unknown = JSON.parse(await readFile(this.path(name), "utf8"));
-      if (!Array.isArray(data) || !data.every(entry => entry && ["user", "assistant", "tool"].includes(entry.role) && typeof entry.content === "string")) {
-        throw new Error("Invalid session file.");
-      }
-      return data as Entry[];
-    } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
-  }
-  async save(name: string, history: Entry[], runs?: RunUsage[]): Promise<void> {
-    const target = this.path(name);
-    await mkdir(this.directory, { recursive: true });
-    const temporary = `${target}.${process.pid}.tmp`;
-    await writeFile(temporary, JSON.stringify(history, null, 2), "utf8");
-    await rename(temporary, target);
-    this.experiences?.capture(name, history);
-    if (runs) {
-      const metrics = target.replace(/\.json$/, ".usage.json");
-      const pending = `${metrics}.${process.pid}.tmp`;
-      await writeFile(pending, JSON.stringify({ version: 1, cachedInputIncludedInInput: true, runs }, null, 2), "utf8");
-      await rename(pending, metrics);
-    }
-  }
+ directory:string;adapter?:SessionPersistence;private transient=new Map<string,Entry[]>();
+ constructor(directory:string,adapter?:SessionPersistence){this.directory=directory;this.adapter=adapter;}
+ async start(label:string):Promise<{name:string;history:Entry[]}>{if(!/^[a-zA-Z0-9_-]{1,64}$/.test(label))throw Error('Invalid session label.');const name=`${label}-${randomUUID()}`;await this.save(name,[]);return {name,history:[]};}
+ path(name:string){if(!/^[a-zA-Z0-9_-]{1,128}$/.test(name))throw Error('Invalid session filename.');return join(this.directory,`${name}.json`);}
+ async load(name:string):Promise<Entry[]>{this.path(name);return this.adapter?await this.adapter.load(name):this.transient.get(name)??[];}
+ async save(name:string,history:Entry[],runs?:RunUsage[]){this.path(name);if(this.adapter)await this.adapter.save(name,history,true);else this.transient.set(name,history.map(v=>({...v})));
+ if(runs){await mkdir(this.directory,{recursive:true});const metrics=join(this.directory,`${name}.usage.json`),temp=`${metrics}.${randomUUID()}.tmp`;await writeFile(temp,JSON.stringify({version:1,cachedInputIncludedInInput:true,runs},null,2),{mode:0o600});await rename(temp,metrics);}}
 }

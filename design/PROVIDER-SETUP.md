@@ -65,9 +65,12 @@ transport remain in its adapter. Native Anthropic/Gemini protocols, model discov
 credential storage, browser/desktop capabilities, and new authentication flows are
 not implemented. New adapters need not change the agent loop.
 
-Tools remain enabled by default and can be disabled individually. First-run
-onboarding requires load_skill, update_soul, and complete_onboarding; setup prevents
-disabling these while onboarding is pending. Setup configures existing capabilities;
+New mod packages default off without an earlier choice; existing saved choices
+are preserved. Onboarding is optional: its enabled mod and reader deliver
+onboarding-skill. Save agreed identity/user data, call onboarding-tool, inspect
+success, then report completion. Ordinary chat does not require these capabilities,
+and legacy setup permits disabling them while onboarding is pending.
+Setup configures existing capabilities;
 it does not install new tools. Advanced budgets and search settings remain editable
 in TOML. Configuration takes effect on the next launch.
 

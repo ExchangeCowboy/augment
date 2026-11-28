@@ -1,0 +1,7 @@
+Id = "password-vault"
+FriendlyName = "Password vault"
+FriendlyDescription = "Per-agent passwords: private terminal entry, runtime HTTP use, encrypted A2A teaching and directional management."
+AugmentVersion = "1.0"
+Version = "0.1.0"
+Tools = true
+Skills = true

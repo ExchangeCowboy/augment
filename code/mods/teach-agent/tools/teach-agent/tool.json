@@ -1,0 +1,72 @@
+{
+  "name": "teach-agent",
+  "description": "Owner-authorized teaching to a named approved A2A peer. First load augment-teach this turn (enforced). Destination owner locally permits exact paths/ID/peer plus a harmless task-only demonstration for one hour. inspect returns actual destination platform/tools/permissions and permitted revision baselines. send exports only selected complete Cortex Markdown and required nonsecret instructional Markdown dependencies, conflict-checks imports and admits a restricted demonstration. status reads scoped provenance, exact matching document contents and demonstration state/result. Copied or completed text alone is not demonstrated ability: inspect actual task file evidence. Repeated sends never replay import or demonstration. No general peer Cortex access, credentials, identity/private memory or privilege transfer. Destination must separately issue permit under owner authorization.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "permit",
+          "inspect",
+          "send",
+          "status"
+        ]
+      },
+      "peer": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string",
+        "description": "Stable transfer ID shared with the destination owner's permit. Never change it to retry uncertain effects."
+      },
+      "channel": {
+        "type": "string",
+        "description": "Optional existing approved Backchatter channel. Explicitly shares selected teaching instructions, refusals and demonstration responses with its members; omit to keep the exchange participant-only. Never includes credentials/internal tool evidence."
+      },
+      "paths": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "1\u20138 exact relative Cortex .md topic/dependency paths. No wildcard or library export."
+      },
+      "demonstration": {
+        "type": "string",
+        "description": "Destination permit only: harmless representative task using task_read/task_write. No shell or extra privileges."
+      },
+      "requirements": {
+        "type": "object",
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "platforms",
+          "tools"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "action",
+      "peer",
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "entry": "teach.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

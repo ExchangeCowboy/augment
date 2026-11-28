@@ -21,12 +21,13 @@ async function packageFixture(mods:string,id:string,options:FixtureOptions={}){
  return folder;
 }
 
-async function roots(){const root=await mkdtemp(join(tmpdir(),"augment-mods-"));for(const name of ["Mods","config","skills","skills/.revisions","memory","identity","workspace","core-tools"])await mkdir(join(root,name),{recursive:true});for(const file of ["identity/soul.md","identity/user.md","identity/souloverride.md","memory/memory.md"])await writeFile(join(root,file),"# Fixture\n");return {root,mods:join(root,"Mods"),config:join(root,"config")};}
+async function roots(){const root=await mkdtemp(join(tmpdir(),"augment-mods-"));for(const name of ["mods","config","skills","skills/.revisions","memory","identity","workspace","core-tools"])await mkdir(join(root,name),{recursive:true});for(const file of ["identity/soul.md","identity/user.md","identity/souloverride.md"])await writeFile(join(root,file),"# Fixture\n");return {root,mods:join(root,"mods"),config:join(root,"config")};}
 
 test("external 1.0 package registers real lazy tool, local skill, text widget and lifecycle while desired state waits for restart",async()=>{
  const f=await roots();try{
   const hook=`import {appendFile} from "node:fs/promises";import {join} from "node:path";export async function onLaunch(tools){await appendFile(join(tools.root,"memory","hooks.txt"),"launch\\n");}export async function onNewSession(tools){await appendFile(join(tools.root,"memory","hooks.txt"),"new\\n");}\n`;
   await packageFixture(f.mods,"fixture",{hook});
+  await writeFile(join(f.config,"mods.toml"),"[mods]\nfixture = false\n");
   const discovered=new ModRegistry(f.mods,f.config);assert.equal(discovered.statuses()[0].augmentVersion,"1.0");assert.equal(discovered.statuses()[0].running,false);await discovered.setEnabled("fixture",true);assert.equal(discovered.statuses()[0].pendingRestart,true);
   const mods=new ModRegistry(f.mods,f.config),skills=new Skills(join(f.root,"skills"),join(f.root,"skills/.revisions"));
   const tools=new Tools({skills,cwd:join(f.root,"workspace"),toolRoot:join(f.root,"core-tools"),mods});
@@ -55,26 +56,26 @@ test("absent component flags are false and never discover their package-local co
 });
 
 test("disabled packages do not import executable module top levels",async()=>{
- const f=await roots();try{const marker=join(f.root,"IMPORTED");await packageFixture(f.mods,"disabled",{hook:`import {writeFileSync} from "node:fs";writeFileSync(${JSON.stringify(marker)},"bad");`});const mods=new ModRegistry(f.mods,f.config);const tools=new Tools({skills:new Skills(join(f.root,"skills"),join(f.root,"skills/.revisions")),cwd:join(f.root,"workspace"),toolRoot:join(f.root,"core-tools"),mods});await tools.lifecycle("launch");await tools.lifecycle("new");assert.equal(existsSync(marker),false);assert.equal(tools.registry.has("disabled_tool"),false);}finally{await rm(f.root,{recursive:true,force:true});}
+ const f=await roots();try{const marker=join(f.root,"IMPORTED");await packageFixture(f.mods,"disabled",{hook:`import {writeFileSync} from "node:fs";writeFileSync(${JSON.stringify(marker)},"bad");`});await writeFile(join(f.config,"mods.toml"),"[mods]\ndisabled = false\n");const mods=new ModRegistry(f.mods,f.config);const tools=new Tools({skills:new Skills(join(f.root,"skills"),join(f.root,"skills/.revisions")),cwd:join(f.root,"workspace"),toolRoot:join(f.root,"core-tools"),mods});await tools.lifecycle("launch");await tools.lifecycle("new");assert.equal(existsSync(marker),false);assert.equal(tools.registry.has("disabled_tool"),false);}finally{await rm(f.root,{recursive:true,force:true});}
 });
 
-test("valid prototype-like mod Id remains a disabled boolean choice",async()=>{
+test("valid prototype-like mod Id defaults off as an own boolean choice",async()=>{
  const f=await roots();try{await packageFixture(f.mods,"constructor",{});const mods=new ModRegistry(f.mods,f.config);assert.equal(mods.statuses()[0].desired,false);assert.equal(mods.statuses()[0].running,false);}finally{await rm(f.root,{recursive:true,force:true});}
 });
 
-test("package-local skills cannot be shadowed by save_skill",async()=>{
- const f=await roots();try{await packageFixture(f.mods,"readonly",{});const mods=new ModRegistry(f.mods,f.config);await mods.setEnabled("readonly",true);const skills=new Skills(join(f.root,"skills"),join(f.root,"skills/.revisions"));new Tools({skills,cwd:join(f.root,"workspace"),toolRoot:join(f.root,"core-tools"),mods:new ModRegistry(f.mods,f.config)});await assert.rejects(skills.save("readonly-guide","new description","overwrite"),/read.only|package.local/i);assert.equal(existsSync(join(f.root,"skills/readonly-guide")),false);}finally{await rm(f.root,{recursive:true,force:true});}
+test("skill discovery rejects duplicate package and owner instructions",async()=>{
+ const f=await roots();try{await packageFixture(f.mods,"readonly",{});const mods=new ModRegistry(f.mods,f.config);await mods.setEnabled("readonly",true);const skills=new Skills(join(f.root,"skills"),join(f.root,"skills/.revisions"));new Tools({skills,cwd:join(f.root,"workspace"),toolRoot:join(f.root,"core-tools"),mods:new ModRegistry(f.mods,f.config)});await mkdir(join(f.root,"skills/readonly-guide"));await writeFile(join(f.root,"skills/readonly-guide/SKILL.md"),"---\nname: readonly-guide\ndescription: Owner duplicate\n---\n\nDuplicate.\n");await assert.rejects(skills.catalog(),/collision/);}finally{await rm(f.root,{recursive:true,force:true});}
 });
 
 import './mod-admission.test.ts';
 
 test("clock-owned ZIP support lives only in the clock package",()=>{
  assert.equal(existsSync(new URL('../../app/dependencies/zip-timezone.ts',import.meta.url)),false);
- assert.equal(existsSync(new URL('../../Mods/clock/tools/clock/zip-timezone.ts',import.meta.url)),true);
+ assert.equal(existsSync(new URL('../../mods/clock/tools/clock/zip-timezone.ts',import.meta.url)),true);
 });
 
 test("normal typecheck includes package-local TypeScript sources",async()=>{
- const config=JSON.parse(await readFile(new URL('../tsconfig.json',import.meta.url),'utf8'));assert.ok(config.include.includes('../Mods/**/*.ts'));
+ const config=JSON.parse(await readFile(new URL('../tsconfig.json',import.meta.url),'utf8'));assert.ok(config.include.includes('../mods/**/*.ts'));
 });
 
 test("missing, numeric, and unsupported AugmentVersion fail closed without importing hooks",async()=>{

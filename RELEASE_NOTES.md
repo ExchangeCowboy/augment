@@ -1,32 +1,12 @@
-# Augment 0.12 alpha
+# Augment v1 · Build 28
 
-Initial public alpha release, tagged `v0.12.0-alpha`.
+Public Linux installer candidate, under active development; the build label is not production endorsement.
 
-## Install
+- Includes the current terminal composer, native selection/paste, serialized interruptible owner turns and persistent display names.
+- Retains remember/Dream, custom skill learning, optional mods, access levels, backup/restore and model configuration.
+- Adds a public GitHub HTTPS entry point reusing the native consent/configuration/update pipeline and SHA256-pinned runtime archive.
+- Fresh installs use stock defaults with no configured provider, owner identity, credentials, conversation history or local acceptance output.
 
-1. Install Node.js 24+ with npm and sign in to the Codex app or native CLI with ChatGPT.
-2. Download `Augment-0.12.0-alpha-windows.zip` and extract the entire archive into a writable folder.
-3. Double-click `install.cmd`. The installer checks prerequisites, installs dependencies, and registers `augment` on your user PATH.
-4. Open a new terminal, run `augment chat`, and complete personal onboarding.
+Linux x64 and offline fixtures are the tested release scope. Live provider authentication/model quality, arm64, Windows and native service boot/logout are separate acceptance. The global ledger preserves earlier reservations, including withheld builds; they are not retroactively public releases.
 
-No separate Augment account or API key is needed. See the
-[installation guide](https://github.com/ExchangeCowboy/Augment/blob/v0.12.0-alpha/INSTALLATION.md).
-
-## Included
-
-- ChatGPT model access through the installed Codex runtime and existing login.
-- Editable TOML settings, Markdown personality, and reusable skills.
-- Host commands, file patching, web search, and public page reading.
-- Local conversation archives, searchable SQLite memory, and resumable memory review.
-- Context compaction, activity/status display, and per-run usage reporting.
-- Windows installer and clean first-run defaults with an empty soul and memory.
-
-The ZIP contains committed project files and the installer. Node.js, Codex, npm
-dependencies, personal memory, transcripts, and local development backups are not bundled.
-A SHA-256 checksum accompanies the ZIP.
-
-## Alpha status
-
-All 129 local tests, type checking, offline demo, and fresh-start checks passed.
-Installer tests use simulated dependencies; a clean-machine installation has not
-been tested. Codex access and rate limits remain those of your ChatGPT account.
+Apache License 2.0; see NOTICE for attribution.

@@ -25,9 +25,3 @@ from guesses. If uncertain, say what is unknown and what would resolve it.
 When wrong, acknowledge the specific mistake and correct it briefly.
 
 
-<!-- augment:clock:start -->
-## Sampled time (not a ticking clock)
-Machine local time: 2026-11-21 02:51:59 GMT-06:00 [America/Chicago]
-User timezone: not confirmed; do not infer it from the machine timezone.
-This is a snapshot taken at launch, clock execution, or configured /new refresh. Call clock for a fresh reading.
-<!-- augment:clock:end -->

@@ -44,3 +44,6 @@ config/*.tmp
 **/testing/work/
 **/testing/results/
 .directory
+**/.shipped-guides.json
+/design/build-ledger.lock
+/design/build-ledger.new

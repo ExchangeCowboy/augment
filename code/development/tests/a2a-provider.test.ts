@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {mkdirSync,writeFileSync,readFileSync,readdirSync,lstatSync,existsSync,chmodSync} from "node:fs";
 import {join} from "node:path";
 import {a2aFixture} from "./a2a-fixture.ts";
-import {isolatedCodexEnvironment,peerProvider} from "../../tools/a2a/provider.ts";
-import {runPeerTask} from "../../tools/a2a/runner.ts";
+import {isolatedCodexEnvironment,peerProvider} from "../../mods/a2a/tools/a2a/provider.ts";
+import {runPeerTask} from "../../mods/a2a/tools/a2a/runner.ts";
 test("actual peer provider subprocess receives only task context, disables native capabilities and fails native requests",{skip:process.platform==="win32"},async()=>{
  const f=a2aFixture(),owner=join(f.roots[0],"codex"),capture=join(f.roots[0],"wire.jsonl"),executable=join(f.roots[0],"codex-fixture");mkdirSync(owner);
  writeFileSync(join(owner,"AGENTS.md"),"PRIVATE_OWNER_SENTINEL");writeFileSync(join(owner,"config.toml"),'developer_instructions="PRIVATE_OWNER_SENTINEL"');
