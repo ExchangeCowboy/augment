@@ -20,7 +20,7 @@ def sha(path):
 
 def excluded(relative):
     parts = relative.parts
-    return (parts[:2] in [("app", "runtime"), ("app", "logs"), ("app", "temp")]
+    return (relative.name == '.shipped-guides.json' or parts[:2] in [("app", "runtime"), ("app", "logs"), ("app", "temp")]
             or parts[:2] == ("config", "webui-auth")
             or parts[:2] == ("config", "custom-api.key")
             or any(p in {"__pycache__", ".revisions", "revisions"} for p in parts))

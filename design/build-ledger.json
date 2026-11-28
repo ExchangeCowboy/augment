@@ -266,6 +266,11 @@
       "build": 22,
       "reason": "Withheld before distribution: owner added explicit runtime-owned destination/start, copy/verification activity and completion/failure visibility during local acceptance. Foreground/default-path correction passed; expanded visible-status payload uses the next immutable Build23. Original binding/archive retained.",
       "candidateArchiveSha256": "8ad5f83659b7b80ca020a85154363c7d5876f29cb1aed146bafcea321cc2b2b2"
+    },
+    {
+      "build": 28,
+      "reason": "Withheld before publication: optional native dependency build outputs contained build-machine paths. The next build excludes those local acceleration outputs and retains portable SSH2 crypto.",
+      "candidateArchiveSha256": "7492ed7a65516a1c5ccf9e7cc36c6e72e0400b36d0be93b3d9d78d3b9d06c964"
     }
   ],
   "supersededInitialBranding": {

@@ -25,7 +25,7 @@ def inputs(workspace):
     for folder in FOLDERS:
         for p in (workspace / 'code' / folder).rglob('*'):
             rel = p.relative_to(workspace / 'code')
-            if ('node_modules' in rel.parts or any(x in rel.parts for x in ('__pycache__', '.revisions', 'revisions'))
+            if (p.name == '.shipped-guides.json' or 'node_modules' in rel.parts or any(x in rel.parts for x in ('__pycache__', '.revisions', 'revisions'))
                     or rel.parts[:2] in (('app', 'runtime'), ('app', 'logs'), ('app', 'temp'), ('config', 'webui-auth'))
                     or str(rel) in ('app/build-info.json', 'config/custom-api.key')):
                 continue

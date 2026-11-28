@@ -8,7 +8,7 @@ import {modDataDirectory} from './mod-data.ts';
 
 /** Defaults are code, never another root's bootstrapped login material. */
 export function packageInputAllowed(path:string):boolean {
-  return !/[\\/](?:node_modules|__pycache__|\.revisions|revisions|logs|temp|webui-auth|custom-api\.key)(?:[\\/]|$)/.test(path);
+  return !/[\\/](?:node_modules|__pycache__|\.revisions|revisions|logs|temp|webui-auth|custom-api\.key|\.shipped-guides\.json)(?:[\\/]|$)/.test(path);
 }
 
 /** Copy belongings, not old engine code. Missing optional directories are normal. */

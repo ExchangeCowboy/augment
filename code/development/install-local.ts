@@ -32,7 +32,10 @@ for (const [path,entry] of Object.entries(lock.packages) as [string,{dev?:boolea
     // npm records all native platform variants, but installs only this host's.
     try { await access(join(source,path)); }
     catch(error) { if(entry.optional && (error as NodeJS.ErrnoException).code==='ENOENT')continue;throw error; }
-    await cp(join(source,path),join(stage,"app",path),{recursive:true});
+    await cp(join(source,path),join(stage,"app",path),{recursive:true,filter:entry=>{
+      const relative=entry.slice(source.length+1).replaceAll("\\","/");
+      return !["node_modules/cpu-features/build","node_modules/ssh2/lib/protocol/crypto/build","node_modules/ssh2/test"].some(prefix=>relative===prefix||relative.startsWith(prefix+"/"));
+    }});
   }
 }
 await preserveInstallation(target,stage);
