@@ -15,7 +15,7 @@ See [installer contract](../../../design/INSTALLER.md).
 
 ## Build, pin and exercise
 
-The commands below are available test tools, not a mandatory checklist for every update. Follow [the development workflow](../../../design/SELF-DEVELOPMENT.md): retain package integrity/privacy checks and verify published bytes, but exercise only affected behavior on the final package. Run broad installer fresh/update/repeat and failure-path checks when installer/update/dependency/state-preservation paths change, a concrete concern warrants them, or a numbered GitHub release requires them. Reuse unchanged results; do not repeat the same suite on unnumbered and numbered copies.
+The commands below are available test tools, not a mandatory checklist for every update. Follow [the development workflow](../../../design/SELF-DEVELOPMENT.md) and [accepted-build pipeline](../../../design/PIPELINE.md): retain package integrity/privacy checks and verify published bytes, but exercise only affected behavior on the final package. Run broad installer fresh/update/repeat and failure-path checks when installer/update/dependency/state-preservation paths change or a concrete concern warrants them, not just because a Linux preview is published. Reuse unchanged results; do not repeat the same suite on unnumbered and numbered copies.
 
 Distributed builds require an explicit committed-source reservation in the
 [global build ledger](../../../design/BUILD-VERSIONING.md). Pass `--ledger` and

@@ -105,12 +105,14 @@ sibling-data layout. Normal installed runs use the installation root. Old
 The development workspace contains `code/`, `design/`, `testing/` and the
 generated `augment/` product. `code/` remains the source npm root; do development
 there, not in generated `augment/`. Use focused local checks while building and
-full checks before a numbered release. Run `npm run install:local` only when a
+select affected checks before publication, reusing unchanged evidence rather than
+automatically repeating broad suites. Run `npm run install:local` only when a
 generated installation is needed. Packages contain runtime files, not development
 tests. Source rollback uses Git.
 
-The owner's designated development machines are disposable: copy changed code,
-restart Augment and leave testing to the owner. No guest-state backups or
+The owner's designated development machines are disposable: deliver accepted
+builds through the customer installer and leave feature/model testing to the owner.
+Never force-close owner sessions to bypass installer safeguards. No guest-state backups or
 preservation checks are needed. This exception does not apply to distributed
 installers or other users' settings, history or credentials.
 
