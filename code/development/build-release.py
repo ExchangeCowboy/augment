@@ -27,6 +27,13 @@ def excluded(relative):
             or any(p in {"__pycache__", ".revisions", "revisions"} for p in parts))
 
 
+def public_metadata(member):
+    # Build-account names/IDs are not runtime inputs or public attribution.
+    member.uid = member.gid = 0
+    member.uname = member.gname = ''
+    return member
+
+
 def build(workspace, output, ledger=None, build_id=None):
     source, installed = workspace / "code", workspace / "augment"
     if (ledger is None) != (build_id is None):
@@ -96,8 +103,8 @@ def build(workspace, output, ledger=None, build_id=None):
     (output / "source-manifest.json").write_text(json.dumps(source_manifest, indent=2) + "\n")
     archive = output / "release.tar.gz"
     with tarfile.open(archive, "w:gz") as tar:
-        tar.add(stage, arcname="augment")
-        tar.add(output / "manifest.json", arcname="manifest.json")
+        tar.add(stage, arcname="augment", filter=public_metadata)
+        tar.add(output / "manifest.json", arcname="manifest.json", filter=public_metadata)
     digest = sha(archive)
     (output / "release.sha256").write_text(digest + "  release.tar.gz\n")
     print(json.dumps({"release": str(archive), "sha256": digest, "files": len(manifest),

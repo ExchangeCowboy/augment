@@ -287,6 +287,11 @@
       "build": 28,
       "reason": "Withheld before publication: optional native dependency build outputs contained build-machine paths. The next build excludes those local acceleration outputs and retains portable SSH2 crypto.",
       "candidateArchiveSha256": "7492ed7a65516a1c5ccf9e7cc36c6e72e0400b36d0be93b3d9d78d3b9d06c964"
+    },
+    {
+      "build": 30,
+      "reason": "Withheld before publication during final archive metadata review. The next build normalizes build-account ownership metadata; original candidate and reservation retained.",
+      "candidateArchiveSha256": "8b952d30035fe812f9ea4fce7371c6ed2e582cc1b25cd8709046858553027ea8"
     }
   ],
   "supersededInitialBranding": {

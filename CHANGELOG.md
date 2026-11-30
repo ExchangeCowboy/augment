@@ -2,13 +2,19 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
-## Build 30 — Linux preview
+## Build 31 — Linux preview
+
+- Normalizes archive ownership metadata so build-account names/IDs are not distributed.
 
 - Ordinary packaging now screens actual runtime dependencies and state/content before archiving; local paths/build outputs refuse packaging, and upstream exceptions require exact lock-SRI byte comparison.
 - Exact-artifact promotion requires the tested archive hash, affected-check outcomes, contextual privacy review and public patch notes. Failed candidates cannot pass promotion; accepted bytes are uploaded without rebuilding and downloaded back for verification.
 - Development deliveries use the customer installer. GitHub is the single authoritative source history; focused prepublication test review replaces automatic repeated unchanged matrices.
 - Added this supported historical patch-note backfill.
 - Known limits: content screening is not complete privacy detection; contextual review remains required. Live-model quality, other platforms and actual service boot/logout are not established by pipeline tests. Existing update recovery and authenticity mechanisms are unchanged.
+
+## Build 30 — withheld, not released
+
+- Pipeline candidate withheld during final archive metadata review. Build31 normalizes build-account ownership metadata; the original reservation and candidate bytes are retained.
 
 ## Build 29 — first public Linux preview
 

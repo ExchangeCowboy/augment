@@ -95,6 +95,26 @@ class Pipeline(unittest.TestCase):
         with patch('package_audit.urllib.request.urlopen', return_value=io.BytesIO(blob + b'changed')), self.assertRaisesRegex(ValueError, 'integrity mismatch'):
             audit_tree(self.stage, self.lock)
 
+    def test_archive_metadata_normalized_and_unreviewed_owners_refused(self):
+        spec = importlib.util.spec_from_file_location('build_release', Path(__file__).resolve().parents[1] / 'build-release.py')
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        member = tarfile.TarInfo('synthetic.txt')
+        member.uid, member.gid = 1234, 5678
+        member.uname, member.gname = 'synthetic-builder', 'synthetic-group'
+        normalized = builder.public_metadata(member)
+        self.assertEqual((normalized.uid, normalized.gid, normalized.uname, normalized.gname), (0, 0, '', ''))
+        archive, review = self.fixture()
+        changed = self.root / 'metadata.tar.gz'
+        with tarfile.open(archive) as original, tarfile.open(changed, 'w:gz') as output:
+            for item in original.getmembers():
+                value = original.extractfile(item).read()
+                item.uname = 'synthetic-builder'
+                output.addfile(item, io.BytesIO(value))
+        review['archiveSha256'] = hashlib.sha256(changed.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, 'build-account metadata'):
+            accepted(changed, review)
+
     def test_rejects_manifest_tampering(self):
         archive, review = self.fixture()
         # Write a separate archive retaining reviewed metadata but changed code.

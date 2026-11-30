@@ -29,6 +29,8 @@ def accepted(archive, review):
         for member in package.getmembers():
             if member.name.startswith('/') or '..' in Path(member.name).parts or not (member.isfile() or member.isdir()):
                 raise ValueError('Unsafe package member')
+            if member.uid != 0 or member.gid != 0 or member.uname or member.gname:
+                raise ValueError('Package contains build-account metadata')
         stamp = json.load(package.extractfile('augment/app/build-info.json'))
         manifest = json.load(package.extractfile('manifest.json'))
         names = set()
