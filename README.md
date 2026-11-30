@@ -63,7 +63,7 @@ npm run check
 npm run demo
 ```
 
-See [AGENTS.md](AGENTS.md) and [release checks](design/VERIFICATION.md). The public source snapshot preserves the existing GitHub history, while private development/support history and generated results stay out of distribution. Offline fixtures verify plumbing, not live-model quality or account entitlement.
+See [patch notes](CHANGELOG.md), [the build pipeline](design/PIPELINE.md), [AGENTS.md](AGENTS.md) and [release checks](design/VERIFICATION.md). The public source snapshot preserves the existing GitHub history, while private development/support history and generated results stay out of distribution. Offline fixtures verify plumbing, not live-model quality or account entitlement.
 
 ## License and attribution
 
