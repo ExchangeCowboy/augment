@@ -12,6 +12,7 @@ import tarfile
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_identity import identity
+from package_audit import audit_tree
 
 
 def sha(path):
@@ -76,6 +77,10 @@ def build(workspace, output, ledger=None, build_id=None):
                 shutil.copy2(path, target)
     if metadata:
         (stage / 'app/build-info.json').write_text(json.dumps(metadata, indent=2) + '\n')
+    # Ordinary packaging fails before an archive can be promoted. Include actual
+    # dependencies, not only source/defaults. Keep the report outside the payload.
+    audit = audit_tree(stage, source / 'package-lock.json')
+    (output / 'package-content-review.json').write_text(json.dumps(audit, indent=2) + '\n')
     manifest = []
     for path in sorted(stage.rglob("*")):
         if not path.is_file():

@@ -1,14 +1,12 @@
-# Augment v1 · Build 29
+# Augment v1 · Build 30
 
-Public Linux installer candidate, under active development; the build label is not production endorsement.
+Linux preview; under active development, not production endorsement.
 
-- Includes the current terminal composer, native selection/paste, serialized interruptible owner turns and persistent display names.
-- Retains remember/Dream, custom skill learning, optional mods, access levels, backup/restore and model configuration.
-- Adds a public GitHub HTTPS entry point reusing the native consent/configuration/update pipeline and SHA256-pinned runtime archive.
-- Fresh installs use stock defaults with no configured provider, owner identity, credentials, conversation history or local acceptance output.
+- Ordinary packaging screens actual runtime/dependency contents before archiving, including state paths, token/key shapes and local build paths. Upstream explanations require exact public lock-SRI-verified bytes; contextual privacy review remains required.
+- Exact-artifact promotion requires passing affected-check evidence, review of reused unchanged evidence, contextual privacy approval and public patch notes. It never rebuilds accepted packages and verifies published downloads.
+- Completed development deliveries use the customer installer. GitHub is the single source history; prepublication checks follow affected behavior instead of automatic repeated unchanged matrices.
+- Supported historical patch notes are backfilled in CHANGELOG.md, explicitly distinguishing withheld/prepared candidates from deliveries and public releases.
 
-Linux x64 and offline fixtures are the tested release scope. Live provider authentication/model quality, arm64, Windows and native service boot/logout are separate acceptance. The global ledger preserves earlier reservations, including withheld builds; they are not retroactively public releases.
-
-Optional local native SSH acceleration outputs and upstream test keys are not bundled; the portable SSH2 implementation remains available.
+Known limits: screening is not exhaustive privacy detection. Linux x64/offline fixtures are the checked scope; live-model quality, arm64, Windows and actual service boot/logout remain separate. Existing update recovery and authenticity mechanisms are unchanged.
 
 Apache License 2.0; see NOTICE for attribution.

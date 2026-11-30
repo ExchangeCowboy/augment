@@ -15,9 +15,9 @@
 - Reuse existing build/deployment helpers. Do not create per-task verifier scripts, contracts or reports unless existing tooling cannot perform the needed action.
 
 ## Disposable development test installations
-- Copy changed code to the test installations and run `augment restart` on each machine.
-- Update the downloadable LAN installer with every completed code update as well. Exercise affected installed behavior locally and verify published bytes. This standing requirement does not authorize a numbered GitHub release.
-- Installer refresh is not installer requalification. Run broad fresh/update/repeat, rollback, dependency and preservation checks only when those paths change, a concrete concern warrants them, or a numbered GitHub release requires them. Keep normal package integrity/privacy checks.
+- Deliver completed development builds through the customer installer, not code-copy shortcuts. Fast source iterations remain local until a delivery checkpoint.
+- Update the downloadable LAN installer with every completed code update as well. Exercise affected installed behavior locally and verify published bytes. Publish accepted distributable builds through the Linux preview policy below.
+- Installer refresh is not installer requalification. Run broad fresh/update/repeat, rollback, dependency and preservation checks only when those paths change, a concrete concern warrants them or a concrete change-specific publication risk requires them. Keep normal package integrity/privacy checks.
 - One delivery owner performs and records exact target readback. A parent checks that evidence and any specific concern; it does not routinely rerun the same tests, guest hashes or full artifact downloads. Missing or inconsistent evidence requires a targeted check, not automatic acceptance.
 - The owner tests there. No remote startup, feature, browser, model or package tests, whole-tree comparisons, database inventories or state backups.
 - Loss of these test installations, including settings, passwords and history, is accepted. This does not apply to other users or machines.
@@ -25,8 +25,8 @@
 - Documentation/workflow-only changes do not trigger a build, installer refresh or guest update, including edits to the packaged development guide. Include that guide in the next normal code delivery; do not rebind an existing build.
 
 ## Numbered GitHub releases
-- Publish only when the owner requests it. A code push or test-host update is not a release.
-- Run `npm test`, `npm run check` and the offline demo against the candidate. Keep useful existing tests.
+- Publish every accepted distributable build as a GitHub Linux preview using the exact tested archive; never publish failed candidates. Source-only iterations need not allocate a build.
+- Before publication, review the changes and select affected checks, integrations and package risks. Record actual outcomes and reusable unchanged evidence; do not mechanically repeat full suites or unchanged matrices.
 - Build and test the actual install package using [the release checklist](design/VERIFICATION.md). Reuse results for unchanged code; rerun checks affected by fixes.
 - Protect real users' data in installer/update tests. Disposable guests do not waive product correctness.
 - Check outgoing code, docs, history and packages for secrets and private data before sending them, even to private GitHub.

@@ -1,0 +1,154 @@
+# Patch notes
+
+Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
+
+## Build 30 — Linux preview
+
+- Ordinary packaging now screens actual runtime dependencies and state/content before archiving; local paths/build outputs refuse packaging, and upstream exceptions require exact lock-SRI byte comparison.
+- Exact-artifact promotion requires the tested archive hash, affected-check outcomes, contextual privacy review and public patch notes. Failed candidates cannot pass promotion; accepted bytes are uploaded without rebuilding and downloaded back for verification.
+- Development deliveries use the customer installer. GitHub is the single authoritative source history; focused prepublication test review replaces automatic repeated unchanged matrices.
+- Added this supported historical patch-note backfill.
+- Known limits: content screening is not complete privacy detection; contextual review remains required. Live-model quality, other platforms and actual service boot/logout are not established by pipeline tests. Existing update recovery and authenticity mechanisms are unchanged.
+
+## Build 29 — first public Linux preview
+
+- Public HTTPS installer reuses native consent/configuration/update handling and the checksum-pinned archive.
+- Excludes optional local native SSH build outputs and upstream SSH test keys while retaining portable SSH support.
+- Includes terminal composition, interruption/steering and persistent display-name work from Build27; stock defaults contain no configured provider or owner data.
+- Public-checkout integration repairs covered communication-path checks, graceful maintenance shutdown, fixtures/types and notices.
+- Linux x64/offline acceptance only; no universal model, arm64, Windows or boot/logout claim.
+
+## Build 28 — withheld, not released
+
+- Public-installer candidate withheld after dependency build-machine paths were found. Corrected packaging shipped in Build29. Reservation retained.
+
+## Build 27 — development delivery
+
+- Bracketed multiline paste stays editable/unsent; Enter sends once and distinctly encoded Shift+Enter adds a newline.
+- Restores native output selection/copy and terminal scrollback; Escape stops without closing and submitted follow-ups steer serialized work with completed-action context retained.
+- Adds persistent `agent_name` override and onboarding population without overwriting an explicit choice.
+- Client-specific key encoding and unbracketed paste remain terminal-dependent; cancellation is not rollback of completed side effects.
+
+## Build 26 — development delivery
+
+- Refined provider-first radio configuration, existing-config versus reauthentication choice and discovered model radio options; cancellation restores terminal state.
+
+## Build 25 — development delivery
+
+- Model-only changes reuse existing provider configuration and credentials rather than repeating full setup.
+- Leading numbered menu superseded by Build26's provider-first radio flow.
+
+## Build 24 — development delivery
+
+- Lists actual installed Codex model catalog IDs, saves exact model selection and displays the configured ID rather than claiming a resolved backend from `auto`.
+- Clarifies uncached versus unknown usage counters and avoids stale totals after correction retry failure; stable-prefix ordering improved without a measured cache-savings claim.
+
+## Build 23 — development delivery
+
+- Fixes foreground terminal job control for self-backup, default destination grants and operation-specific admission errors.
+- Adds runtime-owned destination, copy/verification progress and completion/failure visibility.
+
+## Build 22 — withheld, not released
+
+- Foreground-safe backup candidate superseded before distribution when explicit operation progress/outcome visibility was added for Build23.
+
+## Build 21 — development delivery
+
+- Corrects backup/restore admission record writes through interrupted and full-disk writes.
+- Retains whole-installation recovery and standardized lowercase mod data paths from Build20.
+
+## Build 20 — development delivery, superseded
+
+- Adds whole-installation backup, owner-confirmed restore and agent backup guidance/tooling.
+- Standardizes `mods/` and `data/<modname>/` layout. Build21 superseded it with atomic admission-record handling.
+
+## Build 19 — development delivery
+
+- Durable per-conversation skill-review coverage, oldest-first bounded draining and quiet-time review of pending work after ten decisions or fifteen seconds quiet.
+- Keeps unfinished review work across cancellation/close/restart and resumes on next launch; valid empty reviews do not repeat endlessly.
+- Retains originating-chat change evidence; cannot reconstruct evidence never journaled by older builds.
+
+## Build 18 — development delivery
+
+- Automatic custom-skill learning/review, independent foreground/background settings, originating-chat change receipts and personal-name TUI display.
+- Collision-safe custom skill package migration and preserved supporting files. Review timeout/startup failures report honestly.
+- Initial review continuity limitations were corrected in Build19.
+
+## Build 17 — withheld, not released
+
+- Automatic-skill candidate withheld because review deadlines were mistaken for owner preemption; corrected in Build18.
+
+## Build 16 — development delivery
+
+- Password-vault permits private-LAN HTTP without an extra toggle and gives bounded actionable errors. HTTPS trust checks and no redirect credential forwarding remain.
+
+## Build 15 — development delivery
+
+- Automatically pins first-use SSH host keys. Changed keys stop before authentication and report both fingerprints.
+- Owner-confirmed, revision-bound SSH reset removes only the selected credential/endpoint pin before private re-enrollment; cancellation preserves state.
+
+## Build 14 — withheld, not released
+
+- Accept-new SSH candidate superseded before distribution when scoped owner-approved mismatch recovery was added for Build15.
+
+## Build 13 — development delivery
+
+- Real password-vault SSH commands using runtime-only password authentication, persistent host pins, bounded output/status and cancellation without replay.
+- Initial human first-use trust confirmation superseded by Build15.
+
+## Build 12 — development delivery
+
+- Malformed owner skills no longer lock all conversation/discovery. Invalid documents receive exact-file diagnostics; explicit loads remain strict and ordinary permitted repairs stay usable.
+
+## Build 11 — development delivery
+
+- Optional encrypted per-agent password vault with private terminal entry, metadata operations, protected agent teaching/update and directional management.
+- HTTP Basic/form handling and runtime-owned authenticated Proxmox session continuation. No browser credential injection or WebUI private-entry claim.
+
+## Build 10 — development delivery
+
+- Terminal history navigation during active turns, draft/reading-position preservation and follow-latest controls.
+- Reusable learned skills persist across processes; diagnostics included, off by default. Later Build27 changes supersede original selection/scrollback controls.
+
+## Build 9 — prepared, distribution not established
+
+- Corrects diagnostics selection of interrupted runs after restart, outstanding-span cleanup and protection of active recording.
+- Retained evidence establishes preparation; first confirmed combined delivery is Build10. No separate release is invented.
+
+## Build 8 — withheld, not released
+
+- Initial optional diagnostics recorder candidate withheld after failure-report selection chose a healthy restart instead of the interrupted run.
+
+## Build 7 — development delivery
+
+- Confirmed timezone settings, typed persistent Remember message/conversation IDs and unrestricted Level5 within ordinary OS-account privileges.
+- Levels1–4 retain their guards. Incompatible legacy memory refuses rather than being silently deleted; no legacy-ID mapping promised.
+
+## Build 6 — withheld, not released
+
+- Corrected full-account access prose; withheld when an additional editor deny list was found. Fully coherent Level5 consumers shipped in Build7.
+
+## Build 5 — withheld, not released
+
+- Full-account Level5 candidate withheld after final stock comments still described an obsolete universal protection policy.
+
+## Build 4 — prepared, superseded before deployment
+
+- Corrects persistent already-admitted owner-message identity through native WebUI handoff; prepared payload superseded by the combined Build7 delivery.
+
+## Build 3 — rejected, not released
+
+- Corrects installed Clock dependency resolution; rejected after WebUI persistence exposed duplicated owner-message identity. Corrected in Build4.
+
+## Build 2 — rejected, not released
+
+- Timezone and typed Remember-ID candidate rejected because installed sibling-mod dependency resolution failed.
+
+## Build 1 — development delivery
+
+- Persisted build identity shared by startup/help/version and owner-local version dispatch without provider authentication or live source Git.
+- Source/dev and unstamped installations remain visibly unassigned/unknown. Initial Alpha label was explicitly corrected to `v1 Build 1`; original provenance retained, not a new allocation.
+
+## Before Build 1
+
+Retained history supports prior mod, installer, access-level and structured-tool work, but no reliable one-to-one global build identity exists here. No numbered retrospective notes or releases are invented for those packages.

@@ -12,7 +12,8 @@ TOP = ('package.json', 'package-lock.json', 'INSTALLATION.md', 'augment.cmd', 's
        'install.cmd', 'install.ps1', 'install-command.ps1', 'install.sh', 'installation.toml')
 PACKAGING = ('development/build_identity.py', 'development/build-release.py',
              'development/install-local.ts', 'development/distribution/prepare.py',
-             'development/distribution/bootstrap.sh', 'development/distribution/serve.py')
+             'development/distribution/bootstrap.sh', 'development/distribution/serve.py',
+             'development/package_audit.py', 'development/distribution/promote.py')
 
 
 def sha(path):
