@@ -2,7 +2,7 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
-## Build 32 — Linux preview candidate
+## Build 32 — Linux preview
 
 - Adds optional default-off Password vault Lite: separate structured `vault-add`, `vault-find`, `vault-delete`, `vault-ssh-exec` and owner-local `vault-ssh-reset` tools over the existing encrypted store.
 - Validates SSH host/type/name/port before private username/password entry. Exact revision references and runtime deletion/reset readback preserve target/version checks.
