@@ -15,6 +15,7 @@ import "./linux-bootstrap.test.ts";
 import "./uninstall.test.ts";
 import "./linux-service.test.ts";
 import "./mods.test.ts";
+import "./password-vault-lite.test.ts";
 import "./web-mod.test.ts";
 
 import "./webui-reveal.test.ts";

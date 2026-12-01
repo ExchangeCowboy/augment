@@ -1,0 +1,6 @@
+Id="password-vault-lite"
+FriendlyName="Password vault Lite"
+FriendlyDescription="Alternative SSH/add/find/delete interface over the existing encrypted password vault. Disable Password vault before enabling; restart required."
+AugmentVersion="1.0"
+Tools=true
+Skills=true

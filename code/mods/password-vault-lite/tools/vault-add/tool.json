@@ -1,0 +1,41 @@
+{
+  "name": "vault-add",
+  "description": "Store an SSH login via the private terminal username/password form. Example: {\"type\":\"ssh\",\"friendlyname\":\"Fixture\",\"host\":\"fixture.invalid\",\"port\":22}. Never supply username, password, id or revision.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "type": {
+        "type": "string",
+        "enum": [
+          "ssh"
+        ]
+      },
+      "friendlyname": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "host": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253
+      },
+      "port": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+      }
+    },
+    "required": [
+      "type",
+      "friendlyname",
+      "host",
+      "port"
+    ]
+  },
+  "entry": "vault-add.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

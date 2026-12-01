@@ -9,6 +9,9 @@ import { legacyToolNames } from "./tool-aliases.ts";
 import type { Entry } from "./types.ts";
 import { parseSkill } from "./skills.ts";
 
+export const VAULT_INTERFACE_CONFLICT='Password vault and Password vault Lite are alternative interfaces. Disable one before enabling the other, or switch both in augment mods; restart required. Nothing was saved.';
+const vaultConflict=(choices:Record<string,boolean>)=>choices['password-vault']===true&&choices['password-vault-lite']===true;
+const vaultAdapter=(id:string)=>id==='password-vault'||id==='password-vault-lite';
 const ID=/^[a-z][a-z0-9-]{0,62}$/;
 const WIDGET_ID=/^[a-z][a-z0-9-]{0,62}$/;
 const MAX_PACKAGES=128,MAX_MANIFEST=64_000,MAX_WIDGETS=32;
@@ -87,7 +90,7 @@ export class ModRegistry{
   }
   const choices=this.readChoices();let changed=!existsSync(this.configFile);for(const item of this.packages)if(item.manifest&&!item.error&&choices[item.id]===undefined){choices[item.id]=this.defaultEnabled(item.id,configDirectory);changed=true;}
   if(changed&&!options.readOnly)this.writeChoices(choices);
-  for(const item of this.packages)if(item.manifest&&!item.error&&choices[item.id]===true){item.running=true;this.running.add(item.id);}
+  for(const item of this.packages)if(item.manifest&&!item.error&&choices[item.id]===true&&!(vaultConflict(choices)&&vaultAdapter(item.id))){item.running=true;this.running.add(item.id);}
  }
  private defaultEnabled(id:string,configDirectory=join(this.configFile,"..")):boolean {
   if(id==="skill-management")return false;
@@ -136,7 +139,7 @@ export class ModRegistry{
   mkdirSync(join(this.configFile,".."),{recursive:true});
   writeFileSync(temp,content,{flag:"wx",mode:0o600});renameSync(temp,this.configFile);
  }
- statuses():ModStatus[]{const choices=this.readChoices();return this.packages.map(item=>{const manifest=item.manifest,desired=manifest&&!item.error?(choices[item.id]??this.defaultEnabled(item.id)):false;return{id:item.id,friendlyName:manifest?.FriendlyName??item.id,friendlyDescription:manifest?.FriendlyDescription??"Invalid mod package.",augmentVersion:manifest?.AugmentVersion??null,version:manifest?.Version??null,components:{skills:manifest?.Skills??false,tools:manifest?.Tools??false,widgets:manifest?.Widgets??false},desired,running:item.running,pendingRestart:desired!==item.running,error:item.error??null};});}
+ statuses():ModStatus[]{const choices=this.readChoices();return this.packages.map(item=>{const manifest=item.manifest,desired=manifest&&!item.error?(choices[item.id]??this.defaultEnabled(item.id)):false;return{id:item.id,friendlyName:manifest?.FriendlyName??item.id,friendlyDescription:manifest?.FriendlyDescription??"Invalid mod package.",augmentVersion:manifest?.AugmentVersion??null,version:manifest?.Version??null,components:{skills:manifest?.Skills??false,tools:manifest?.Tools??false,widgets:manifest?.Widgets??false},desired,running:item.running,pendingRestart:desired!==item.running,error:item.error??(vaultConflict(choices)&&vaultAdapter(item.id)?VAULT_INTERFACE_CONFLICT:null)};});}
  async setEnabled(id:string,enabled:boolean):Promise<ModStatus[]>{return this.setChoices({[id]:enabled});}
  /** Single atomic save shared by Admin and the terminal checklist. Running state stays frozen. */
  async setChoices(changes:Record<string,boolean>,expected?:Record<string,boolean>):Promise<ModStatus[]>{
@@ -146,7 +149,7 @@ export class ModRegistry{
    const item=this.packages.find(entry=>entry.id===id);if(!item?.manifest||item.error)throw Error("Unknown or invalid mod package.");
    if(expected&&(choices[id]??this.defaultEnabled(id))!==expected[id])throw Error("Mod choices changed while the menu was open. Reopen augment mods; nothing was saved.");
   }
-  Object.assign(choices,changes);this.writeChoices(choices);return this.statuses();
+  Object.assign(choices,changes);if(vaultConflict(choices))throw Error(VAULT_INTERFACE_CONFLICT);this.writeChoices(choices);return this.statuses();
  }
  async beforeTurn(tools:Tools,query:string):Promise<Entry[]>{
   const entries:Entry[]=[];

@@ -1,0 +1,48 @@
+{
+  "name": "vault-ssh-exec",
+  "description": "Use a selected SSH login without exposing its password. Example: {\"reference\":{\"id\":\"copy-from-find\",\"revision\":1},\"command\":\"hostname\",\"timeout_ms\":30000}. Reuses run-command access safeguards and accept-new host pins. Changed keys reject before authentication; never replay uncertain commands.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "reference": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ]
+      },
+      "command": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16000
+      },
+      "timeout_ms": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 120000
+      }
+    },
+    "required": [
+      "reference",
+      "command"
+    ]
+  },
+  "entry": "vault-ssh-exec.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

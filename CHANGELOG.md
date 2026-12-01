@@ -2,6 +2,15 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 32 — Linux preview candidate
+
+- Adds optional default-off Password vault Lite: separate structured `vault-add`, `vault-find`, `vault-delete`, `vault-ssh-exec` and owner-local `vault-ssh-reset` tools over the existing encrypted store.
+- Validates SSH host/type/name/port before private username/password entry. Exact revision references and runtime deletion/reset readback preserve target/version checks.
+- Invalid Lite provider/schema calls now carry actionable secret-free field/syntax feedback into correction requests and existing diagnostics, not just handler errors.
+- Enforces explicit restart-only choice between the original and Lite interfaces without model-based switching. The original HTTP/teaching interface remains available; both share stored credentials and host pins.
+- No new semantic recovery breaker or decision/time cap. Offline fixtures exercise a long error sequence, real controlling-terminal private entry and actual synthetic SSH, including changed-key rejection and owner-confirmed recovery.
+- Known limits: offline fixtures do not establish live-model reliability or learned workflow reproducibility. Live provider acceptance remains separate. No new HTTP/teaching Lite adapters or new credential store.
+
 ## Build 31 — Linux preview
 
 - Normalizes archive ownership metadata so build-account names/IDs are not distributed.

@@ -7,7 +7,7 @@ export async function modsCommand(root:string,data:string):Promise<void>{
   const mods=new ModRegistry(join(root,"mods"),join(data,"config"),{readOnly:true});
   const statuses=mods.statuses();const io=new ConfigTerminal();
   try {
-    const choices=await io.checklist(statuses.map(row=>({id:row.id,label:row.friendlyName,description:row.friendlyDescription,enabled:row.desired,error:row.error})));
+    const choices=await io.checklist(statuses.map(row=>({id:row.id,label:row.friendlyName,description:row.friendlyDescription+(row.desired&&row.error?' '+row.error:''),enabled:row.desired,error:row.desired?null:row.error})));
     io.check();
     if(Object.keys(choices).length){await mods.setChoices(choices,Object.fromEntries(statuses.map(row=>[row.id,row.desired])));io.print("Mod choices saved. Restart Augment to apply; running sessions are unchanged.");}
     else io.print("No valid installed mods to save. Nothing changed.");

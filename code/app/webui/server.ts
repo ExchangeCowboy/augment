@@ -23,7 +23,7 @@ import { messageTime, timedHistory, type MessageTime } from './message-times.ts'
 import { parse as parseToml } from '../dependencies/toml.ts';
 import {widgetSettings,validateSettings} from './widget-settings.ts';
 import {effectSettings,validateEffects} from './effect-settings.ts';
-import {ModRegistry} from '../mods.ts';
+import {ModRegistry,VAULT_INTERFACE_CONFLICT} from '../mods.ts';
 import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
 
 export const DEFAULT_WEBUI_PORT=9007;
@@ -171,7 +171,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(path==='/api/admin'&&req.method==='GET'){send(res,200,{webui:true,port:Number(new URL(url).port),bind:network.bind,sessions:metadata.size,activeTurns:active.size,maxConcurrentTurns:MAX_ACTIVE,provider:config.provider.type??'codex',model:config.provider.model??null});return;}
    if(path==='/api/mods'){
     if(req.method==='GET'){send(res,200,{restartRequired:true,supportedAugmentVersions:['1.0'],mods:mods.statuses()});return;}
-    if(req.method==='POST'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='enabled,id'||typeof value.id!=='string'||typeof value.enabled!=='boolean')fail(400,'Expected mod id and enabled state');try{send(res,200,{restartRequired:true,supportedAugmentVersions:['1.0'],mods:await mods.setEnabled(value.id as string,value.enabled as boolean)});}catch{fail(400,'Unknown or invalid mod package');}return;}
+    if(req.method==='POST'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='enabled,id'||typeof value.id!=='string'||typeof value.enabled!=='boolean')fail(400,'Expected mod id and enabled state');try{send(res,200,{restartRequired:true,supportedAugmentVersions:['1.0'],mods:await mods.setEnabled(value.id as string,value.enabled as boolean)});}catch(error){fail(400,error instanceof Error&&error.message===VAULT_INTERFACE_CONFLICT?VAULT_INTERFACE_CONFLICT:'Unknown or invalid mod package');}return;}
    }
    if(path==='/api/mod-widgets'&&req.method==='GET'){send(res,200,{widgets:mods.widgets()});return;}
    if((path==='/api/backchatter'||path.startsWith('/api/backchatter?'))&&req.method==='GET'){

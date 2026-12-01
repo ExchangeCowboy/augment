@@ -1,0 +1,35 @@
+{
+  "name": "vault-find",
+  "description": "Find metadata only. No arguments lists all entries; query is a literal case-insensitive substring, exact friendlyname/target/username filters combine with AND. Example: {\"query\":\"Fixture\"}. Copy returned reference unchanged; many matches never select a winner.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "friendlyname": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "target": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "username": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      }
+    },
+    "required": []
+  },
+  "entry": "vault-find.ts",
+  "defaults": {
+    "enabled": true
+  }
+}

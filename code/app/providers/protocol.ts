@@ -1,6 +1,7 @@
 import type { Action, ProviderInput, ToolSpec, TokenUsage, ProviderTiming } from "../types.ts";
 import { readFile } from "node:fs/promises";
 import { safeDiagnosticError } from "../diagnostics.ts";
+import {argumentIssues,argumentFeedback} from '../tool-validation.ts';
 
 // Legacy reply-only compaction contract and direct fixture compatibility.
 export const ACTION_SCHEMA = {
@@ -83,7 +84,8 @@ export function actionSchema(tools: ToolSpec[]): Schema {
 }
 
 export class InvalidActionResponse extends Error {
-  constructor() { super("Provider returned an invalid action or tool arguments. This response executed no tool; earlier actions may have completed. Inspect tool results before retrying."); }
+  readonly feedback?:string;
+  constructor(feedback?:string) { super(feedback??"Provider returned an invalid action or tool arguments. This response executed no tool; earlier actions may have completed. Inspect tool results before retrying."); this.feedback=feedback; }
 }
 export function parseAction(text: string, tools?: ToolSpec[]): Action {
   let value: unknown;
@@ -94,13 +96,20 @@ export function parseAction(text: string, tools?: ToolSpec[]): Action {
   const wrapped = Object.hasOwn(value, "action");
   const action = wrapped ? value.action : value;
   if (!object(action)) throw new InvalidActionResponse();
-  if (wrapped && tools && !matches(value, actionSchema(tools))) throw new InvalidActionResponse();
+  if (tools && action.kind==='tool' && typeof action.tool==='string' && action.tool.startsWith('vault-')) {
+    const spec=tools.find(tool=>tool.name===action.tool);
+    if(spec){const issues=argumentIssues(decode(action.arguments,spec.parameters as Schema),spec.parameters as Schema);if(issues.length)throw new InvalidActionResponse(argumentFeedback(spec,issues));}
+  }
+  if (wrapped && tools && !matches(value, actionSchema(tools))) {
+    const spec=tools.find(tool=>tool.name===action.tool&&tool.name.startsWith('vault-'));
+    throw new InvalidActionResponse(spec?argumentFeedback(spec,['action: expected the advertised closed {action:{kind:"tool",tool,arguments}} envelope and required wire fields']):undefined);
+  }
   if (action.kind === "reply" && typeof action.message === "string" && action.message.trim()) return { kind: "reply", message: action.message };
   if (action.kind === "tool" && typeof action.tool === "string") {
     let args = action.arguments;
     if (tools) {
       const spec = tools.find(tool => tool.name === action.tool);
-      if (!wrapped || !spec || !object(args)) throw new InvalidActionResponse();
+      if (!wrapped || !spec || !object(args)) throw new InvalidActionResponse(spec&&spec.name.startsWith('vault-')?argumentFeedback(spec,['action: use {action:{kind:"tool",tool,arguments}} with object arguments']):undefined);
       args = decode(args, spec.parameters as Schema);
       if (!matches(args, spec.parameters as Schema)) throw new InvalidActionResponse();
     } else if (typeof args === "string") {
@@ -116,6 +125,7 @@ export function parseAction(text: string, tools?: ToolSpec[]): Action {
  */
 export async function correctedAction(input: ProviderInput, request: (input: ProviderInput) => Promise<Action>): Promise<Action> {
   const usages: TokenUsage[] = [], timings: ProviderTiming[] = [];
+  let correction='';
   for (let attempt = 0; ; attempt++) {
     input.signal?.throwIfAborted();
     const started=performance.now();input.diagnostics?.emit("provider_attempt_started",{attempt:attempt+1});
@@ -123,7 +133,7 @@ export async function correctedAction(input: ProviderInput, request: (input: Pro
     // Invalidate prior totals before a retry: a failed attempt may report no usage.
     if(attempt)input.onUsage?.({input:null,cachedInput:null,output:null});
     const current: ProviderInput = { ...input,
-      instructions: attempt ? input.instructions + "\n\n" + await readFile(new URL("../prompts/runtime/action-correction.md", import.meta.url), "utf8") : input.instructions,
+      instructions: attempt ? input.instructions + "\n\n" + await readFile(new URL("../prompts/runtime/action-correction.md", import.meta.url), "utf8") + '\n'+correction : input.instructions,
       onUsage: usage => {
         usages[attempt] = usage;
         const sum = (key: keyof TokenUsage) => usages.some(v => v[key] === null) ? null : usages.reduce((n, v) => n + v[key]!, 0);
@@ -139,7 +149,8 @@ export async function correctedAction(input: ProviderInput, request: (input: Pro
     catch (error) {
       input.diagnostics?.emit("provider_attempt_failed",{attempt:attempt+1,durationMs:performance.now()-started,error:safeDiagnosticError(error)});
       if (input.signal?.aborted || input.mode || !(error instanceof InvalidActionResponse) || attempt >= 2) throw error;
-      input.diagnostics?.emit("provider_correction",{attempt:attempt+1,reason:"invalid_action"});
+      if(error instanceof InvalidActionResponse)correction=error.message;
+      input.diagnostics?.emit("provider_correction",{attempt:attempt+1,reason:"invalid_action",...(error.feedback?{validationFeedback:error.feedback}:{})});
     }
   }
 }

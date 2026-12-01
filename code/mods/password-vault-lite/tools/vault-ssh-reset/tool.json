@@ -1,0 +1,49 @@
+{
+  "name": "vault-ssh-reset",
+  "description": "Owner-local changed-key recovery: deletes exactly this login and endpoint pin after private terminal confirmation. Example: {\"reference\":{\"id\":\"copy-from-mismatch\",\"revision\":1},\"old_fingerprint\":\"SHA256:copy-old\",\"new_fingerprint\":\"SHA256:copy-new\"}. No model approval flag. Then privately add a replacement.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "reference": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ]
+      },
+      "old_fingerprint": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "new_fingerprint": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "required": [
+      "reference",
+      "old_fingerprint",
+      "new_fingerprint"
+    ]
+  },
+  "entry": "vault-ssh-reset.ts",
+  "defaults": {
+    "enabled": true
+  }
+}
