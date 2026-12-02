@@ -133,7 +133,7 @@ export class Agent {
   }
   private async decide(provider: Provider): Promise<string> {
     const signal=this.signal;
-    const cancellable:Provider={next:async input=>{checkTurn(signal);const action=await provider.next({...input,signal});checkTurn(signal);return action;}};
+    const cancellable:Provider={next:async input=>{checkTurn(signal);const images=input.history.some(e=>e.images?.length)?await (await import("./webui/media.ts")).providerImages(this.tools.root,this.tools.sessionId,input.history):undefined;const action=await provider.next({...input,signal,...(images?{images}:{})});checkTurn(signal);return action;}};
     for (let step = 0; step <= this.maxSteps; step++) {
       checkTurn(signal);
       const decisionStarted=performance.now(),trace=this.tools.diagnosticTrace.child({decisionId:randomUUID()});this.tools.setDiagnosticTrace(trace);trace.emit("decision_started",{decision:step+1});
@@ -171,7 +171,7 @@ export class Agent {
       acknowledgeReceipts(this.tools.root,receipt);
       if (action.kind === "reply") {
         const message=this.onboarding.capture(action.message);
-        this.history.push({ role: "assistant", content: message });
+        this.history.push({ role: "assistant", content: message,...(action.images?.length?{images:action.images}:{}),...(action.files?.length?{files:action.files}:{}) });
         trace.emit("decision_completed",{decision:step+1,durationMs:performance.now()-decisionStarted,actionKind:"reply"});
         return message;
       }

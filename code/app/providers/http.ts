@@ -14,6 +14,7 @@ export class HttpProvider implements Provider {
     this.settings = parseConfig({ provider: { ...settings, type: "openai-compatible" } }).provider;
     this.harnesses = harnesses;
   }
+  async imageCapability(){return {supported:this.settings.vision===true,reason:this.settings.vision===true?"HTTP image_url transport explicitly enabled for configured model":"Image capability unknown/disabled: explicitly configure provider.vision=true only for a vision model"};}
   private key?: string;
   async ready(): Promise<void> {
     if(this.settings.api_key_file) {
@@ -30,6 +31,7 @@ export class HttpProvider implements Provider {
     return correctedAction(input, value => this.requestAction(value));
   }
   private async requestAction(input: ProviderInput): Promise<Action> {
+    if(input.images?.length&&!(await this.imageCapability()).supported)throw Error((await this.imageCapability()).reason);
     await this.ready();
     const memory = input.mode === "dream";
     const harness = memory ? this.harnesses.dreamHarness : input.mode === "compaction" ? this.harnesses.compactionHarness : this.harnesses.harness;
@@ -44,7 +46,7 @@ export class HttpProvider implements Provider {
       response = await fetch(this.settings.base_url!.replace(/\/$/, "") + "/chat/completions", {
         method: "POST", headers, redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(input.mode === "dream" ? input.timeoutMs ?? 300_000 : 120_000), ...(input.signal?[input.signal]:[])]),
         body: JSON.stringify({ model: this.settings.model, stream: false,
-          messages: [{ role: "user", content: prompt }],
+          messages: [{ role: "user", content: input.images?.length ? [{type:"text",text:prompt},...input.images.flatMap(image=>[{type:"text",text:`Image ${image.id}, conversation entry ${image.index}`},{type:"image_url",image_url:{url:`data:${image.mime};base64,${Buffer.from(image.bytes).toString("base64")}`}}])] : prompt }],
           response_format: { type: "json_schema", json_schema: { name: "augment_response", strict: true, schema } },
         }),
       });

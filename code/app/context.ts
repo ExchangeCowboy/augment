@@ -32,7 +32,7 @@ export class WorkingContext {
     return [
       ...(summary ? [{ role: "assistant" as const, content: JSON.stringify({ context_summary: summary, summarized_entries: through,
         ...(this.summaryGuidance ? { guidance: this.summaryGuidance } : {}) }) }] : []),
-      ...pinned.filter(entry => !recent.includes(entry)),
+      ...[...new Set([...pinned,...history.filter(entry=>entry.images?.length)])].filter(entry => !recent.includes(entry)),
       ...recent,
     ];
   }

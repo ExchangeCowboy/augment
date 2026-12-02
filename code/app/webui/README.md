@@ -49,11 +49,79 @@ Private vault entry still requires the supported interactive terminal form.
 Existing protected credential consumers are unchanged; this work does not add
 browser secret injection or permit entering passwords in chat.
 
+## Owned images, generated files and deletion
+
+`POST /api/sessions/:id/uploads` accepts exactly one multipart `image` file (or
+raw image bytes with an exact image Content-Type). Authentication and same-origin
+admission precede decoding. PNG/JPEG/WebP only: 8 MiB input and normalized output,
+8192px per side, 16 million pixels, no animation. Sharp fully decodes and
+normalizes to metadata-free PNG. Opaque UUIDs and private 0600 SQLite blobs live
+in `memory/webui/media.db`; nothing is published under static assets. Each
+conversation is bounded to 128 blobs/64 MiB; each draft/send to four images.
+
+Draft GET returns `revision`, `text`, `images` descriptors; POST takes the current
+revision, text and image-ID array. Native picker, clipboard and drop never send
+automatically. Preview/remove/fullview use authenticated owned media URLs.
+Sending takes `message`, `images` IDs and optional `draftRevision`, including an
+empty message for image-only input. Admission persists the real native Entry
+before inference and clears only the matching draft. Removing a draft image
+disposes its unreferenced upload. Explicit unreferenced media DELETE is supported;
+unattached uploads older than 24 hours are pruned on startup. Conversation deletion
+disposes all its media, including unpublished uploads and generated snapshots.
+
+Image admission requires image-capable native persistence (currently Remember).
+It returns 422 and retains the draft rather than silently accepting restart-lost
+images when Remember is disabled; the owner choice is never changed. Native
+memory saves immutable opaque image references alongside existing message IDs,
+not paths, image bytes or invented descriptions. Subsequent Agent turns, native
+reload and compaction retain those references and resolve the owned original
+pixels at the provider boundary. Missing bytes or cross-conversation references
+fail closed. Context accepts up to 32 image references, then explicitly refuses
+rather than silently dropping images.
+
+The HTTP adapter uses actual Chat Completions `image_url` data URLs plus labeled
+entry/opaque-ID associations. Since compatible services have no universal model
+capability catalog, `[provider] vision = true` is an explicit operator declaration
+for the configured model; absent/false is unsupported. Existing text-only request
+shape is unchanged. Codex uses native `model/list` selected-model `inputModalities`
+and native `turn/start` `{type:"image",url:"data:image/png;base64,…"}` inputs.
+Missing capability metadata fails closed. Neither adapter logs image contents,
+uses filename inference or falls back to another model/provider.
+
+The Agent can create output beneath
+`workspace/web-artifacts/<conversation-id>/`, then return full-line
+`MEDIA:/absolute/path` or `FILE:/absolute/path`. These are transport directives,
+not links to arbitrary files. Literal fenced code is preserved. The server pins
+Linux directory descriptors while descending with no-follow flags, rejects
+symlinks/hardlinks/nonregular/oversized files and out-of-root paths, and snapshots
+accepted bytes into the owned blob store. Allowed output types are the validated
+images above, UTF-8 text/CSV, parsed JSON and header-checked PDF. Nonimages are
+download-only, with nosniff/CSP/attachment disposition. Failed deliveries are
+explicitly unavailable; browsers never supply a filesystem path. Generated images
+also enter native history as owned image references for subsequent turns.
+
+`GET /api/sessions/:id/media/:opaque-id` is authenticated and conversation-scoped;
+`?download=1` requests attachment disposition. Images render inline with fullview;
+file cards download exact snapshotted bytes. Subsequent changes to a source output
+file do not change a previously delivered artifact.
+
+Conversation DELETE requires JSON `confirm` equal to the exact ID and current
+metadata `revision` and `draftRevision`. UI confirmation describes native memory
+consequences. Busy turns refuse deletion; archive still does not stop work.
+Deletion invokes the native persistence adapter's removal lifecycle, including
+Remember source/derived-memory tombstones and existing Dream/proposal cleanup,
+and removes review evidence, usage, drafts, blobs, output directory and metadata.
+External copies and already learned skills cannot be recalled. A durable deletion
+intent prevents resurrection if later cleanup fails; restart completes that exact
+pending intent before admitting requests. Unsupported removal adapters refuse
+rather than hiding metadata over a dangling native store.
+
 ## Remaining integration boundaries
 
 This increment is not complete browser/CLI configuration parity: provider/device
 setup/model discovery, Mods apply/reload orchestration, configured installer
-service topology, conversation deletion, image upload/provider vision input,
-image drafts/history and owned generated-file delivery require their native
-integration before a full WebUI delivery can be accepted. Do not infer support
-from static previews or add simulated controls/replies for those paths.
+service topology and protected waiting/input transport remain separate integration
+work. Offline byte/pixel transport and Chromium tests are not representative live
+vision-model reasoning acceptance. That needs independently authorized fixture
+credentials; never copy an owner's provider auth to a test root. Do not infer
+support from static previews or add simulated controls/replies for those paths.

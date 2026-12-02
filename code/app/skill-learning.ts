@@ -79,6 +79,7 @@ export function captureReview(tools:Tools,history:Entry[],session=tools.sessionI
   db.prepare('INSERT OR IGNORE INTO coverage(session) VALUES (?)').run(session);db.exec('COMMIT');
  }catch(e){db.exec('ROLLBACK');throw e;}finally{db.close();}
 }
+export async function removeConversationReviews(root:string,session:string){await closeReviews(root);const db=store(root);try{db.exec('BEGIN IMMEDIATE');for(const table of ['changes','counters','evidence','coverage'])db.prepare(`DELETE FROM ${table} WHERE session=?`).run(session);for(const row of db.prepare('SELECT id,receipt FROM prepared').all())if((JSON.parse(String(row.receipt)) as SkillReceipt).session===session)db.prepare('DELETE FROM prepared WHERE id=?').run(row.id);db.exec('COMMIT');}finally{db.close();}}
 export function pendingReviews(root:string):string[]{const db=store(root);try{return (db.prepare('SELECT DISTINCT e.session FROM evidence e JOIN coverage c ON c.session=e.session WHERE e.seq>c.reviewed ORDER BY e.seq').all() as {session:string}[]).map(r=>r.session);}finally{db.close();}}
 type ReviewOptions={tools:Tools;session:string;history:Entry[];factory:()=>Provider;notice:(receipt:SkillReceipt)=>void;failure:()=>void};
 const quiet=new Map<string,NodeJS.Timeout>(),epochs=new Map<string,number>();

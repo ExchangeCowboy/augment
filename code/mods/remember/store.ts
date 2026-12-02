@@ -14,6 +14,7 @@ export function observed(entry:Entry):string {
  return entry.content.replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g,'[Private key omitted]').replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|(?:password|api[_ -]?key|access[_ -]?token|secret)\s*[:=]\s*\S+)/gi,'[Credential omitted]');
 }
 export class RememberStore {
+ readonly supportsImages=true;
  readonly file:string;readonly scope:string;readonly root:string;
  constructor(root:string,scope='local-owner'){this.root=root;this.file=join(root,'memory','mainmemory.db');this.scope=scope;}
  private db(){mkdirSync(join(this.file,'..'),{recursive:true,mode:0o700});const db=new DatabaseSync(this.file);
@@ -23,6 +24,7 @@ export class RememberStore {
  chmodSync(this.file,0o600);db.exec(`PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;
  CREATE TABLE IF NOT EXISTS counters(kind TEXT PRIMARY KEY,n INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(scope TEXT,id TEXT,handle TEXT,PRIMARY KEY(scope,id),UNIQUE(scope,handle));
+ CREATE TABLE IF NOT EXISTS images(scope TEXT,message TEXT,payload TEXT,PRIMARY KEY(scope,message));
  CREATE TABLE IF NOT EXISTS messages(scope TEXT,id TEXT,session TEXT,position INTEGER,role TEXT,content TEXT,recorded_at TEXT,complete INTEGER,PRIMARY KEY(scope,id),UNIQUE(scope,session,position));
  CREATE VIRTUAL TABLE IF NOT EXISTS source_fts USING fts5(scope UNINDEXED,id UNINDEXED,content);
  CREATE TABLE IF NOT EXISTS memory(scope TEXT,id TEXT,text TEXT,subject TEXT,type TEXT,qualifier TEXT,attribution TEXT,PRIMARY KEY(scope,id));
@@ -63,7 +65,7 @@ export class RememberStore {
  const id=entry.memoryId??this.allocate(db,'m');
  metadata.push({entry,position,id});
  if(this.gone(db,'source',id))continue;
- const content=observed(entry);const old=db.prepare('SELECT content,role,session,position FROM messages WHERE scope=? AND id=?').get(this.scope,id);
+ const content=observed(entry);const imagePayload=JSON.stringify({images:entry.images??[],files:entry.files??[]});const priorImages=db.prepare('SELECT payload FROM images WHERE scope=? AND message=?').get(this.scope,id);if(priorImages&&priorImages.payload!==imagePayload)throw Error('Recorded images are immutable');db.prepare('INSERT OR IGNORE INTO images VALUES(?,?,?)').run(this.scope,id,imagePayload);const old=db.prepare('SELECT content,role,session,position FROM messages WHERE scope=? AND id=?').get(this.scope,id);
  if(old){if(old.content!==content||old.role!==entry.role||old.session!==session||old.position!==position)throw Error('Recorded source is immutable; use explicit correction or forget.');db.prepare('UPDATE messages SET complete=? WHERE scope=? AND id=?').run(Number(complete),this.scope,id);continue;}
  db.prepare('INSERT INTO messages VALUES(?,?,?,?,?,?,?,?)').run(this.scope,id,session,position,entry.role,content,new Date().toISOString(),Number(complete));
  db.prepare('INSERT INTO source_fts(scope,id,content) VALUES(?,?,?)').run(this.scope,id,content);
@@ -72,7 +74,7 @@ export class RememberStore {
  async load(handle:string):Promise<Entry[]>{return this.transaction(db=>{
  const session=this.conversation(db,handle)??(/^c-[1-9]\d*$/.test(handle)?handle:undefined);
  if(!session)return [];
- return (db.prepare('SELECT id,role,content,position FROM messages WHERE scope=? AND session=? ORDER BY position').all(this.scope,session) as (Source&{role:Entry['role']})[]).map(row=>{const entry:Entry={role:row.role,content:row.content};this.metadata(entry,row.position,row.id);return entry;});
+ return (db.prepare('SELECT id,role,content,position FROM messages WHERE scope=? AND session=? ORDER BY position').all(this.scope,session) as (Source&{role:Entry['role']})[]).map(row=>{const saved=db.prepare('SELECT payload FROM images WHERE scope=? AND message=?').get(this.scope,row.id);const entry:Entry={role:row.role,content:row.content,...(saved?(()=>{const refs=JSON.parse(String(saved.payload));return {...(refs.images?.length?{images:refs.images}:{}),...(refs.files?.length?{files:refs.files}:{})};})():{})};this.metadata(entry,row.position,row.id);return entry;});
  });}
  source(id:string):Source {return this.transaction(db=>this.sourceIn(db,id));}
  private sourceIn(db:DatabaseSync,id:string):Source{if(!/^m-[1-9]\d*$/.test(id))throw Error(`Expected a message ID (m-<number>) for more/source, not ${id}. Use all with a conversation ID (c-<number>).`);const row=db.prepare('SELECT id,session,position,role,content,recorded_at FROM messages WHERE scope=? AND id=?').get(this.scope,id);if(!row)throw Error(this.gone(db,'source',id)?'Source deleted.':'Source missing or inaccessible.');return row as Source;}
@@ -106,7 +108,7 @@ export class RememberStore {
  if(digest([this.scope,kind,id,sources])!==receipt)throw Error('Deletion scope changed.');
  for(const source of sources){const ids=db.prepare('SELECT memory FROM memory_sources WHERE scope=? AND source=?').all(this.scope,source);for(const row of ids){db.prepare('DELETE FROM memory WHERE scope=? AND id=?').run(this.scope,row.memory);db.prepare('DELETE FROM memory_fts WHERE scope=? AND id=?').run(this.scope,row.memory);db.prepare('DELETE FROM memory_sources WHERE scope=? AND memory=?').run(this.scope,row.memory);db.prepare('DELETE FROM tidbit_relations WHERE scope=? AND (memory=? OR target=?)').run(this.scope,row.memory,row.memory);db.prepare('DELETE FROM relations WHERE scope=? AND target=?').run(this.scope,row.memory);}
  db.prepare('DELETE FROM relations WHERE scope=? AND (target=? OR source=? OR reversed_by=?)').run(this.scope,source,source,source);
- db.prepare('DELETE FROM source_fts WHERE scope=? AND id=?').run(this.scope,source);db.prepare('DELETE FROM messages WHERE scope=? AND id=?').run(this.scope,source);db.prepare('INSERT OR IGNORE INTO tombstones VALUES(?,?,?)').run(this.scope,'source',source);
+ db.prepare('DELETE FROM images WHERE scope=? AND message=?').run(this.scope,source);db.prepare('DELETE FROM source_fts WHERE scope=? AND id=?').run(this.scope,source);db.prepare('DELETE FROM messages WHERE scope=? AND id=?').run(this.scope,source);db.prepare('INSERT OR IGNORE INTO tombstones VALUES(?,?,?)').run(this.scope,'source',source);
  }
  // Restore applied managed sections before erasing proposal undo material. Conflict refuses deletion.
  const applied=db.prepare("SELECT * FROM proposals WHERE scope=? AND state='applied' ORDER BY rowid DESC").all(this.scope);
@@ -118,6 +120,7 @@ export class RememberStore {
  db.prepare('DELETE FROM slots WHERE scope=?').run(this.scope);db.prepare('DELETE FROM batches WHERE scope=?').run(this.scope);db.prepare('DELETE FROM proposals WHERE scope=?').run(this.scope);
  if(kind==='session'){/* Retain the harness handle tombstone so stale saves cannot allocate/revive it. */db.prepare('INSERT OR IGNORE INTO tombstones VALUES(?,?,?)').run(this.scope,'session',id);}
  return {deleted:sources.length,scope:kind,id};});}catch(error){for(const state of restores.reverse()){if(readFileSync(state.file,"utf8")===state.after)writeFileSync(state.file,state.before,{mode:0o600});}throw error;}}
+ async remove(handle:string){const session=this.transaction(db=>this.conversation(db,handle));if(!session)return;const sources=this.transaction(db=>Number(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE scope=? AND session=?').get(this.scope,session)!.n));if(sources){const preview=this.preview('session',session);this.forget('session',session,preview.receipt);}else this.transaction(db=>{db.prepare('INSERT OR IGNORE INTO tombstones VALUES(?,?,?)').run(this.scope,'session',session);});}
  pending(maxCharacters=6000):Source[]{return this.transaction(db=>{
  const covered=new Map<string,number>();for(const row of db.prepare('SELECT sources FROM batches WHERE scope=?').all(this.scope))for(const range of JSON.parse(row.sources as string))covered.set(range.id,Math.max(covered.get(range.id)??0,range.end));
  const rows=db.prepare("SELECT id,session,position,role,content,recorded_at FROM messages WHERE scope=? AND complete=1 AND role IN ('user','assistant') ORDER BY recorded_at,session,position").all(this.scope) as Source[];

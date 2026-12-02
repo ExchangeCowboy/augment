@@ -22,7 +22,7 @@ const CORE_TOOL_NAMES = readdirSync(new URL("../tools/", import.meta.url), { wit
 export const TOOL_NAMES = [...new Set([...CORE_TOOL_NAMES,"clock","cortex","web_read","web_search","dream","remember","load-skill","load_skill","save_skill","a2a","teach","teach-agent","run_command","run-command","apply_patch","edit-file","update_soul","update-soul","update_user","update-user","complete_onboarding","onboarding-tool"])].sort();
 export type ToolName = typeof TOOL_NAMES[number];
 export type ToolSettings = Partial<Record<string, boolean>>;
-export type ProviderSettings = { type?: "codex" | "openai-compatible"; model?: string; base_url?: string; api_key_env?: string; api_key_file?: string };
+export type ProviderSettings = { type?: "codex" | "openai-compatible"; model?: string; base_url?: string; api_key_env?: string; api_key_file?: string; vision?:boolean };
 // Empty/absent provider is the durable fresh-install state. Preserve legacy model-only Codex settings.
 export function providerConfigured(provider: ProviderSettings): boolean {
   return provider.type !== undefined || provider.model !== undefined;
@@ -65,11 +65,12 @@ export function parseConfig(value: unknown): Config {
   const provider = value.provider === undefined ? {} : value.provider;
   if (!object(provider)) throw new Error("Config provider must be an object.");
   for (const key of Object.keys(provider)) {
-    if (!["type", "model", "base_url", "api_key_env", "api_key_file"].includes(key)) throw new Error(`Unknown provider setting: ${key}.`);
+    if (!["type", "model", "base_url", "api_key_env", "api_key_file", "vision"].includes(key)) throw new Error(`Unknown provider setting: ${key}.`);
   }
   if (provider.model !== undefined && (typeof provider.model !== "string" || !provider.model.trim())) {
     throw new Error("Config provider.model must be a nonempty model ID string.");
   }
+  if(provider.vision!==undefined&&typeof provider.vision!=="boolean")throw Error("provider.vision must be boolean.");
   const onboarding = value.onboarding;
   if (provider.type !== undefined && provider.type !== "codex" && provider.type !== "openai-compatible") throw new Error("Unknown provider type.");
   if (provider.api_key_env !== undefined && (typeof provider.api_key_env !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(provider.api_key_env))) throw new Error("provider.api_key_env must be an environment variable name, never a key.");
@@ -127,6 +128,7 @@ export function parseConfig(value: unknown): Config {
   }
   const zone=userTimezone(value.user_timezone);
   return { ...(typeof value.agent_name==='string'?{agent_name:value.agent_name}:{}), skill_learning:skillLearning(value.skill_learning), ...(zone?{user_timezone:zone}:{}), access: parseAccess(value.access), ...(terminalSettings ? { terminal: terminalSettings } : {}), webui: value.webui !== false, ...(context === undefined ? {} : { context: { compact_at_characters: (context as { compact_at_characters?: number }).compact_at_characters ?? DEFAULT_COMPACT_AT } }), ...(agent === undefined ? {} : { agent: { max_decisions: (agent as { max_decisions?: number }).max_decisions ?? DEFAULT_MAX_DECISIONS } }), ...(searchSettings ? { search: searchSettings } : {}), ...(onboarding === undefined ? {} : { onboarding: { first_run: (onboarding as Record<string, unknown>).first_run as boolean } }), tools: { ...tools } as ToolSettings, provider: {
+    ...(typeof provider.vision === "boolean" ? {vision:provider.vision} : {}),
     ...(typeof provider.model === "string" ? { model: provider.model } : {}),
     ...(provider.type ? { type: provider.type as ProviderSettings["type"] } : {}),
     ...(typeof provider.base_url === "string" ? { base_url: provider.base_url } : {}),

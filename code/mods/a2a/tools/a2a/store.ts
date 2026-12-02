@@ -152,7 +152,7 @@ export class A2AStore {
   }
   taskHistory(peer:string,id:string,conversationOnly=false,limit=64):TaskEntry[] {
     this.get(peer,id);if(!Number.isSafeInteger(limit)||limit<1||limit>64)throw new Error("Invalid history limit");
-    const rows=this.db.prepare("SELECT id,role,kind,content FROM task_history WHERE task_id=? AND (?=0 OR kind IN ('input','response')) ORDER BY sequence DESC LIMIT ?").all(id,Number(conversationOnly),limit) as TaskEntry[];
+    const rows=this.db.prepare("SELECT id,role,kind,content FROM task_history WHERE task_id=? AND (?=0 OR kind IN ('input','response')) ORDER BY sequence DESC LIMIT ?").all(id,Number(conversationOnly),limit) as unknown as TaskEntry[];
     let bytes=0;const bounded:TaskEntry[]=[];for(const row of rows){const size=Buffer.byteLength(row.content);if(bytes+size>256000)break;bytes+=size;bounded.push(row);}return bounded.reverse();
   }
   sharedEvent(peer:string,id:string):ChannelEvent|undefined {this.get(peer,id);const row=this.db.prepare("SELECT event FROM shared_messages WHERE task_id=? ORDER BY rowid DESC LIMIT 1").get(id) as {event:string}|undefined;return row?JSON.parse(row.event):undefined;}

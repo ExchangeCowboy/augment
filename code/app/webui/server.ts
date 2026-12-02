@@ -1,9 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFile, writeFile, mkdir, rename, readdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, readdir, stat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { receipts, closeReviews, scheduleReviews } from "../skill-learning.ts";
+import { receipts, closeReviews, scheduleReviews, removeConversationReviews } from "../skill-learning.ts";
+import {MediaStore,MediaError,MAX_IMAGE,mediaDirectives, type MediaInfo} from './media.ts';
 import { Agent } from '../agent.ts';
 import { Skills } from '../skills.ts';
 import { Tools } from '../tools.ts';
@@ -31,12 +32,12 @@ import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
 export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BODY=65536, MAX_SESSIONS=256, MAX_ACTIVE=4;
-type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftRevision?:number;messageTimes?:MessageTime[]};
+type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;messageTimes?:MessageTime[];deleting?:boolean};
 type Live={controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];provider?:Provider;history?:Entry[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
 export type WebUIOptions={root:string;dataRoot:string;config:Config;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
 export type WebUI={url:string;passwordFile:string;drain:()=>Promise<void>;close:()=>Promise<void>};
 class HttpError extends Error { status:number;constructor(status:number,message:string){super(message);this.status=status;} }
-const fail=(status:number,message:string):never=>{throw new HttpError(status,message);};
+function fail(status:number,message:string):never{throw new HttpError(status,message);}
 
 /** Native private-interface single-owner browser surface, separate from A2A. */
 export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
@@ -51,6 +52,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const effects=effectSettings(directory);
  const appearance=presentation(dataRoot);
  const sessions=new Sessions(join(dataRoot,'app','metrics'));
+ const media=new MediaStore(dataRoot),mutating=new Map<string,Promise<void>>();
+ const dispose=async(m:Metadata)=>{await removeConversationReviews(dataRoot,m.id);await sessions.remove(m.id);await media.remove(m.id);await media.discardArtifacts(m.id);await writes.get(m.id);await rm(join(directory,m.id+'.json'),{force:true});metadata.delete(m.id);};
  let lifecycleTools:Tools;
  // One admission queue includes capacity, shared hooks and persistence. A failed
  // hook reserves no session; rejection must not poison subsequent admissions.
@@ -89,8 +92,17 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const loadHistory=async(id:string)=>{
   return sessions.load(id);
  };
- const visibleMetadata=(m:Metadata)=>{const {messageTimes,draft,draftRevision,...visible}=m;return {...visible,busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
- const details=async(m:Metadata)=>{const live=active.get(m.id),history=await loadHistory(m.id);return {...visibleMetadata(m),skillChanges:receipts(dataRoot,m.id),history:timedHistory(history,live?live.messageTimes:m.messageTimes),preview:live?.preview??null,events:live?.events??[],activity:projectActivity(live?.history??history),currentTool:live?.currentTool??null};};
+ const visibleMetadata=(m:Metadata)=>{const {messageTimes,draft,draftImages,draftRevision,deleting,...visible}=m;return {...visible,busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
+ const details=async(m:Metadata)=>{
+  const live=active.get(m.id),history=await loadHistory(m.id),projected=[];
+  for(const entry of timedHistory(history,live?live.messageTimes:m.messageTimes)){
+   const images:MediaInfo[]=[],files:MediaInfo[]=[];let missingMedia=0;
+   for(const ref of [...(entry.images??[]),...(entry.files??[])])try{const {bytes,...info}=await media.get(m.id,ref.id);(info.mime.startsWith('image/')?images:files).push(info);}catch{missingMedia++;}
+   const directives=mediaDirectives(entry.content),delivered=[...images,...files].filter(f=>f.kind==='artifact').length;
+   projected.push({...entry,images,files,missingMedia,...(entry.role==='assistant'?{content:directives.text+(directives.paths.length>delivered?'\n\n[Attachment unavailable: output must be a supported file in this conversation’s artifact directory.]':'')}: {})});
+  }
+  return {...visibleMetadata(m),skillChanges:receipts(dataRoot,m.id),history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:projectActivity(live?.history??history),currentTool:live?.currentTool??null};
+ };
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
   const check=()=>{if(live.controller.signal.aborted)throw new Error('Turn interrupted. Completed actions are not undone.');};
@@ -111,7 +123,9 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(history.at(-1)?.role!=='user'||history.at(-1)?.content!==message)throw new Error('Admitted input changed; refusing execution');
    const admittedInput=history.pop()!; // Preserve the persisted message ID while Agent.run appends this input exactly once.
    const replies:MessageTime[]=[];
-   const agent=new Agent({provider:{async next(input){check();const result=await original.next(input);check();if(result.kind==='reply')replies.push(messageTime(history.length,{role:'assistant',content:result.message},new Date().toISOString()));return result;}},tools,history,personality:await personality(),refreshPersonality:personality,
+   const artifactRoot=media.artifactRoot(m.id);await mkdir(artifactRoot,{recursive:true,mode:0o700});
+   const deliver=async(message:string)=>{const outputs:MediaInfo[]=[];for(const path of mediaDirectives(message).paths.slice(0,8))try{outputs.push(await media.capture(m.id,path));}catch{/* Failed output is projected as unavailable, never a host-file link. */}const refs=(image:boolean)=>outputs.filter(f=>f.mime.startsWith('image/')===image).map(f=>({id:f.id,chat:m.id}));return {images:refs(true),files:refs(false)};};
+   const agent=new Agent({provider:{async next(input){check();const result=await original.next({...input,instructions:input.instructions+'\nWeb delivery: create downloadable output only inside '+artifactRoot+'. Full-line MEDIA:/absolute/path or FILE:/absolute/path requests a validated owned delivery. Never claim successful image perception if image input is unavailable.'});check();if(result.kind==='reply'){replies.push(messageTime(history.length,{role:'assistant',content:result.message},new Date().toISOString()));const output=await deliver(result.message);return {...result,...(output.images.length?{images:output.images}:{}),...(output.files.length?{files:output.files}:{})};}return result;}},tools,history,personality:await personality(),refreshPersonality:personality,
     reviewFactory:()=>options.providerFactory?.()??createProvider(config.provider,{harness,compactionHarness,dreamHarness:reviewHarness}),
     maxSteps:config.agent?.max_decisions,compactAt:config.context?.compact_at_characters,promptOverhead:Math.max(harness.length,compactionHarness.length),
     runtimeGuidance:{compacted:await loadGuidance(join(root,'app','prompts','runtime','compacted.md')),exhausted:await loadGuidance(join(root,'app','prompts','runtime','decision-limit.md'))},
@@ -144,6 +158,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   }
  }
  const server=createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000},(req,res)=>{
+  let releaseMutation:(()=>void)|undefined;
   const pending=(async()=>{
    if(closing)fail(503,'Shutting down');
    // Binding is not admission: recovery and the cooperative owner lease must
@@ -232,19 +247,42 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      send(res,201,m);return;
     }
    }
-   const match=/^\/api\/sessions\/([^/]+)(?:\/(turn|interrupt|rename|draft|metadata))?$/.exec(path);
+   const match=/^\/api\/sessions\/([^/]+)(?:\/(turn|interrupt|rename|draft|metadata|uploads|media)(?:\/([0-9a-f-]+)(\?download=1)?)?)?$/.exec(path);
    if(!match||!ID.test(match[1])||!metadata.has(match[1]))fail(404,'Not found');
    const m=metadata.get(match![1])!;
+   if(match[3]&&match[2]!=='media')fail(404,'Not found');
+   if(m.deleting)fail(409,'Conversation deletion is pending; restart to finish cleanup');
+   if(req.method!=='GET'){
+    const previous=mutating.get(m.id)??Promise.resolve();let release!:()=>void;
+    const next=new Promise<void>(resolve=>release=resolve);mutating.set(m.id,next);
+    releaseMutation=()=>{release();if(mutating.get(m.id)===next)mutating.delete(m.id);};
+    await previous;
+    if(!metadata.has(m.id))fail(404,'Not found');
+    if(m.deleting)fail(409,'Conversation deletion is pending; restart to finish cleanup');
+    if(closing||draining)fail(503,'Service is draining current work');
+   }
+   if(match[2]==='media'&&match[3]&&req.method==='GET'){const item=await media.get(m.id,match[3]);res.writeHead(200,{...headers,'Content-Type':item.mime,'Content-Length':item.bytes.length,'Content-Disposition':`${match[4]||!item.mime.startsWith('image/')?'attachment':'inline'}; filename="${item.name.replace(/[^a-zA-Z0-9._ -]/g,'_')}"`});res.end(item.bytes);return;}
+   if(match[2]==='uploads'&&req.method==='POST'&&!match[3]){
+    if(req.headers.origin!==`http://${req.headers.host}`)fail(403,'Same-origin upload required');
+    let size=0;const chunks:Buffer[]=[];for await(const chunk of req){size+=chunk.length;if(size>MAX_IMAGE+16384)fail(413,'Upload too large');chunks.push(chunk);}const bytes=Buffer.concat(chunks),type=req.headers['content-type']??'';
+    let data:Buffer,mime:string,name:string;
+    if(type.startsWith('multipart/form-data;')){let form:FormData;try{form=await new Response(bytes,{headers:{'Content-Type':type}}).formData();}catch{fail(400,'Malformed multipart upload');}const values=[...form!.entries()];if(values.length!==1||values[0][0]!=='image'||typeof values[0][1]==='string')fail(400,'Exactly one image file required');const file=values[0][1] as File;data=Buffer.from(await file.arrayBuffer());mime=file.type;name=file.name;}else{data=bytes;mime=type;name='Image';}
+    send(res,201,await media.put(m.id,data,mime,name));return;
+   }
+   if(match[2]==='media'&&match[3]&&req.method==='DELETE'){await body(req);const history=await loadHistory(m.id);if(history.some(e=>e.images?.some(i=>i.id===match[3]))||history.some(e=>e.files?.some(f=>f.id===match[3]))||m.draftImages?.includes(match[3]))fail(409,'Media is still referenced');await media.get(m.id,match[3]);await media.remove(m.id,match[3]);send(res,200,{ok:true});return;}
+   if(!match[2]&&req.method==='DELETE'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='confirm,draftRevision,revision'||value.confirm!==m.id||value.revision!==(m.revision??0)||value.draftRevision!==(m.draftRevision??0))fail(409,'Confirm exact conversation and current revisions');if(active.has(m.id))fail(409,'Stop and wait for current work before deleting');if(sessions.adapter&&!sessions.adapter.remove)fail(409,'Native conversation store does not support deletion; no data was removed');m.deleting=true;await persist(m);await dispose(m);send(res,200,{deleted:m.id});return;}
    if(!match![2]&&req.method==='GET'){send(res,200,await details(m));return;}
-   if(match![2]==='draft'&&req.method==='GET'){send(res,200,{revision:m.draftRevision??0,text:m.draft??''});return;}
+   if(match![2]==='draft'&&req.method==='GET'){send(res,200,{revision:m.draftRevision??0,text:m.draft??'',images:await media.infos(m.id,m.draftImages??[])});return;}
    if(req.method==='POST'&&match![2]){
     const value=await body(req);
     if(match![2]==='draft'){
-     if(Object.keys(value).sort().join(',')!=='revision,text'||!Number.isSafeInteger(value.revision)||typeof value.text!=='string'||value.text.length>16000)fail(400,'Invalid draft');
+     if(Object.keys(value).some(k=>!['revision','text','images'].includes(k))||!Number.isSafeInteger(value.revision)||typeof value.text!=='string'||value.text.length>16000)fail(400,'Invalid draft');
+     const images=await media.infos(m.id,value.images??[]);
      if(value.revision!==(m.draftRevision??0))fail(409,'Draft changed in another tab. Your unsaved text is retained.');
-     const previous=m.draft,version=m.draftRevision??0;m.draft=value.text as string;m.draftRevision=version+1;
-     try{await persist(m);}catch(error){if(m.draftRevision===version+1){m.draft=previous;m.draftRevision=version;}throw error;}
-     send(res,200,{revision:m.draftRevision,text:m.draft});return;
+     const previous=m.draft,previousImages=m.draftImages,version=m.draftRevision??0;m.draft=value.text as string;m.draftImages=images.map(i=>i.id);m.draftRevision=version+1;
+     try{await persist(m);}catch(error){if(m.draftRevision===version+1){m.draft=previous;m.draftImages=previousImages;m.draftRevision=version;}throw error;}
+     for(const id of previousImages??[])if(!m.draftImages.includes(id)&&!(await loadHistory(m.id)).some(e=>e.images?.some(i=>i.id===id)))await media.remove(m.id,id);
+     send(res,200,{revision:m.draftRevision,text:m.draft,images});return;
     }
     if(match![2]==='metadata'){
      if(Object.keys(value).some(k=>!['revision','title','archived'].includes(k))||!Number.isSafeInteger(value.revision)||value.title!==undefined&&(typeof value.title!=='string'||!value.title.trim()||value.title.length>80||/[\u0000-\u001f\u007f]/.test(value.title))||value.archived!==undefined&&typeof value.archived!=='boolean')fail(400,'Invalid conversation settings');
@@ -264,8 +302,15 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      if(Object.keys(value).length)fail(400,'No fields expected');
      active.get(m.id)?.controller.abort();send(res,202,{interrupted:active.has(m.id),note:'Stops between model/tool calls; completed actions are not undone.'});return;
     }
-    if(Object.keys(value).some(k=>!['message','draftRevision'].includes(k))||typeof value.message!=='string'||!value.message.trim()||value.message.length>16000)fail(400,'Message must contain 1–16000 characters');
+    if(match[2]!=='turn')fail(404,'Not found');
+    if(Object.keys(value).some(k=>!['message','draftRevision','images'].includes(k))||typeof value.message!=='string'||value.message.length>16000)fail(400,'Message must contain at most 16000 characters');
+    const images=await media.infos(m.id,value.images??[]);if(!value.message.trim()&&!images.length)fail(400,'Message or image required');
+    if(images.length&&!sessions.adapter?.supportsImages)fail(422,'Durable image messages require an enabled native image-capable conversation store (Remember). Your draft was not sent.');
     if(value.draftRevision!==undefined&&value.draftRevision!==(m.draftRevision??0))fail(409,'Draft changed in another tab; review before sending');
+    if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
+    if(images.length||(await loadHistory(m.id)).some(e=>e.images?.length)){const probe=options.providerFactory?.()??createProvider(config.provider,{harness:'',compactionHarness:''});try{const capability=await probe.imageCapability?.();if(!capability?.supported)fail(422,capability?.reason??'Configured provider does not advertise image input');}finally{await probe.close?.();}}
+    if(closing||draining)fail(503,'Service is draining current work');
+    // Capability discovery may await another transport; recheck global capacity.
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
     const live:Live={controller:new AbortController(),promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[]};active.set(m.id,live);m.busy=true;m.error=null;
     let admitted!:()=>void,rejected!:(error:unknown)=>void;
@@ -274,11 +319,11 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      try{
       await persist(m);
       const history=await loadHistory(m.id);
-      if(!history.length&&!m.renamed&&m.title==='New conversation')m.title=(value.message as string).trim().replace(/\s+/g,' ').slice(0,80);
-      const entry:Entry={role:'user',content:value.message as string};
+      if(!history.length&&!m.renamed&&m.title==='New conversation')m.title=(value.message as string).trim().replace(/\s+/g,' ').slice(0,80)||'Image conversation';
+      const entry:Entry={role:'user',content:value.message as string,...(images.length?{images:images.map(i=>({id:i.id,chat:m.id}))}:{})};
       const time=messageTime(history.length,entry,new Date().toISOString());
       history.push(entry);await sessions.save(m.id,history);
-      m.messageTimes=[...(m.messageTimes??[]),time];if(value.draftRevision!==undefined&&value.draftRevision===(m.draftRevision??0)){m.draft='';m.draftRevision=(m.draftRevision??0)+1;}await persist(m);live.messageTimes=m.messageTimes;
+      m.messageTimes=[...(m.messageTimes??[]),time];if(value.draftRevision!==undefined&&value.draftRevision===(m.draftRevision??0)){m.draft='';m.draftImages=[];m.draftRevision=(m.draftRevision??0)+1;}await persist(m);live.messageTimes=m.messageTimes;
       admitted();await run(m,value.message as string,live);
      }catch(error){m.busy=false;m.error='Unable to save turn; no automatic replay.';active.delete(m.id);await persist(m).catch(()=>{});rejected(error);}
     })();
@@ -286,7 +331,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     send(res,202,{id:m.id,busy:true});return;
    }
    fail(404,'Not found');
-  })().catch(error=>{send(res,error instanceof HttpError?error.status:500,{error:error instanceof HttpError?error.message:'Local request failed'});req.resume();});
+  })().catch(error=>{send(res,error instanceof HttpError||error instanceof MediaError?error.status:500,{error:error instanceof HttpError||error instanceof MediaError?error.message:'Local request failed'});req.resume();}).finally(()=>releaseMutation?.());
   requests.add(pending);void pending.finally(()=>requests.delete(pending));
  });
  server.maxConnections=64;server.keepAliveTimeout=1000;
@@ -309,6 +354,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   lifecycleTools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:config.onboarding?.first_run,mods});
   await lifecycleTools.lifecycle('launch');
   sessions.adapter=await lifecycleTools.sessionPersistence();
+  for(const m of metadata.values())if(m.deleting)await dispose(m);else {const history=await loadHistory(m.id);await media.prune(m.id,new Set([...(m.draftImages??[]),...history.flatMap(e=>e.images?.map(i=>i.id)??[])]));}
  }catch(error){
   closing=true;
   const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));

@@ -90,6 +90,7 @@ export class CodexProvider implements Provider {
       this.startupMs = performance.now() - started;
     } catch (error) { await this.close(); throw error; }
   }
+  async imageCapability(){await this.ready();const result=await this.server!.request("model/list",{limit:100,includeHidden:false});const model=result.data?.find((m:any)=>this.model?(m.model===this.model||m.id===this.model):m.isDefault);return {supported:Array.isArray(model?.inputModalities)&&model.inputModalities.includes("image"),reason:"Codex selected-model image capability from native model/list (missing metadata fails closed)"};}
   async close(): Promise<void> {
     this.server?.close();
     await this.server?.stopped;
@@ -104,6 +105,7 @@ export class CodexProvider implements Provider {
     const harness = memory ? this.dreamHarness : input.mode === "compaction" ? this.compactionHarness : this.harness;
     if (!harness) throw new Error(`${memory ? "Memory extraction" : "Compaction"} harness is unavailable; no model request or tool execution occurred.`);
     await this.ready();
+    if(input.images?.length&&!(await this.imageCapability()).supported)throw Error("Selected Codex model does not advertise image input");
     if (this.busy) throw new Error("Concurrent Codex decisions are not supported.");
     this.busy = true;
     const server = this.server!;
@@ -155,7 +157,7 @@ export class CodexProvider implements Provider {
           }
         };
         void server.request("turn/start", {
-          threadId, input: [{ type: "text", text: conversation }],
+          threadId, input: [{ type: "text", text: conversation },...(input.images??[]).flatMap(image=>[{type:"text",text:`Image ${image.id}, conversation entry ${image.index}`},{type:"image",url:`data:${image.mime};base64,${Buffer.from(image.bytes).toString("base64")}`}])],
           outputSchema,
         }).catch(reject);
       });
