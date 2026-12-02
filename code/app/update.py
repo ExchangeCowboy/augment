@@ -112,6 +112,90 @@ def snapshot(root):
     return result
 
 
+def atomic_record(path, value):
+    temporary = path.with_name('.' + path.name + '.' + os.urandom(12).hex())
+    try:
+        with temporary.open('x') as f:
+            os.chmod(temporary, 0o600)
+            json.dump(value, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+        fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try: os.fsync(fd)
+        finally: os.close(fd)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def identity(path):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise ValueError('Unsafe update transaction directory; copies retained.')
+    return [info.st_dev, info.st_ino]
+
+
+def fingerprint(root):
+    return hashlib.sha256(json.dumps(snapshot(root), sort_keys=True).encode()).hexdigest()
+
+
+def transaction_path(root):
+    return root.parent / '.cache/augment-bootstrap/transaction.json'
+
+
+def recover(root):
+    """Caller holds the bootstrap directory lock. Never move/rebind a live root.
+
+    An unverified cutover is reversed only if its candidate is byte-unchanged
+    and has no consumers. Completed cutovers keep the accepted root. A later
+    owner edit, unknown inode or changed registration retains both copies.
+    """
+    path = transaction_path(root)
+    if not os.path.lexists(path): return
+    if not regular(path) or path.stat().st_uid != os.getuid() or path.stat().st_size > 1024 * 1024:
+        raise ValueError('Unsafe update recovery record; nothing changed.')
+    record = json.loads(path.read_text())
+    work = root.parent / record.get('work', '')
+    if (record.get('version') != 1 or record.get('root') != str(root)
+            or work.parent != root.parent or not work.name.startswith('.augment-update-')
+            or record.get('phase') not in ('preparing', 'prepared', 'committed', 'rolled-back')):
+        raise ValueError('Invalid update recovery record; nothing changed.')
+    current = identity(root)
+    if current not in (record['original'], record.get('candidate')):
+        raise ValueError('Update recovery root inode changed; copies retained.')
+    o = ownership(root)
+    if o['services'] != record['services']:
+        raise ValueError('Service registration changed; update recovery copies retained.')
+    stage = work / 'product'
+    if os.path.lexists(work):
+        if identity(work) != record['workIdentity']:
+            raise ValueError('Update recovery directory changed; copies retained.')
+    elif record['phase'] not in ('committed', 'rolled-back'):
+        raise ValueError('Update recovery copy missing; nothing changed.')
+    lifecycle = Lifecycle(root, o)
+    lifecycle.running = record['running']
+    lifecycle.overrides = [(unit, Path(name)) for unit, name in record['overrides']]
+    lifecycle.recovery_plan()
+    if current == record.get('candidate') and record['phase'] != 'committed':
+        if identity(stage) != record['original']:
+            raise ValueError('Original recovery copy changed; nothing changed.')
+        if fingerprint(root) != record['candidateFingerprint']:
+            raise ValueError('Installation changed since interrupted cutover; both copies retained. No owner edits were rolled back. Close Augment normally and review the retained recovery copies before retrying.')
+        quiescent(root, o)
+        exchange(root, stage)
+        record['phase'] = 'rolled-back'
+        atomic_record(path, record)
+        o = ownership(root)
+    # The inode is authoritative even if death/journal I/O failure happened
+    # after rollback's exchange but before its phase checkpoint.
+    # Service state is journaled before each stop. Restoration is idempotent,
+    # including death after start but before its successful readback.
+    lifecycle.recover()
+    if work.exists(): shutil.rmtree(work)
+    path.unlink()
+    print('Recovered interrupted Augment update at its original installation path. Retry continues safely.', flush=True)
+
+
 def update(root, incoming):
     # No compatibility/migration layer: refuse old memory before any stop/write.
     if (incoming / 'mods/remember/mod.toml').exists():
@@ -132,19 +216,28 @@ def update(root, incoming):
     if lockpath.resolve() != lockpath:
         raise ValueError('Unsafe bootstrap cache path.')
     fd = os.open(lockpath, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    lifecycle = None
     try:
         if os.fstat(fd).st_uid != os.getuid():
             raise ValueError('Unsafe bootstrap cache owner.')
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        recover(root)
         o = ownership(root)
         lifecycle = Lifecycle(root, o)
-        lifecycle.stop()
         work = Path(tempfile.mkdtemp(prefix='.augment-update-', dir=root.parent))
         stage = work / 'product'
+        record = dict(version=1, root=str(root), work=work.name, workIdentity=identity(work),
+                      original=identity(root), services=o['services'], phase='preparing', running=[], overrides=[])
+        journal = transaction_path(root)
+        def checkpoint():
+            record['running'] = [unit for unit, _ in lifecycle.overrides]
+            record['overrides'] = [(unit, str(path)) for unit, path in lifecycle.overrides]
+            atomic_record(journal, record)
+        lifecycle.checkpoint = checkpoint
+        atomic_record(journal, record)
         swapped = False
         committed = False
         try:
+            lifecycle.stop()
             before = snapshot(root)
             shutil.copytree(root, stage, symlinks=True)
             if snapshot(stage) != before:
@@ -265,6 +358,8 @@ def update(root, incoming):
             quiescent(root, o)
             if snapshot(root) != before:
                 raise ValueError('Installation changed during update preparation; retry with all consumers stopped.')
+            record.update(phase='prepared', candidate=identity(stage), candidateFingerprint=fingerprint(stage))
+            checkpoint()
             blocked = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM, signal.SIGHUP})
             try:
                 exchange(root, stage)
@@ -275,22 +370,34 @@ def update(root, incoming):
             subprocess.run([o['launcher'], '--help'], env={k: v for k, v in os.environ.items() if k != 'AUGMENT_DATA_DIR'}, check=True, timeout=30)
             # Both roots remain available until readback succeeds. A handled
             # error/signal rolls back by the same atomic exchange.
+            record['phase'] = 'committed'
+            checkpoint()
             committed = True
-            print('Augment updated. Settings, identity, databases, credentials and service state preserved. Configuration was not run.')
         finally:
-            if swapped and not committed:
-                try:
-                    exchange(root, stage)
-                except BaseException:
-                    print('Rollback could not exchange roots. Both complete copies retained at ' + str(root) + ' and ' + str(stage) + '; do not remove either before review.', file=sys.stderr)
-                    raise
+            restorable = not swapped or committed
+            try:
+                if swapped and not committed:
+                    try:
+                        exchange(root, stage)
+                        restorable = True
+                        record['phase'] = 'rolled-back'
+                        checkpoint()
+                    except BaseException:
+                        print('Rollback/recovery checkpoint could not finish. Both complete copies retained at ' + str(root) + ' and ' + str(stage) + '. Rerun the same installer to recover; do not move directories or edit launcher/service arguments.', file=sys.stderr)
+                        raise
+                # Journal failure must not prevent restoration of a known-good
+                # root's service. Keep the old durable record for ordinary retry.
+                if not swapped:
+                    record['phase'] = 'rolled-back'
+                    checkpoint()
+            finally:
+                if restorable:
+                    lifecycle.restore()
             shutil.rmtree(work)
+            journal.unlink()
+        print('Augment updated. Settings, identity, databases, credentials and service state preserved. Configuration was not run.')
     finally:
-        try:
-            if lifecycle is not None:
-                lifecycle.restore()
-        finally:
-            os.close(fd)
+        os.close(fd)
 
 
 def interrupted(signum, frame):

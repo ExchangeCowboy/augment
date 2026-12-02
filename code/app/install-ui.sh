@@ -26,7 +26,7 @@ installer_ui() {
       if [[ $operation == update ]]; then
         status='Preparing Augment update...'
         while IFS= read -r line; do
-          case $line in 'Stopping Augment'*|'Updating Augment'*|'Restarting previously running '*) status=$line;; esac
+          case $line in 'Stopping Augment'*|'Updating Augment'*|'Recovered interrupted Augment update'*|'Restarting previously running '*) status=$line;; esac
         done < "$log"
         printf '\r\033[K%s' "$status"; sleep .25; continue
       fi
@@ -65,7 +65,7 @@ installer_ui() {
     printf 'Installing The Augment harness . . . Done.\n'
     if [[ $operation == update ]]; then
       while IFS= read -r line; do
-        case $line in 'Stopping Augment'*|'Updating Augment'*|'Restarting previously running '*) printf '%s\n' "$line";; esac
+        case $line in 'Stopping Augment'*|'Updating Augment'*|'Recovered interrupted Augment update'*|'Restarting previously running '*) printf '%s\n' "$line";; esac
       done < "$log"
       printf '\033[38;2;22;156;172m%s\033[0m\n' 'The Augment is now updated. Configuration and belongings preserved.'
     else

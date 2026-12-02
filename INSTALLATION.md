@@ -56,6 +56,31 @@ The existing non-WebUI background mode requires commissioned A2A. On a fresh
 installation, config reports this blocker and lets you finish without service;
 it does not enable WebUI, commission peers or create a meaningless idle daemon.
 
+## Failed or interrupted updates
+
+Rerun the same public installer command and approve the update normally. Do not
+uninstall, move `.augment` to a saved-copy path, run a retained copy in place, or
+rewrite launcher/service arguments. Their embedded paths must keep naming the
+canonical installation at `~/.augment`.
+
+New updater transactions record recovery state in the private bootstrap cache
+before stopping a service or exchanging roots. An ordinary failure restores the
+old root. After a hard interruption, installer retry reverses an unverified
+cutover only when its candidate is unchanged and has no consumers; a verified
+cutover is kept. Recovery restores the previously running owned service, leaves
+previously stopped services stopped, then continues the requested update. Both
+copies remain available until recovery and service restoration finish. Repeating
+the installer after recovery is safe; configuration is not rerun.
+
+If the candidate has changed since interruption, a copy is missing, ownership or
+service registrations changed, or a service is still draining, recovery refuses
+and retains the copies. Close active work normally; do not kill an SSH shell or
+force a service stop. A changed candidate needs review rather than automatic
+rollback that could erase newer owner work. The error names the retained paths
+when rollback fails. These records cover updates started by this updater, not
+unrecorded older failures. Process-death recovery is tested; power-loss durability
+of all filesystem data is not guaranteed.
+
 ## Belongings and uninstall
 
 Configuration, identity, memories, skills, tools/mods and workspace live inside the

@@ -84,6 +84,53 @@ class Lifecycle:
         self.running = []
         self.overrides = []
         self.admission = root.parent / '.cache/augment-bootstrap/updating.json'
+        self.checkpoint = lambda: None
+
+    def recovery_plan(self):
+        """Validate the whole recovery before changing roots or registrations."""
+        if self.admission.is_symlink(): raise ValueError('Unsafe update admission path.')
+        if self.admission.exists():
+            admission = json.loads(self.admission.read_text())
+            if admission.get('root') != str(self.root):
+                raise ValueError('Update admission belongs to another installation.')
+            proc = Path('/proc') / str(admission.get('pid'))
+            try:
+                if start_time(proc) == admission.get('start'):
+                    raise ValueError('A maintenance operation is still running; recovery did not stop it.')
+            except FileNotFoundError:
+                pass
+        services = dict(self.services())  # Revalidate exact native registrations.
+        if len(set(self.running)) != len(self.running) or any(unit not in services for unit in self.running):
+            raise ValueError('Invalid interrupted-update service record.')
+        runtime = Path(os.environ.get('XDG_RUNTIME_DIR', '/run/user/' + str(os.getuid())))
+        expected = '[Service]\nKillMode=process\nSendSIGKILL=no\nTimeoutStopSec=infinity\n'
+        for unit, override in self.overrides:
+            allowed = runtime / 'systemd/user' / (unit + '.d') / '90-augment-update.conf'
+            if unit not in self.running or override != allowed or override.parent.resolve() != override.parent:
+                raise ValueError('Unsafe interrupted-update service override; retained.')
+            if os.path.lexists(override) and (override.is_symlink() or not override.is_file() or override.stat().st_uid != os.getuid() or override.read_text() != expected):
+                raise ValueError('Interrupted-update service override changed; retained.')
+        if set(unit for unit, _ in self.overrides) != set(self.running):
+            raise ValueError('Incomplete interrupted-update service record.')
+        # Do not remove the safe override while a stop is still draining.
+        if any(services[unit]['ActiveState'] not in ('active', 'inactive', 'failed') for unit in self.running):
+            raise ValueError('Interrupted-update service is still draining; retry after it closes normally.')
+        return services
+
+    def recover(self):
+        """Restore journaled service intent without stopping a new owner session."""
+        services = self.recovery_plan()
+        self.admission.unlink(missing_ok=True)
+        for unit, override in self.overrides:
+            override.unlink(missing_ok=True)
+            manager('daemon-reload')
+            if services[unit]['ActiveState'] != 'active':
+                print('Restarting previously running ' + unit + '...', flush=True)
+                manager('start', unit)
+                if manager('show', '--property=ActiveState', unit).get('ActiveState') != 'active':
+                    raise ValueError('Service restoration not active: ' + unit)
+        if self.admission.is_symlink(): raise ValueError('Unsafe update admission path.')
+        self.admission.unlink(missing_ok=True)
 
     def services(self):
         result = []
@@ -171,9 +218,20 @@ class Lifecycle:
             override = directory / '90-augment-update.conf'
             if override.exists() or override.is_symlink():
                 raise ValueError('Existing update shutdown override requires review: ' + str(override))
-            with override.open('x') as f:
-                f.write('[Service]\nKillMode=process\nSendSIGKILL=no\nTimeoutStopSec=infinity\n')
+            # Persist intent before any override/stop mutation so hard death at
+            # either boundary can restore the exact previously active service.
             self.overrides.append((unit, override))
+            self.checkpoint()
+            temporary = override.with_name('.augment-shutdown-' + os.urandom(12).hex() + '.tmp')
+            try:
+                with temporary.open('x') as f:
+                    os.chmod(temporary, 0o600)
+                    f.write('[Service]\nKillMode=process\nSendSIGKILL=no\nTimeoutStopSec=infinity\n')
+                    f.flush(); os.fsync(f.fileno())
+                # Publish complete bytes without replacing a race winner.
+                os.link(temporary, override, follow_symlinks=False)
+            finally:
+                temporary.unlink(missing_ok=True)
             manager('daemon-reload')
             safe = manager('show', '--property=SendSIGKILL', '--property=TimeoutStopUSec', '--property=KillMode', unit)
             if safe.get('SendSIGKILL') != 'no' or safe.get('TimeoutStopUSec') != 'infinity' or safe.get('KillMode') != 'process':
@@ -217,10 +275,13 @@ class Lifecycle:
         errors = []
         for unit, override in self.overrides:
             try:
+                expected = '[Service]\nKillMode=process\nSendSIGKILL=no\nTimeoutStopSec=infinity\n'
+                if os.path.lexists(override) and (override.is_symlink() or not override.is_file() or override.stat().st_uid != os.getuid() or override.read_text() != expected):
+                    raise ValueError('Update shutdown override changed; retained at ' + str(override))
                 state = manager('show', '--property=ActiveState', unit).get('ActiveState')
                 if state not in ('inactive', 'failed') and unit in self.running:
                     raise ValueError(unit + ' is still draining; safe override retained at ' + str(override))
-                override.unlink()
+                override.unlink(missing_ok=True)
                 manager('daemon-reload')
                 if unit in self.running:
                     print('Restarting previously running ' + unit + '...', flush=True)

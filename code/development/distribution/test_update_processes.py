@@ -13,7 +13,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'app'))
+sys.path.insert(0, str(Path(os.environ.get('AUGMENT_TEST_PRODUCT', str(Path(__file__).resolve().parents[2]))) / 'app'))
 import update_processes as u
 
 
@@ -227,6 +227,56 @@ while not stop:time.sleep(.01)
             with self.assertRaisesRegex(ValueError,'still draining'):lifecycle.restore()
         self.assertTrue(list((self.home/'run').rglob('90-augment-update.conf')))
         self.assertFalse(any(c[0]=='start' for c in calls))
+
+    def test_journaled_service_recovery_is_idempotent_after_start_readback_failure(self):
+        state, calls, manager = self.service(False)
+        lifecycle = u.Lifecycle(self.root, self.owner)
+        override = self.home / 'run/systemd/user/augment.service.d/90-augment-update.conf'
+        override.parent.mkdir(parents=True)
+        override.write_text('[Service]\nKillMode=process\nSendSIGKILL=no\nTimeoutStopSec=infinity\n')
+        lifecycle.running = ['augment.service']; lifecycle.overrides = [('augment.service', override)]
+        failed = False
+        def interrupted_readback(*args):
+            nonlocal failed
+            result = manager(*args)
+            if args[0] == 'start' and not failed:
+                failed = True
+                raise OSError('lost start reply')
+            return result
+        with patch.object(u, 'manager', side_effect=interrupted_readback):
+            with self.assertRaises(OSError): lifecycle.recover()
+            self.assertEqual(state['ActiveState'], 'active')
+            lifecycle.recover(); lifecycle.recover()
+        self.assertEqual(sum(c[0] == 'start' for c in calls), 1)
+        self.assertFalse(override.exists())
+
+    def test_journaled_recovery_retains_foreign_override_and_live_admission(self):
+        state, calls, manager = self.service(False)
+        lifecycle = u.Lifecycle(self.root, self.owner)
+        override = self.home / 'run/systemd/user/augment.service.d/90-augment-update.conf'
+        override.parent.mkdir(parents=True); override.write_text('foreign owner edit')
+        lifecycle.running = ['augment.service']; lifecycle.overrides = [('augment.service', override)]
+        with patch.object(u, 'manager', side_effect=manager):
+            with self.assertRaisesRegex(ValueError, 'override changed'): lifecycle.recover()
+            self.assertEqual(override.read_text(), 'foreign owner edit')
+            lifecycle.admission.write_text(json.dumps(dict(root=str(self.root), pid=os.getpid(), start=u.start_time(Path('/proc/self')))))
+            with self.assertRaisesRegex(ValueError, 'still running'): lifecycle.recover()
+            self.assertTrue(lifecycle.admission.exists())
+        self.assertFalse(any(c[0] in ('start', 'stop') for c in calls))
+
+    def test_override_publication_race_retains_foreign_bytes_without_stop(self):
+        state, calls, manager = self.service()
+        lifecycle = u.Lifecycle(self.root, self.owner)
+        def race(source, target, **kwargs):
+            target.write_text('foreign race winner')
+            raise FileExistsError('override raced')
+        with patch.object(u, 'manager', side_effect=manager), patch.object(u.os, 'link', side_effect=race):
+            with self.assertRaises(FileExistsError): lifecycle.stop()
+            with self.assertRaisesRegex(ValueError, 'override changed'): lifecycle.restore()
+        override = self.home / 'run/systemd/user/augment.service.d/90-augment-update.conf'
+        self.assertEqual(override.read_text(), 'foreign race winner')
+        self.assertEqual(state['ActiveState'], 'active')
+        self.assertFalse(any(c[0] in ('start', 'stop') for c in calls))
 
     def test_wrong_execstart_is_refused_before_stop(self):
         state,calls,manager=self.service();state['ExecStart']='/other/install/app/cli.ts daemon'

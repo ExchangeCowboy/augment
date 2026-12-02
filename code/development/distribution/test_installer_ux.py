@@ -24,7 +24,9 @@ class InstallerUXTests(unittest.TestCase):
             launcher.chmod(0o700)
             worker = home / 'worker.sh'
             script = home / 'install.sh'
-            script.write_text(f'#!/bin/bash\nset -euo pipefail\nsource "{UI}"\ninstaller_ui bash "{worker}"\n')
+            # UI-only fixture: prerequisites have their own isolated tests; never
+            # let this presentation harness invoke the host package manager.
+            script.write_text(f'#!/bin/bash\nset -euo pipefail\nlinux_missing_packages() {{ linux_packages=(); }}\nlinux_install_prerequisites() {{ :; }}\nsource "{UI}"\ninstaller_ui bash "{worker}"\n')
             worker.write_text('echo ROUTINE_NOISE\nsleep 1\n')
             c, o = terminal_run(script, home / '.augment', home)
             self.assertEqual(c, 0, o)

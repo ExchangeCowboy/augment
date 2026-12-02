@@ -134,6 +134,26 @@ Names are sanitized/bounded for the terminal. Reopen chat to see manual edits
 immediately; routine personality and completed-turn refresh also rereads the value.
 This does not rename the product, paths, service or authenticated agent identity.
 
+## Failed-update recovery
+
+Rerun the public installer and approve the update normally. New updater transactions
+journal recovery state before stopping services or exchanging whole roots. An
+unverified interrupted cutover is rolled back only if its candidate is unchanged
+and has no consumers; a verified cutover is kept. Previously running owned services
+are restored; previously stopped services stay stopped. Retry then continues the
+update without rerunning configuration. Handled preparation/cutover errors retain
+or restore the original installation. A failed rollback retains both complete copies
+and the recovery record for the next installer retry.
+
+Keep the canonical `~/.augment` path. Do not move retained copies into use or edit
+embedded launcher/service arguments: recovery exchanges the original root inodes
+back at the same path. Close work normally rather than killing an SSH shell or
+forcing a service stop. Newer candidate edits, changed/missing copies or ownership,
+changed native registrations and still-draining services refuse automatic recovery
+rather than losing owner work. Retained-copy conflicts need review. Records cover
+updates started by this updater, not unrecorded historical failures. Process-death
+recovery is tested; complete power-loss durability is not guaranteed.
+
 ## Uninstall
 
 ```sh

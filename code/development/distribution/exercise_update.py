@@ -13,6 +13,7 @@ import shutil
 import signal
 import sqlite3
 import subprocess
+import sys
 import tarfile
 import threading
 import time
@@ -25,7 +26,7 @@ from prepare import prepare
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main(payload, old_archive, work, node):
+def main(payload, old_archive, work, node, recovery_only=False):
     work.mkdir(parents=True, exist_ok=False)
     checks = []
     logs = []
@@ -43,6 +44,7 @@ def main(payload, old_archive, work, node):
         shutil.copy2(Path(__file__).with_name('injected_manager.py'), seam / name)
         (seam / name).chmod(0o700)
     homes = []
+    fault = ''
     def serve(directory):
         spec = importlib.util.spec_from_file_location('payload_server', directory / 'serve.py')
         assert spec and spec.loader
@@ -60,6 +62,7 @@ def main(payload, old_archive, work, node):
         env = dict(os.environ, XDG_RUNTIME_DIR=str(home / 'run'), HOME=str(home), XDG_CONFIG_HOME=str(home / '.config'), PATH=str(seam) + ':' + str(node.parent) + ':' + os.environ['PATH'], TERM='xterm-256color', AUGMENT_TEST_MANAGER_HOME=str(home), AUGMENT_TEST_REAL_ANALYZE=shutil.which('systemd-analyze'))
         for name in ('AUGMENT_DATA_DIR', 'AUGMENT_CODEX_BIN', 'AUGMENT_BACKGROUND_TASK_ID', 'AUGMENT_INSTALL_WORK', 'AUGMENT_PREPARE_ONLY'):
             env.pop(name, None)
+        env['AUGMENT_TEST_RECOVERY_FAULT'] = fault
         return env
     def download(home):
         script = home / 'bootstrap.sh'
@@ -90,8 +93,18 @@ def main(payload, old_archive, work, node):
         serve(legacy)
         home = work / 'legacy-home'; home.mkdir(); homes.append(home)
         (home / '.bashrc').write_text('# owner shell sentinel\n')
+        if recovery_only:
+            # Qualify embedded private-runtime paths, not a launcher that happens
+            # to use a shared Node outside the installation.
+            missing_node = seam / 'node'
+            missing_node.write_text('#!/bin/sh\nexit 1\n'); missing_node.chmod(0o700)
         bootstrap(home, 'install', code=1, config_cancel=True)
+        if recovery_only:
+            missing_node.unlink()
         root = home / '.augment'; launcher = home / '.local/bin/augment'
+        if recovery_only:
+            assert (root / 'app/node-runtime/bin/node').is_file()
+            assert str(root / 'app/node-runtime/bin/node') in launcher.read_text()
         assert (root / '.augment-shipped.json').is_file() # genuine previously served installer ownership
         checks.append('legacy stock archive fresh install via downloaded bootstrap; automatic config cancel retains registered harness')
         # Synthetic owner belongings only. Keep genuine uncheckpointed WAL and SHM
@@ -102,7 +115,7 @@ def main(payload, old_archive, work, node):
         subprocess.run(['python3', '-c', producer, str(db)], check=True)
         assert Path(str(db) + '-wal').stat().st_size > 0 and Path(str(db) + '-shm').exists()
         legacy_mods = 'Mods' if (root / 'Mods').exists() else 'mods'
-        seeds = {'diagnostics/runs/owner-evidence.jsonl': '{"type":"fixture"}\n',
+        seeds = {('data/diagnostics/runs/owner-evidence.jsonl' if recovery_only else 'diagnostics/runs/owner-evidence.jsonl'): '{"type":"fixture"}\n',
                  'identity/soul.md': '# Synthetic owner\n' + 'unlimited personality evidence ' * 400,
                  'identity/owner.md': 'Synthetic test owner only\n',
                  'workspace/custom.txt': 'workspace sentinel\n',
@@ -130,7 +143,7 @@ def main(payload, old_archive, work, node):
         # Pinned but deliberately unsafe extraction, then a valid stripped package
         # whose genuinely missing dependencies encounter a failing npm ci seam.
         # Neither is a production payload; their exact bytes remain as evidence.
-        for kind in ('unsafe-extraction', 'dependency-failure'):
+        for kind in (() if recovery_only else ('unsafe-extraction', 'dependency-failure')):
             bad_archive = work / (kind + '.tar.gz')
             with tarfile.open(bad_archive, 'w:gz') as out:
                 if kind == 'unsafe-extraction':
@@ -153,13 +166,81 @@ def main(payload, old_archive, work, node):
             unchanged(root, before)
             if kind == 'dependency-failure': npm.unlink()
         serve(payload)
-        checks.append('exact downloaded pinned unsafe archive rejected before extraction; genuine missing dependencies plus injected npm ci failure retain all old root hashes')
+        if not recovery_only:
+            checks.append('exact downloaded pinned unsafe archive rejected before extraction; genuine missing dependencies plus injected npm ci failure retain all old root hashes')
         # Native managed service state is injected, never a host mutation.
         unit = home / '.config/systemd/user/augment.service'; unit.parent.mkdir(parents=True)
         unit.write_text('[Service]\nExecStart='+str(root / 'app/cli.ts')+' daemon\n')
+        if recovery_only:
+            unit.write_text('[Service]\nExecStart="' + str(root / 'app/node-runtime/bin/node') + '" "' + str(root / 'app/cli.ts') + '" daemon\n')
+            registrations[str(unit)] = sha(unit)
+            parsed = subprocess.run(['systemd-analyze', 'verify', str(unit)], env=environment(home), capture_output=True, text=True)
+            assert parsed.returncode == 0, parsed.stderr
         marker = root / '.augment-installation.json'; owner = json.loads(marker.read_text())
         owner['services'] = [dict(path=str(unit), sha256=sha(unit))]; marker.write_text(json.dumps(owner))
         state = home / 'manager-state.json'; state.write_text(json.dumps(dict(loaded=True, active=True, enabled=True, invocation=1)))
+        if recovery_only:
+            # Execute the untouched downloaded candidate. Only this isolated
+            # Python launcher injects death at transaction boundaries; native
+            # managers remain the mandatory HOME-guarded seams above.
+            driver = work / 'fault-update.py'
+            driver.write_text('''import os,sys,signal,pwd
+from pathlib import Path
+home=Path(os.environ['HOME'])
+assert str(home)==os.environ['AUGMENT_TEST_MANAGER_HOME'] and home!=Path(pwd.getpwuid(os.getuid()).pw_dir)
+script=Path(sys.argv[1]);assert script.is_relative_to(home/'.cache/augment-bootstrap')
+sys.path.insert(0,str(script.parent));import update as u
+fault=os.environ.get('AUGMENT_TEST_RECOVERY_FAULT','')
+def die():os.kill(os.getpid(),signal.SIGKILL)
+real_exchange=u.exchange
+def exchange(a,b):
+ if fault=='before-exchange':die()
+ real_exchange(a,b)
+ if fault=='after-exchange':die()
+u.exchange=exchange
+real_stop=u.Lifecycle.stop
+def stop(self):
+ real_stop(self)
+ if fault=='after-stop':die()
+u.Lifecycle.stop=stop
+real_record=u.atomic_record
+def record(path,value):
+ real_record(path,value)
+ if fault=='after-commit' and value.get('phase')=='committed':die()
+u.atomic_record=record
+u.update(Path(sys.argv[2]),Path(sys.argv[3]))
+''')
+            shim = seam / 'python3'
+            shim.write_text('#!/bin/sh\ncase "$1" in */candidate/app/update.py) exec ' + shlex.quote(sys.executable) + ' ' + shlex.quote(str(driver)) + ' "$@";; *) exec ' + shlex.quote(sys.executable) + ' "$@";; esac\n')
+            shim.chmod(0o700)
+            for boundary in ('after-stop', 'before-exchange', 'after-exchange', 'after-commit'):
+                fault = boundary
+                output = bootstrap(home, code=137)
+                journal = home / '.cache/augment-bootstrap/transaction.json'
+                assert journal.is_file() and list(home.glob('.augment-update-*')), boundary
+                assert not json.loads(state.read_text())['active'], boundary
+                for name, digest in protect.items(): assert sha(root / name) == digest, (boundary, name)
+                for p, digest in registrations.items(): assert sha(Path(p)) == digest, (boundary, p)
+                # Both external launch arguments still name the canonical root,
+                # not the retained update directory. Help executes actual code.
+                result = subprocess.run([str(launcher), '--help'], env=environment(home), capture_output=True, text=True, timeout=30)
+                assert result.returncode == 0, result.stderr
+                fault = ''
+                output = bootstrap(home)
+                assert 'Recovered interrupted Augment update at its original installation path' in output
+                assert not journal.exists() and not list(home.glob('.augment-update-*'))
+                assert json.loads(state.read_text())['active']
+                assert not list((home / 'run').rglob('90-augment-update.conf'))
+                for name, digest in protect.items(): assert sha(root / name) == digest, (boundary, name)
+                for p, digest in registrations.items(): assert sha(Path(p)) == digest, (boundary, p)
+                checks.append('SIGKILL ' + boundary + ': installed launcher remains usable; normal installer retry recovers exact root/registrations/belongings and active service intent')
+            shim.unlink()
+            bootstrap(home)
+            checks.append('repeated native update after recovery succeeds without leftover transaction or override')
+            summary = dict(status='passed', checks=checks, count=len(checks), archive_sha256=sha(archive), bootstrap_sha256=sha(payload / 'bootstrap.sh'), scope='Actual downloaded stock installer under controlling PTY; isolated synthetic HOME, injected native manager and external boundary kill launcher; no owner or provider changes.')
+            (work / 'result.json').write_text(json.dumps(summary, indent=2) + '\n')
+            print(json.dumps(summary))
+            return
         output = bootstrap(home)
         assert 'Stopping Augment' in output and 'Restarting previously running augment.service' in output
         calls = [json.loads(line) for line in (home / 'manager-calls.jsonl').read_text().splitlines()]
@@ -284,4 +365,5 @@ def main(payload, old_archive, work, node):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--payload', type=Path, required=True); p.add_argument('--old-archive', type=Path, required=True); p.add_argument('--work', type=Path, required=True); p.add_argument('--node', type=Path, required=True)
-    a = p.parse_args(); main(a.payload.resolve(), a.old_archive.resolve(), a.work.resolve(), a.node.resolve())
+    p.add_argument('--recovery-only', action='store_true', help='Focused interrupted-update/retry boundaries, no model or uninstall checks')
+    a = p.parse_args(); main(a.payload.resolve(), a.old_archive.resolve(), a.work.resolve(), a.node.resolve(), a.recovery_only)

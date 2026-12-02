@@ -6,12 +6,14 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location('update', HERE.parents[1] / 'app/update.py')
+PRODUCT = Path(os.environ.get('AUGMENT_TEST_PRODUCT', str(HERE.parents[1])))
+spec = importlib.util.spec_from_file_location('update', PRODUCT / 'app/update.py')
 assert spec and spec.loader
 u = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(u)
@@ -94,6 +96,36 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(list(runtime.rglob('90-augment-update.conf')))
         self.lifecycle.start()
 
+    def test_journal_full_disk_still_restores_service_and_retry_cleans_record(self):
+        import update_processes as processes
+        self.lifecycle.stop()
+        unit = self.home / '.config/systemd/user/augment.service'; unit.parent.mkdir(parents=True)
+        unit.write_text('[Service]\nExecStart=' + str(self.root / 'app/cli.ts') + ' daemon\n')
+        self.owner['services'] = [dict(path=str(unit), sha256=u.hashlib.sha256(unit.read_bytes()).hexdigest())]
+        (self.root / u.MARKER).write_text(json.dumps(self.owner))
+        runtime = self.home / 'run'; runtime.mkdir()
+        state = dict(FragmentPath=str(unit), Transient='no', ActiveState='active', ExecStart=str(self.root / 'app/cli.ts') + ' daemon', ControlGroup='/fixture/augment.service')
+        def manager(*args):
+            if args[0] == 'stop': state['ActiveState'] = 'inactive'
+            if args[0] == 'start': state['ActiveState'] = 'active'
+            return state.copy() | dict(SendSIGKILL='no', TimeoutStopUSec='infinity', KillMode='process')
+        real = u.atomic_record
+        def full_disk(path, value):
+            if value['phase'] in ('prepared', 'rolled-back'):
+                raise OSError('synthetic full journal disk')
+            real(path, value)
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(runtime), XDG_CONFIG_HOME=str(self.home / '.config')):
+            with patch.object(processes, 'manager', side_effect=manager):
+                with patch.object(u, 'atomic_record', side_effect=full_disk):
+                    with self.assertRaisesRegex(OSError, 'full journal disk'): u.update(self.root, self.incoming)
+                self.assertEqual(state['ActiveState'], 'active')
+                self.assertEqual((self.root / 'app/cli.ts').read_text(), 'old')
+                self.assertTrue(u.transaction_path(self.root).exists())
+                u.recover(self.root)
+                self.assertEqual(state['ActiveState'], 'active')
+                self.unchanged()
+        self.lifecycle.start()
+
     def test_exchange_failure_retains_old_root(self):
         with patch.object(u, 'exchange', side_effect=OSError('cutover failure')):
             with self.assertRaises(OSError): u.update(self.root, self.incoming)
@@ -134,6 +166,98 @@ class UpdateTests(unittest.TestCase):
         backup, = self.home.glob('.augment-update-*/product')
         self.assertEqual((backup / 'app/cli.ts').read_text(), 'old')
         u.ownership(self.root)
+
+    def crash_at_exchange(self):
+        script = '''import os,sys,signal
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,sys.argv[1])
+import update as u
+real=u.exchange
+def crash(a,b):
+ real(a,b)
+ os.kill(os.getpid(),signal.SIGKILL)
+with patch.object(u,'Lifecycle'),patch.object(u,'quiescent'),patch.object(u.subprocess,'run'),patch.object(u,'exchange',side_effect=crash):
+ u.update(Path(sys.argv[2]),Path(sys.argv[3]))
+'''
+        import subprocess
+        child = subprocess.Popen([sys.executable, '-c', script, str(Path(u.__file__).parent), str(self.root), str(self.incoming)], env=os.environ.copy())
+        self.assertEqual(child.wait(timeout=30), -signal.SIGKILL)
+        self.assertEqual((self.root / 'app/cli.ts').read_text(), 'new')
+
+    def test_hard_cutover_interruption_leaves_durable_recovery_record(self):
+        self.crash_at_exchange()
+        journal = self.home / '.cache/augment-bootstrap/transaction.json'
+        self.assertTrue(journal.is_file(), 'hard death leaves two roots but no durable recovery record')
+        record = json.loads(journal.read_text())
+        self.assertEqual(record['phase'], 'prepared')
+        self.assertEqual(record['original'], [self.owner['dev'], self.owner['ino']])
+        self.assertEqual(record['candidate'], [self.root.stat().st_dev, self.root.stat().st_ino])
+
+    def test_hard_interruption_retry_restores_original_inode_without_rebinding_paths(self):
+        self.assertTrue(callable(getattr(u, 'recover', None)), 'no supported interrupted-update recovery')
+        self.crash_at_exchange()
+        u.recover(self.root)
+        self.unchanged()
+        self.assertEqual(self.launcher.read_text(), self.owner['launcherText'])
+        u.recover(self.root)  # idempotent; nothing left to recover
+        u.update(self.root, self.incoming)
+        self.assertEqual((self.root / 'app/cli.ts').read_text(), 'new')
+        u.ownership(self.root)
+
+    def test_recovery_preserves_newer_owner_edits_and_both_copies(self):
+        self.assertTrue(callable(getattr(u, 'recover', None)), 'no supported interrupted-update recovery')
+        self.crash_at_exchange()
+        (self.root / 'memory/after-crash').write_text('new owner work')
+        with self.assertRaisesRegex(ValueError, 'changed since'):
+            u.recover(self.root)
+        self.assertEqual((self.root / 'memory/after-crash').read_text(), 'new owner work')
+        self.assertEqual((self.root / 'app/cli.ts').read_text(), 'new')
+        backup, = self.home.glob('.augment-update-*/product')
+        self.assertEqual((backup / 'app/cli.ts').read_text(), 'old')
+        u.ownership(self.root)
+
+    def test_interruption_before_exchange_recovers_and_retry_finishes(self):
+        script = '''import os,sys,signal
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,sys.argv[1]);import update as u
+def crash(*args,**kwargs): os.kill(os.getpid(),signal.SIGKILL)
+with patch.object(u,'Lifecycle'),patch.object(u,'quiescent'),patch.object(u.subprocess,'run'),patch.object(u,'exchange',side_effect=crash):
+ u.update(Path(sys.argv[2]),Path(sys.argv[3]))
+'''
+        import subprocess
+        child = subprocess.Popen([sys.executable, '-c', script, str(Path(u.__file__).parent), str(self.root), str(self.incoming)], env=os.environ.copy())
+        self.assertEqual(child.wait(timeout=30), -signal.SIGKILL)
+        u.recover(self.root)
+        self.unchanged()
+        u.update(self.root, self.incoming)
+        self.assertEqual((self.root / 'app/cli.ts').read_text(), 'new')
+
+    def test_committed_interruption_keeps_candidate_even_after_owner_edit(self):
+        self.crash_at_exchange()
+        journal = u.transaction_path(self.root)
+        record = json.loads(journal.read_text()); record['phase'] = 'committed'
+        u.atomic_record(journal, record)
+        (self.root / 'memory/after-commit').write_text('keep')
+        u.recover(self.root)
+        self.assertEqual((self.root / 'app/cli.ts').read_text(), 'new')
+        self.assertEqual((self.root / 'memory/after-commit').read_text(), 'keep')
+        self.assertFalse(list(self.home.glob('.augment-update-*')))
+        self.assertFalse(journal.exists())
+        u.ownership(self.root)
+
+    def test_recovery_refuses_changed_work_inode_and_symlink_record(self):
+        self.crash_at_exchange()
+        journal = u.transaction_path(self.root)
+        record = json.loads(journal.read_text())
+        record['workIdentity'][1] += 1; u.atomic_record(journal, record)
+        with self.assertRaisesRegex(ValueError, 'directory changed'): u.recover(self.root)
+        journal.unlink(); outside = self.home / 'foreign-record'; outside.write_text('{}')
+        journal.symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, 'Unsafe update recovery record'): u.recover(self.root)
+        self.assertEqual(outside.read_text(), '{}')
+        self.assertEqual((self.root / 'app/cli.ts').read_text(), 'new')
 
     def test_shipped_symlink_refused_without_outside_write(self):
         outside = self.home / 'outside'
