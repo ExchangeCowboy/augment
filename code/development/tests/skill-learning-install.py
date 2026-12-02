@@ -18,7 +18,7 @@ def serve(payload):
  spec=importlib.util.spec_from_file_location('learning_payload',payload/'serve.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);s=ThreadingHTTPServer(('127.0.0.1',0),m.Handler);s.root=payload;t=threading.Thread(target=s.serve_forever,daemon=True);t.start();servers.append((s,t));(seam/'curl').write_text('#!/bin/sh\nexec '+shutil.which('curl')+' --noproxy 127.0.0.1,127.0.0.1 --connect-to 127.0.0.1:9007:127.0.0.1:'+str(s.server_port)+' "$@"\n');(seam/'curl').chmod(0o700)
 def bootstrap(payload,name,install=False):
  serve(payload);script=home/'bootstrap.sh';subprocess.run([str(seam/'curl'),'--fail','--silent','-o',str(script),origin+'/bootstrap.sh'],env=env,check=True);assert script.read_bytes()==(payload/'bootstrap.sh').read_bytes();t=Terminal(['bash',script],env,columns=110);t.expect('Would you like to '+('install' if install else 'update')+' the Augment? (Y/n)');t.send('\n')
- if install:t.expect('Please make a selection and hit <Enter>.',600);t.send(b'\x03');output=t.finish(1)
+ if install:t.expect('Up/Down move · Space selects · Enter confirms',120);t.send(b'\x03');output=t.finish(1)
  else:t.expect('The Augment is now updated.',600);output=t.finish()
  (work/(name+'.log')).write_text(output);checks.append(name+' exact downloaded bootstrap / sized PTY / restored terminal')
 try:

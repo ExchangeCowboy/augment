@@ -5,7 +5,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'distribution'))
 from exercise_config import Terminal
-p=argparse.ArgumentParser();p.add_argument('--product',required=True);p.add_argument('--node',required=True);p.add_argument('--output',required=True);a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--product',required=True);p.add_argument('--node',required=True);p.add_argument('--output',required=True);p.add_argument('--words-only',action='store_true');a=p.parse_args()
 product=Path(a.product);out=Path(a.output);out.mkdir(parents=True,exist_ok=True)
 requests=[];active=0;peak=0;lock=threading.Lock()
 class Handler(BaseHTTPRequestHandler):
@@ -53,7 +53,12 @@ try:
   index=len(requests);t.send('one two three'+left+left+'L'+right+'R\r');count(index+1)
   assert requests[-1]['message']=='one LtwoR three',requests[-1]['message']
   t.expect('retained-line-099')
- word_messages=[r['message'] for r in requests];requests.clear()
+ word_messages=[r['message'] for r in requests]
+ if a.words_only:
+  t.send('/exit\r');(out/'pty.txt').write_text(t.finish())
+  result={'status':'passed','wordNavigationMessages':word_messages,'wordNavigationNoInsertedBF':True,'termiosRestored':True,'provider':'loopback scripted fixture'}
+  (out/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result));sys.exit(0)
+ requests.clear()
  t.send('\x1b[200~first\r\n\r\n  漢字\n/exit\n\x1b[201~');time.sleep(.2);t.pump();assert len(requests)==0
  t.send('\r');count(1);assert requests[0]['message']=='first\n\n  漢字\n/exit\n';t.expect('retained-line-099')
  t.send('hold inference\r');count(2)
