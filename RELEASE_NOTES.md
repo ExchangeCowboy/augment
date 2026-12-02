@@ -1,13 +1,15 @@
-# Augment v1 · Build 36 candidate
+# Augment v1 · Build 37 candidate
 
-Linux preview candidate; not published or installed by this change.
+Linux preview candidate; publication and delivery require acceptance.
 
-- Adds private selected-vault credential stdin to existing SSH and run-command consumers. Password-required sudo can use `sudo -S` with an exact stderr prompt; later credential prompts can receive ordered input within the same exec.
-- Supports both original Password vault and Password vault Lite. Lite can also privately add a local-process credential for run-command.
-- Binds input to current credential revisions, exact target and the new invocation's stdin; SSH input additionally checks the login username. Wrong destination, stale revision, unsupported channel/session fields and disabled vault interfaces reject rather than substitute strings or expose passwords.
-- Stops further input on cancellation or credential changes. Already-started command effects may remain uncertain; no automatic replay. Reports submitted/planned lines without claiming consumption or authentication.
-- Redacts selected passwords and common encodings from bounded output. Private local overflow withholds both streams instead of returning a cut secret prefix. SSH host-key pins and existing command/skill/access safeguards remain unchanged.
+- Native browser conversations now retain server-side drafts, rename/archive/search, readable history and shared widget layout, name and appearance settings. Conflicting saves retain unsaved edits; reconnect never sends a draft automatically. Unsaved offline edits are lost if their page is discarded.
+- Sectioned Admin adapts the native provider/model setup, catalog discovery, masked new-key transaction and Codex device flow. Existing connection reuse preserves credentials and skips service setup. Saved keys are not returned to the page. Private vault entry remains terminal-only.
+- Apply drains accepted work and reconstructs the effective provider and Mods without replacing the listener, cookie or drafts. Failed reloads refuse new turns while allowing settings repair. Other CLI/A2A consumers keep their settings until normal relaunch.
+- Adds validated PNG/JPEG/WebP uploads, owned generated-image/file downloads and confirmed conversation disposal through native memory cleanup. Image input requires Remember and advertised Codex capability or explicit HTTP vision configuration; unsupported input refuses instead of pretending to perceive it.
+- Bounded curated Activity persists independently of Remember, omits private vault payloads and scrubs recognized credential patterns. This is not hidden reasoning or a universal secret detector.
+- Configured daemon and commissioned serve include WebUI unless explicitly disabled. Idle listeners do not block queued peer work; exact owned service reuse and cooperative updater/drain safeguards remain in force. Browser sessions survive supported restarts, and password changes revoke other sessions.
+- Bundles sharp 0.35.6 for native image decoding and pins ws 8.23.0 for GHSA-37g9-w4hg-h9qr. Original bundled fonts retain their OFL license and attribution.
 
-Checked scope: isolated Linux fixtures with actual OpenSSH, private controlling-terminal entry, synthetic offline provider dispatch and real password-required OS sudo. This is not live-model reliability or owner-client acceptance. Pipe-only input does not support PTY-only programs, arbitrary old-session input or requiretty policies. Use trusted destinations: arbitrary malicious encodings, deliberate destination persistence and same-account vault access are outside this boundary. Release authenticity and installer behavior are unchanged.
+Scope: Linux x64 deterministic native/browser/installer fixtures. Offline transport and pixel checks do not establish live-model vision reasoning, owner sign-in, guest feature acceptance, other platforms or real service boot/logout persistence. Existing installer/release authenticity limits are unchanged.
 
 Apache License 2.0; see NOTICE for attribution.

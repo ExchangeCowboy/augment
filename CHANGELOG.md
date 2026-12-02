@@ -2,6 +2,16 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 37 — Linux preview candidate
+
+- Native WebUI continuity: server-side drafts, rename/archive/search, shared layout/name/appearance, supported restart authentication and password rotation.
+- Sectioned Admin reuses native provider/model/key/device setup and revisioned Mods. Apply drains admitted work and reconstructs effective settings while retaining listener/cookie/drafts; failures permit repair, not new turns.
+- Adds validated owned image uploads, provider image transport, generated image/file delivery and confirmed native conversation disposal. Requires image-capable persistence and explicit/advertised model capability.
+- Curated bounded Activity survives independently of Remember; private vault entry stays terminal-only. Idle WebUI no longer monopolizes peer admission.
+- Configured daemon/commissioned serve include WebUI unless disabled; exact registered-service reuse and cooperative shutdown/update ownership guards are retained.
+- Bundles sharp 0.35.6 and pins ws 8.23.0 for GHSA-37g9-w4hg-h9qr; original font OFL attribution retained.
+- Linux x64 offline fixture scope, not live-model vision reasoning, guest feature acceptance, other-platform or actual service boot/logout qualification. Lost unsaved offline page edits are not recoverable; Activity scrubbing is not universal secret detection. Installer/release authenticity remains unchanged.
+
 ## Build 36 — Linux preview
 
 - Adds selected-vault credential stdin to existing SSH and run-command consumers, including password-required `sudo -S` and subsequent exact-prompt input within the same exec.
