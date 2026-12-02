@@ -300,6 +300,11 @@
   ],
   "abandonedReservations": [
     {
+      "build": 37,
+      "reason": "Withheld before publication: final stock-file review found obsolete browser-session revocation/startup and Mods Apply comments. Corrected shipped guidance uses the next immutable Build38; original reservation/archive retained.",
+      "candidateArchiveSha256": "5f238ca1fbc7667e6b532869c24122224165d4dd8d1b0119c470d204ee24be85"
+    },
+    {
       "build": 14,
       "reason": "Withheld before distribution: owner added approved mismatch recovery after reservation. Build14 accept-new binding and archive remain immutable; expanded recovery payload requires next Build15.",
       "candidateArchiveSha256": "73a0981e3f652e418a4c5d9a48325081a67b0dc1d3a75ae956a63f6646dded08"

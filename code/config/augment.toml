@@ -12,7 +12,8 @@ agent_name = ""
 # confirmation, with zip as a five-digit string, timezone as an IANA zone, confirmed=true.
 # No default location; clearing memory or rewriting user identity does not clear it.
 
-# Explicit augment webui only: private-LAN browser interface on port 9007. See webui.toml.
+# Private-LAN browser interface on port 9007; see webui.toml. Configured daemon/serve
+# and explicit augment webui start it; terminal chat does not. false disables it.
 webui = true
 
 [terminal]

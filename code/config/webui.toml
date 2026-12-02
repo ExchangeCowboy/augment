@@ -3,5 +3,6 @@ bind = "auto"
 # Exact lowercase authorities INCLUDING port; bound IP:port is always included.
 # Example: set ["peer-a:9007"] for a private host named peer-a.
 allowed_hosts = []
-# Fixed lifetime; restart and logout revoke sessions. Maximum 43200 seconds.
+# Fixed lifetime; unexpired sessions survive restart. Logout revokes this session;
+# a password change revokes other sessions. Maximum 43200 seconds.
 session_lifetime_seconds = 28800

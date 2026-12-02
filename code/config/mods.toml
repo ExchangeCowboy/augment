@@ -1,4 +1,4 @@
-# Owner mod choices. Changes apply only after Augment restarts.
+# Owner mod choices. Use WebUI Admin Apply or restart Augment to apply changes.
 [mods]
 clock = true
 cortex = true

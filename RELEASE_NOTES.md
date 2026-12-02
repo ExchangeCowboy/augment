@@ -1,4 +1,4 @@
-# Augment v1 · Build 37 candidate
+# Augment v1 · Build 38 candidate
 
 Linux preview candidate; publication and delivery require acceptance.
 
