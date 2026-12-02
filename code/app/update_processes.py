@@ -85,6 +85,7 @@ class Lifecycle:
         self.overrides = []
         self.admission = root.parent / '.cache/augment-bootstrap/updating.json'
         self.checkpoint = lambda: None
+        self.recovery_owner = None
 
     def recovery_plan(self):
         """Validate the whole recovery before changing roots or registrations."""
@@ -95,7 +96,7 @@ class Lifecycle:
                 raise ValueError('Update admission belongs to another installation.')
             proc = Path('/proc') / str(admission.get('pid'))
             try:
-                if start_time(proc) == admission.get('start'):
+                if start_time(proc) == admission.get('start') and admission != self.recovery_owner:
                     raise ValueError('A maintenance operation is still running; recovery did not stop it.')
             except FileNotFoundError:
                 pass

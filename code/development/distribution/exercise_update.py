@@ -26,7 +26,7 @@ from prepare import prepare
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main(payload, old_archive, work, node, recovery_only=False):
+def main(payload, old_archive, work, node, recovery_only=False, recovery_boundary=None):
     work.mkdir(parents=True, exist_ok=False)
     checks = []
     logs = []
@@ -175,7 +175,9 @@ def main(payload, old_archive, work, node, recovery_only=False):
         unit = home / '.config/systemd/user/augment.service'; unit.parent.mkdir(parents=True)
         unit.write_text('[Service]\nExecStart='+str(root / 'app/cli.ts')+' daemon\n')
         if recovery_only:
-            unit.write_text('[Service]\nExecStart="' + str(root / 'app/node-runtime/bin/node') + '" "' + str(root / 'app/cli.ts') + '" daemon\n')
+            generated = subprocess.run([str(root / 'app/node-runtime/bin/node'), '--input-type=module', '-e', "import {serviceUnit} from './app/install-service.ts';process.stdout.write(serviceUnit(process.argv[1],process.argv[2],process.argv[3],'daemon'));", str(root / 'app/cli.ts'), str(root / 'app/node-runtime/bin/node'), str(root)], cwd=root, env=environment(home), capture_output=True, text=True, check=True)
+            unit.write_text(generated.stdout)
+            assert 'AUGMENT_DATA_DIR=' + str(root) in unit.read_text()
             registrations[str(unit)] = sha(unit)
             parsed = subprocess.run(['systemd-analyze', 'verify', str(unit)], env=environment(home), capture_output=True, text=True)
             assert parsed.returncode == 0, parsed.stderr
@@ -216,7 +218,7 @@ u.update(Path(sys.argv[2]),Path(sys.argv[3]))
             shim = seam / 'python3'
             shim.write_text('#!/bin/sh\ncase "$1" in */candidate/app/update.py) exec ' + shlex.quote(sys.executable) + ' ' + shlex.quote(str(driver)) + ' "$@";; *) exec ' + shlex.quote(sys.executable) + ' "$@";; esac\n')
             shim.chmod(0o700)
-            for boundary in ('after-stop', 'before-exchange', 'after-exchange', 'after-commit'):
+            for boundary in ((recovery_boundary,) if recovery_boundary else ('after-stop', 'before-exchange', 'after-exchange', 'after-commit')):
                 fault = boundary
                 output = bootstrap(home, code=137)
                 journal = home / '.cache/augment-bootstrap/transaction.json'
@@ -369,4 +371,5 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--payload', type=Path, required=True); p.add_argument('--old-archive', type=Path, required=True); p.add_argument('--work', type=Path, required=True); p.add_argument('--node', type=Path, required=True)
     p.add_argument('--recovery-only', action='store_true', help='Focused interrupted-update/retry boundaries, no model or uninstall checks')
-    a = p.parse_args(); main(a.payload.resolve(), a.old_archive.resolve(), a.work.resolve(), a.node.resolve(), a.recovery_only)
+    p.add_argument('--recovery-boundary', choices=('after-stop', 'before-exchange', 'after-exchange', 'after-commit'), help='Rerun only the selected changed boundary; reuse other existing evidence')
+    a = p.parse_args(); main(a.payload.resolve(), a.old_archive.resolve(), a.work.resolve(), a.node.resolve(), a.recovery_only, a.recovery_boundary)

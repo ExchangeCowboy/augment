@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from update_processes import Lifecycle
+from update_processes import Lifecycle, start_time
 
 MARKER = '.augment-installation.json'
 SHIPPED = '.augment-shipped.json'
@@ -176,24 +176,36 @@ def recover(root):
     lifecycle.running = record['running']
     lifecycle.overrides = [(unit, Path(name)) for unit, name in record['overrides']]
     lifecycle.recovery_plan()
-    if current == record.get('candidate') and record['phase'] != 'committed':
-        if identity(stage) != record['original']:
-            raise ValueError('Original recovery copy changed; nothing changed.')
-        if fingerprint(root) != record['candidateFingerprint']:
-            raise ValueError('Installation changed since interrupted cutover; both copies retained. No owner edits were rolled back. Close Augment normally and review the retained recovery copies before retrying.')
-        quiescent(root, o)
-        exchange(root, stage)
-        record['phase'] = 'rolled-back'
-        atomic_record(path, record)
-        o = ownership(root)
-    # The inode is authoritative even if death/journal I/O failure happened
-    # after rollback's exchange but before its phase checkpoint.
-    # Service state is journaled before each stop. Restoration is idempotent,
-    # including death after start but before its successful readback.
-    lifecycle.recover()
-    if work.exists(): shutil.rmtree(work)
-    path.unlink()
-    print('Recovered interrupted Augment update at its original installation path. Retry continues safely.', flush=True)
+    admission = root.parent / '.cache/augment-bootstrap/updating.json'
+    claim = dict(root=str(root), pid=os.getpid(), start=start_time(Path('/proc/self')))
+    # The old updater is dead. Replace its stale admission before inspecting a
+    # candidate, so cooperative launches cannot enter the recovery cutover gap.
+    atomic_record(admission, claim)
+    lifecycle.recovery_owner = claim
+    try:
+        if current == record.get('candidate') and record['phase'] != 'committed':
+            if identity(stage) != record['original']:
+                raise ValueError('Original recovery copy changed; nothing changed.')
+            if fingerprint(root) != record['candidateFingerprint']:
+                raise ValueError('Installation changed since interrupted cutover; both copies retained. No owner edits were rolled back. Close Augment normally and review the retained recovery copies before retrying.')
+            quiescent(root, o)
+            exchange(root, stage)
+            record['phase'] = 'rolled-back'
+            atomic_record(path, record)
+            ownership(root)
+        # The inode is authoritative even if death/journal I/O failure happened
+        # after rollback's exchange but before its phase checkpoint.
+        lifecycle.recover()
+        if work.exists(): shutil.rmtree(work)
+        path.unlink()
+        print('Recovered interrupted Augment update at its original installation path. Retry continues safely.', flush=True)
+    finally:
+        # Never remove another operation's replacement record on a failed retry.
+        try:
+            if regular(admission) and json.loads(admission.read_text()) == claim:
+                admission.unlink()
+        except (OSError, ValueError):
+            pass
 
 
 def update(root, incoming):

@@ -205,6 +205,22 @@ with patch.object(u,'Lifecycle'),patch.object(u,'quiescent'),patch.object(u.subp
         self.assertEqual((self.root / 'app/cli.ts').read_text(), 'new')
         u.ownership(self.root)
 
+    def test_recovery_blocks_cooperative_launch_during_candidate_inspection(self):
+        self.crash_at_exchange()
+        real = u.fingerprint
+        def inspect(root):
+            import subprocess
+            guard = Path(u.__file__).parent / 'update-lifecycle.ts'
+            script = 'import {updateAdmission} from ' + json.dumps(guard.as_uri()) + ';updateAdmission(process.argv[1]);'
+            child = subprocess.Popen(['node', '--input-type=module', '-e', script, str(root)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            stdout, stderr = child.communicate(timeout=30)
+            self.assertNotEqual(child.returncode, 0, 'cooperative launch admitted during interrupted-candidate inspection')
+            self.assertIn('maintenance/update is in progress', stderr)
+            return real(root)
+        with patch.object(u, 'fingerprint', side_effect=inspect): u.recover(self.root)
+        self.assertFalse((self.home / '.cache/augment-bootstrap/updating.json').exists())
+        self.unchanged()
+
     def test_recovery_preserves_newer_owner_edits_and_both_copies(self):
         self.assertTrue(callable(getattr(u, 'recover', None)), 'no supported interrupted-update recovery')
         self.crash_at_exchange()

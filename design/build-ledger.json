@@ -324,6 +324,11 @@
       "build": 30,
       "reason": "Withheld before publication during final archive metadata review. The next build normalizes build-account ownership metadata; original candidate and reservation retained.",
       "candidateArchiveSha256": "8b952d30035fe812f9ea4fce7371c6ed2e582cc1b25cd8709046858553027ea8"
+    },
+    {
+      "build": 34,
+      "reason": "Withheld before publication: final recovery review reproduced a cooperative-launch admission gap while inspecting an interrupted candidate. Recovery now refreshes its own live maintenance admission; the original reservation and archive remain unchanged.",
+      "candidateArchiveSha256": "3261bf7d3c61474d3e8e2d1f36dd85c1e7fd969524ef0a9d5a948ff2995670a2"
     }
   ],
   "supersededInitialBranding": {
