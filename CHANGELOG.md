@@ -2,7 +2,7 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
-## Build 35 — failed-update recovery candidate, not published
+## Build 35 — Linux preview
 
 - Installer retry now reconciles interrupted updates using a private transaction record written before service shutdown and root cutover.
 - An unchanged, unverified candidate rolls back by exchanging the original root inodes at the canonical installation path. Launcher and native service arguments are not rewritten or pointed at retained-copy directories.
