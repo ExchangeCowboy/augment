@@ -44,7 +44,7 @@ window.AugmentMarkdown=(()=>{
    const paragraph=[];do{paragraph.push(lines[i++]);}while(i<lines.length&&lines[i].trim()&&!/^(#{1,6}\s|\s*>|\s*```|\s*~~~)/.test(lines[i])&&!listItem(lines[i]));const p=node('p');inline(p,paragraph.join('\n'));parent.append(p);
   }
  }
- function render(element,text){element.replaceChildren();blocks(element,String(text).replace(/\r\n?/g,'\n').split('\n'));}
+ function render(element,text){element.replaceChildren();blocks(element,String(text).replace(/\r\n?/g,'\n').split('\n'));for(const pre of element.querySelectorAll('pre')){const code=pre.querySelector('code');if(!code)continue;const copy=node('button','Copy code');copy.type='button';copy.className='copy-code';copy.onclick=async()=>{const value=code.textContent;try{if(navigator.clipboard&&isSecureContext)await navigator.clipboard.writeText(value);else{const input=node('textarea');input.value=value;input.style.position='fixed';input.style.opacity='0';document.body.append(input);input.select();const ok=document.execCommand('copy');input.remove();if(!ok)throw Error();}copy.textContent='Copied';}catch{copy.textContent='Copy failed';}};pre.after(copy);}}
  // Map an append boundary through the actual safe renderer, including delimiters
  // that only become formatting when a later preview closes them. The marker is
  // confined to detached DOM, never the displayed/copyable/model text.

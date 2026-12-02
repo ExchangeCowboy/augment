@@ -5,7 +5,7 @@ export type Dock=Widget|{axis:'x'|'y';ratio:number;first:Dock;second:Dock};
 export type Appearance={color:string;abbreviation:string};
 export type WidgetSettings={revision:number;layout:Dock;appearances:Record<string,Appearance>};
 export const colors=['#f97316','#ef4444','#f59e0b','#eab308','#84cc16','#22c55e','#14b8a6','#06b6d4','#0ea5e9','#3b82f6','#6366f1','#8b5cf6','#a855f7','#d946ef','#ec4899','#94a3b8'];
-export function defaults():WidgetSettings{return {revision:0,layout:{axis:'x',ratio:0.22,first:{axis:'y',ratio:0.45,first:'backchatter',second:{axis:'y',ratio:0.35,first:'agents',second:'conversations'}},second:{axis:'x',ratio:0.74,first:'chat',second:'activity'}},appearances:{}};}
+export function defaults():WidgetSettings{return {revision:0,layout:{axis:'x',ratio:0.17,first:'conversations',second:{axis:'x',ratio:0.745,first:'chat',second:'activity'}},appearances:{}};}
 export function validateSettings(value:unknown,additionalWidgets:ReadonlySet<string>=new Set()):asserts value is WidgetSettings{
  const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
  if(!object(value)||Object.keys(value).sort().join(',')!=='appearances,layout,revision'||!Number.isSafeInteger(value.revision)||Number(value.revision)<0||Number(value.revision)>=Number.MAX_SAFE_INTEGER)throw Error('Invalid widget settings');

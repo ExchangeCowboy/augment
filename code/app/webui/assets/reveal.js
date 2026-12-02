@@ -5,7 +5,7 @@
 window.AugmentReveal=(()=>{
  const seen=new Set(),active=new Map(),slots=new Set();
  const excluded='script,style,canvas,textarea,input,select,option,[contenteditable]:not([contenteditable=false]),#composer,[data-text-effects=off],.sr-only';
- let settings={enabled:true,preset:'clean',duration:200},frame=0,observer=null,scheduled=false;
+ let settings={enabled:true,preset:'clean',duration:800},frame=0,observer=null,scheduled=false;
  const reduced=()=>window.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
  const alphabets={clean:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',mixed:'01<>[]{}#%&*+=/\\░▒▓',orange:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',binary:'01'};
  function stop(key){const a=active.get(key);if(a){a.canvas.remove();a.node.classList.remove('decode-reveal');active.delete(key);}}

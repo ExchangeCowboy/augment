@@ -12,7 +12,7 @@ test('pending widget commits freeze all mutation paths and failed commits retain
  const dom=new JSDOM(await readFile(join(root,'app/webui/assets/index.html'),'utf8'),{url:'http://127.0.0.1/?edit-layout',runScripts:'outside-only'});
  try{
   const w=dom.window,d=w.document;(w as any).structuredClone=structuredClone;w.eval(await readFile(join(root,'app/webui/assets/dock.js'),'utf8'));
-  let settle:any,submitted:any;const api=async(p:string,body:any)=>p==='/api/widgets'&&body?(submitted=structuredClone(body),await new Promise((res,rej)=>settle={res,rej})):p==='/api/self'?{id:'Augment'}:p.startsWith('/api/backchatter')?{records:[],next:null}:undefined;
+  let settle:any,submitted:any;const api=async(p:string,body:any)=>p==='/api/widgets'&&body?(submitted=structuredClone(body),await new Promise((res,rej)=>settle={res,rej})):p==='/api/widgets'?{revision:0,layout:{axis:'x',ratio:.22,first:{axis:'y',ratio:.45,first:'backchatter',second:{axis:'y',ratio:.35,first:'agents',second:'conversations'}},second:{axis:'x',ratio:.74,first:'chat',second:'activity'}},appearances:{}}:p==='/api/self'?{id:'Augment'}:p.startsWith('/api/backchatter')?{records:[],next:null}:undefined;
   await (w as any).AugmentDock.init(api);
   const click=(id:string)=>(d.getElementById(id) as HTMLElement).click();
   for(const failure of ['HTTP 401','Network unavailable','HTTP 409']){

@@ -8,7 +8,7 @@ import {JSDOM} from 'jsdom';
 test('text effects validate exact settings, persist private revisioned snapshots and reject stale clients',async()=>{
  const module=await import('../../app/webui/effect-settings.ts');
  const dir=await mkdtemp(join(tmpdir(),'augment-effects-'));
- try{const store=module.effectSettings(dir);const initial=await store.get();assert.deepEqual(initial,{revision:0,enabled:true,preset:'clean',duration:200});
+ try{const store=module.effectSettings(dir);const initial=await store.get();assert.deepEqual(initial,{revision:0,enabled:true,preset:'clean',duration:800});
  for(const patch of [{duration:49},{duration:3001},{duration:NaN},{duration:1.5},{enabled:'true'},{preset:'arbitrary'},{extra:true},{revision:-1}])assert.throws(()=>module.validateEffects({...initial,...patch}));
  const next=await store.save({...initial,duration:3000,preset:'binary'});assert.equal(next.revision,1);assert.deepEqual(await module.effectSettings(dir).get(),next);assert.equal((await stat(join(dir,'effects.json'))).mode&0o777,0o600);
  await assert.rejects(store.save(initial),/another browser/);const saved=await store.save({...next,enabled:false});assert.equal(saved.enabled,false);

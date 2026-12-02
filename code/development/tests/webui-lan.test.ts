@@ -45,7 +45,7 @@ test('login and conversation ship local password/logout controls without private
 async function fixture(bind='127.0.0.1'){
  const dataRoot=await mkdtemp(join(tmpdir(),'augment-lan-'));await initializeData(root,dataRoot);await writeFile(join(dataRoot,'config/mods.toml'),'[mods]\nload-skill=true\nrun-command=true\nremember=true\n');
  await writeFile(join(dataRoot,'config/augment.toml'),'webui = true\n[onboarding]\nfirst_run = false\n');
- await writeFile(join(dataRoot,'config/webui.toml'),`bind = "${bind}"\nallowed_hosts = ["augment:9007", "augment2:9007"]\nsession_lifetime_seconds = 3\n`);
+ await writeFile(join(dataRoot,'config/webui.toml'),`bind = "${bind}"\nallowed_hosts = ["augment:9007", "augment2:9007"]\nsession_lifetime_seconds = 10\n`);
  const {startWebUI}=await import('../../app/webui/server.ts');
  const server=await startWebUI({root,dataRoot,config:parseConfig({tools:{clock:false,a2a:false,cortex:false,}}),port:0,providerFactory:()=>new DemoProvider()});
  return {server,dataRoot,close:async()=>{await server.close();await rm(dataRoot,{recursive:true,force:true});}};
@@ -74,7 +74,7 @@ test('LAN login fails closed; password files private; native authenticated Agent
  assert.equal(history.history.at(-1).content,'Augment command runner works.');
  assert.equal((await post(url,'/api/logout',{}, {Cookie:cookie})).status,200);
  assert.equal((await probe(url,'/api/sessions','GET',{Cookie:cookie})).status,401);
- const second=await post(url,'/api/login',{password});const expired=second.headers['set-cookie'][0].split(';')[0];await new Promise(r=>setTimeout(r,3100));
+ const second=await post(url,'/api/login',{password});const expired=second.headers['set-cookie'][0].split(';')[0];await new Promise(r=>setTimeout(r,10100));
  assert.equal((await probe(url,'/api/sessions','GET',{Cookie:expired})).status,401);
  }finally{await f.close();}
 });
@@ -96,12 +96,12 @@ test('validated LAN aliases use exact request authority and exact origin port; m
  }finally{await f.close();}
 });
 test('login rate limit is enforced before expensive verification',async()=>{const f=await fixture();try{const codes=[];for(let i=0;i<7;i++)codes.push((await post(f.server.url,'/api/login',{password:'wrong'})).status);assert.ok(codes.includes(429));}finally{await f.close();}});
-test('restart revokes cookies, preserves initial password and refuses exposed secret files',async()=>{
+test('restart preserves unexpired hashed sessions and refuses exposed secret files',async()=>{
  const f=await fixture();let again:any;try{
   const passwordFile=join(f.dataRoot,'config/webui-auth/initial-password'),password=(await readFile(passwordFile,'utf8')).trim();
   const signed=await post(f.server.url,'/api/login',{password}),cookie=signed.headers['set-cookie'][0].split(';')[0];await f.server.close();
   const {startWebUI}=await import('../../app/webui/server.ts');const options={root,dataRoot:f.dataRoot,config:parseConfig({}),port:0};
-  again=await startWebUI(options);assert.equal((await probe(again.url,'/api/sessions','GET',{Cookie:cookie})).status,401);assert.equal((await readFile(passwordFile,'utf8')).trim(),password);await again.close();
+  again=await startWebUI(options);assert.equal((await probe(again.url,'/api/sessions','GET',{Cookie:cookie})).status,200);assert.equal((await readFile(passwordFile,'utf8')).trim(),password);await again.close();
   const {chmod}=await import('node:fs/promises');await chmod(passwordFile,0o644);
   await assert.rejects(startWebUI(options).then(server=>{again=server;return server;}),/owner-only/);
  }finally{await again?.close();await f.close();}

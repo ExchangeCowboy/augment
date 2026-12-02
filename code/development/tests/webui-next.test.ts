@@ -16,7 +16,7 @@ async function fixture(){
  w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};
  Object.defineProperty(d.querySelector('.layout'),'clientWidth',{get:()=>w.innerWidth});Object.defineProperty(d.querySelector('#sessions-panel'),'offsetWidth',{value:264});
  w.fetch=(async(path:any,init:any)=>{const p=String(path);let value:any;
- if(p==='/api/self')value={id:'Augment2',agents:[{id:'Augment2',self:true}]};else if(p==='/api/sessions')value={sessions:list};else if(p.endsWith('/rename')){const s=list.find(s=>p.includes(s.id))!;s.title=JSON.parse(init.body).title;value=s;}else value=list.find(s=>p.endsWith('/'+s.id));return {status:200,ok:true,json:async()=>value};}) as any;
+ if(p==='/api/self')value={id:'Augment2',agents:[{id:'Augment2',self:true}]};else if(p.startsWith('/api/sessions?')||p==='/api/sessions')value={sessions:list};else if(p.endsWith('/draft'))value={text:'',revision:0};else if(p==='/api/presentation')value={name:'Augment2',accent:'#169CAC'};else if(p.endsWith('/metadata')){const s=list.find(s=>p.includes(s.id))!;s.title=JSON.parse(init.body).title;value=s;}else value=list.find(s=>p.endsWith('/'+s.id));return {status:200,ok:true,json:async()=>value};}) as any;
  for(const script of [...d.querySelectorAll('script[src]')])w.eval(await readFile(new URL(script.getAttribute('src')!.split('/').at(-1)!,assets),'utf8'));
  await wait();return {a,b,w,d,dom,tick:async()=>{await (w as any).tick();await wait();}};
 }

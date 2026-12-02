@@ -1,7 +1,7 @@
 import {readFile,writeFile,rename} from 'node:fs/promises';
 import {join} from 'node:path';
 export type EffectSettings={revision:number;enabled:boolean;preset:'mixed'|'clean'|'orange'|'binary';duration:number};
-export const defaultEffects=():EffectSettings=>({revision:0,enabled:true,preset:'clean',duration:200});
+export const defaultEffects=():EffectSettings=>({revision:0,enabled:true,preset:'clean',duration:800});
 export function validateEffects(value:unknown):asserts value is EffectSettings{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid text effects');
  const v=value as Record<string,unknown>;

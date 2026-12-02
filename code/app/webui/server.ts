@@ -16,6 +16,8 @@ import type { Config } from '../config.ts';
 import { loadConfig } from '../config.ts';
 import { loadWebUIConfig, validAuthority } from './config.ts';
 import { ownerAuth } from './auth.ts';
+import {presentation} from './presentation.ts';
+import {loadPersonalName} from '../personal-name.ts';
 import type { Provider, Event } from '../types.ts';
 import type { Entry } from '../types.ts';
 import { projectActivity } from './activity.ts';
@@ -29,10 +31,10 @@ import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
 export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BODY=65536, MAX_SESSIONS=256, MAX_ACTIVE=4;
-type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;messageTimes?:MessageTime[]};
+type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftRevision?:number;messageTimes?:MessageTime[]};
 type Live={controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];provider?:Provider;history?:Entry[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
 export type WebUIOptions={root:string;dataRoot:string;config:Config;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
-export type WebUI={url:string;passwordFile:string;close:()=>Promise<void>};
+export type WebUI={url:string;passwordFile:string;drain:()=>Promise<void>;close:()=>Promise<void>};
 class HttpError extends Error { status:number;constructor(status:number,message:string){super(message);this.status=status;} }
 const fail=(status:number,message:string):never=>{throw new HttpError(status,message);};
 
@@ -47,6 +49,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const directory=join(dataRoot,'memory','webui');await mkdir(directory,{recursive:true,mode:0o700});
  const preferences=widgetSettings(directory,new Set(mods.allWidgetIds()));
  const effects=effectSettings(directory);
+ const appearance=presentation(dataRoot);
  const sessions=new Sessions(join(dataRoot,'app','metrics'));
  let lifecycleTools:Tools;
  // One admission queue includes capacity, shared hooks and persistence. A failed
@@ -54,7 +57,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  let sessionAdmission:Promise<unknown>=Promise.resolve();
  const metadata=new Map<string,Metadata>(),active=new Map<string,Live>();
  const requests=new Set<Promise<void>>();
- let ready=false,closing=false,url='',lock:DatabaseSync|undefined,gate:SessionGate|undefined,lease:string|undefined;
+ let ready=false,closing=false,draining=false,url='',lock:DatabaseSync|undefined,gate:SessionGate|undefined,lease:string|undefined;
  // Serialize snapshots per session so rename/admission/completion cannot share a
  // temporary file or publish an older title over a later accepted rename.
  const writes=new Map<string,Promise<void>>();
@@ -65,11 +68,12 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   ['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
   ['/assets/logo.png',['logo.png','image/png']],
+  ['/assets/plex.ttf',['plex.ttf','font/ttf']],['/assets/space.ttf',['space.ttf','font/ttf']],
   ['/login',['login.html','text/html; charset=utf-8']],
   ['/assets/login.js',['login.js','text/javascript; charset=utf-8']],
  ]);
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-  'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"};
+  'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"};
  const send=(res:ServerResponse,status:number,value:unknown)=>{if(!res.destroyed&&!res.writableEnded){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8',...headers});res.end(JSON.stringify(value));}};
  async function body(req:IncomingMessage):Promise<Record<string,unknown>> {
   if(req.headers.origin!==`http://${req.headers.host}`||req.headers['content-type']!=='application/json')fail(403,'Same-origin JSON required');
@@ -79,12 +83,13 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   for await(const chunk of req){length+=chunk.length;if(length>MAX_BODY)fail(413,'Request too large');chunks.push(chunk);}
   let value:unknown;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{fail(400,'Invalid JSON');}
   if(!value||typeof value!=='object'||Array.isArray(value))fail(400,'JSON object required');
+  if(draining&&req.url!=='/api/logout')fail(503,'Service is draining current work. No new action was accepted.');
   return value as Record<string,unknown>;
  }
  const loadHistory=async(id:string)=>{
   return sessions.load(id);
  };
- const visibleMetadata=(m:Metadata)=>{const {messageTimes,...visible}=m;return {...visible,busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
+ const visibleMetadata=(m:Metadata)=>{const {messageTimes,draft,draftRevision,...visible}=m;return {...visible,busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
  const details=async(m:Metadata)=>{const live=active.get(m.id),history=await loadHistory(m.id);return {...visibleMetadata(m),skillChanges:receipts(dataRoot,m.id),history:timedHistory(history,live?live.messageTimes:m.messageTimes),preview:live?.preview??null,events:live?.events??[],activity:projectActivity(live?.history??history),currentTool:live?.currentTool??null};};
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
@@ -157,7 +162,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     res.setHeader('Set-Cookie',cookie!);send(res,200,{ok:true});return;
    }
    const authenticated=auth.authenticated(req);
-   if(!authenticated&&!['/login','/assets/login.js','/assets/ui.css','/assets/logo.png'].includes(path)){
+   if(!authenticated&&!['/login','/assets/login.js','/assets/ui.css','/assets/logo.png','/assets/plex.ttf','/assets/space.ttf'].includes(path)){
     if(req.method==='GET'&&(path==='/'||path==='/admin')){res.writeHead(302,{...headers,Location:'/login'});res.end();return;}
     fail(401,'Sign in required');
    }
@@ -165,10 +170,21 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     const value=await body(req);if(Object.keys(value).length)fail(400,'No fields expected');
     res.setHeader('Set-Cookie',auth.logout(req));send(res,200,{ok:true});return;
    }
+   if(draining&&req.method!=='GET'&&path!=='/api/logout')fail(503,'Service is draining current work. No new action was accepted.');
    if(req.method==='GET'&&assets.has(path)){
     const [file,type]=assets.get(path)!;let bytes:Buffer|string=await readFile(join(import.meta.dirname,'assets',file));if(type.startsWith('text/html')&&authenticated){const e=await effects.get();bytes=bytes.toString().replace('<body','<body data-effects-enabled="'+e.enabled+'" data-effects-preset="'+e.preset+'" data-effects-duration="'+e.duration+'"');}res.writeHead(200,{'Content-Type':type,...headers});res.end(bytes);return;
    }
    if(path==='/api/admin'&&req.method==='GET'){send(res,200,{webui:true,port:Number(new URL(url).port),bind:network.bind,sessions:metadata.size,activeTurns:active.size,maxConcurrentTurns:MAX_ACTIVE,provider:config.provider.type??'codex',model:config.provider.model??null});return;}
+   if(path==='/api/presentation'){
+    if(req.method==='GET'){send(res,200,await appearance.get());return;}
+    if(req.method==='POST'){try{send(res,200,await appearance.save(await body(req)));}catch(error){const status=(error as {status?:number}).status;if(status===400||status===409)fail(status,(error as Error).message);throw error;}return;}
+   }
+   if(path==='/api/password'&&req.method==='POST'){
+    if(!auth.allowAttempt(req))fail(429,'Too many attempts; try again later');
+    const v=await body(req);if(Object.keys(v).sort().join(',')!=='current,next'||typeof v.current!=='string'||typeof v.next!=='string')fail(400,'Current and new passwords required');
+    try{await auth.changePassword(req,v.current as string,v.next as string);}catch{fail(400,'Password change failed. Check current password and use 12–256 characters without control characters.');}
+    send(res,200,{ok:true,otherSessionsRevoked:true});return;
+   }
    if(path==='/api/mods'){
     if(req.method==='GET'){send(res,200,{restartRequired:true,supportedAugmentVersions:['1.0'],mods:mods.statuses()});return;}
     if(req.method==='POST'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='enabled,id'||typeof value.id!=='string'||typeof value.enabled!=='boolean')fail(400,'Expected mod id and enabled state');try{send(res,200,{restartRequired:true,supportedAugmentVersions:['1.0'],mods:await mods.setEnabled(value.id as string,value.enabled as boolean)});}catch(error){fail(400,error instanceof Error&&error.message===VAULT_INTERFACE_CONFLICT?VAULT_INTERFACE_CONFLICT:'Unknown or invalid mod package');}return;}
@@ -190,15 +206,20 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    }
    if(path==='/api/self'&&req.method==='GET'){
     // Only this installation's configured identity: no peer discovery or access.
-    const value=await mods.extension('webIdentity',lifecycleTools);send(res,200,value??{id:'Augment',agents:[{id:'Augment',self:true}]});return;
+    const name=await loadPersonalName(dataRoot),configured=await mods.extension<{id:string}>('webIdentity',lifecycleTools),id=configured?.id??'Augment';send(res,200,{id,name,agents:[{id,name,self:true}]});return;
    }
-   if(path==='/api/sessions'){
-    if(req.method==='GET'){send(res,200,{sessions:[...metadata.values()].map(visibleMetadata).sort((a,b)=>b.updated.localeCompare(a.updated))});return;}
+   if(path==='/api/sessions'||path.startsWith('/api/sessions?')){
+    if(req.method==='GET'){
+     const q=new URL(path,'http://local').searchParams;if([...q.keys()].some(k=>!['search','archived'].includes(k))||[...q.keys()].some(k=>q.getAll(k).length!==1)||(q.get('search')??'').length>200||q.has('archived')&&!['true','false'].includes(q.get('archived')!))fail(400,'Invalid conversation search');
+     const term=(q.get('search')??'').trim().toLocaleLowerCase(),items=[];
+     for(const m of metadata.values()){if(q.has('archived')&&!!m.archived!==(q.get('archived')==='true'))continue;if(term&&!m.title.toLocaleLowerCase().includes(term)&&!(await loadHistory(m.id)).some(e=>['user','assistant'].includes(e.role)&&e.content.toLocaleLowerCase().includes(term)))continue;items.push(visibleMetadata(m));}
+     send(res,200,{sessions:items.sort((a,b)=>b.updated.localeCompare(a.updated))});return;
+    }
     if(req.method==='POST'){
      const value=await body(req);
      if(Object.keys(value).some(k=>k!=='title')||typeof value.title!=='string'||!value.title.trim()||value.title.length>80)fail(400,'Title must contain 1–80 characters');
      const admission=sessionAdmission.catch(()=>{}).then(async()=>{
-      if(closing)fail(503,'Shutting down');
+      if(closing||draining)fail(503,'Service is draining current work');
       if(metadata.size>=MAX_SESSIONS)fail(409,'Session limit reached');
       await lifecycleTools.lifecycle('new');
       const now=new Date().toISOString();const m:Metadata={id:'web-'+randomUUID(),title:(value.title as string).trim(),created:now,updated:now,busy:false,error:null};
@@ -211,12 +232,28 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      send(res,201,m);return;
     }
    }
-   const match=/^\/api\/sessions\/([^/]+)(?:\/(turn|interrupt|rename))?$/.exec(path);
+   const match=/^\/api\/sessions\/([^/]+)(?:\/(turn|interrupt|rename|draft|metadata))?$/.exec(path);
    if(!match||!ID.test(match[1])||!metadata.has(match[1]))fail(404,'Not found');
    const m=metadata.get(match![1])!;
    if(!match![2]&&req.method==='GET'){send(res,200,await details(m));return;}
+   if(match![2]==='draft'&&req.method==='GET'){send(res,200,{revision:m.draftRevision??0,text:m.draft??''});return;}
    if(req.method==='POST'&&match![2]){
     const value=await body(req);
+    if(match![2]==='draft'){
+     if(Object.keys(value).sort().join(',')!=='revision,text'||!Number.isSafeInteger(value.revision)||typeof value.text!=='string'||value.text.length>16000)fail(400,'Invalid draft');
+     if(value.revision!==(m.draftRevision??0))fail(409,'Draft changed in another tab. Your unsaved text is retained.');
+     const previous=m.draft,version=m.draftRevision??0;m.draft=value.text as string;m.draftRevision=version+1;
+     try{await persist(m);}catch(error){if(m.draftRevision===version+1){m.draft=previous;m.draftRevision=version;}throw error;}
+     send(res,200,{revision:m.draftRevision,text:m.draft});return;
+    }
+    if(match![2]==='metadata'){
+     if(Object.keys(value).some(k=>!['revision','title','archived'].includes(k))||!Number.isSafeInteger(value.revision)||value.title!==undefined&&(typeof value.title!=='string'||!value.title.trim()||value.title.length>80||/[\u0000-\u001f\u007f]/.test(value.title))||value.archived!==undefined&&typeof value.archived!=='boolean')fail(400,'Invalid conversation settings');
+     if(value.revision!==(m.revision??0))fail(409,'Conversation changed in another tab. Reload before saving.');
+     const before={title:m.title,archived:m.archived,renamed:m.renamed,revision:m.revision};
+     if(typeof value.title==='string'){m.title=value.title.trim();m.renamed=true;}if(typeof value.archived==='boolean')m.archived=value.archived;m.revision=(m.revision??0)+1;
+     try{await persist(m);}catch(error){if(m.revision===(before.revision??0)+1)Object.assign(m,before);throw error;}
+     send(res,200,visibleMetadata(m));return;
+    }
     if(match![2]==='rename'){
      if(Object.keys(value).some(k=>k!=='title')||typeof value.title!=='string'||!value.title.trim()||value.title.length>80||/[\u0000-\u001f\u007f]/.test(value.title))fail(400,'Title must contain 1–80 characters without control characters');
      const before=m.title,wasRenamed=m.renamed,title=(value.title as string).trim();m.title=title;m.renamed=true;
@@ -227,7 +264,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      if(Object.keys(value).length)fail(400,'No fields expected');
      active.get(m.id)?.controller.abort();send(res,202,{interrupted:active.has(m.id),note:'Stops between model/tool calls; completed actions are not undone.'});return;
     }
-    if(Object.keys(value).some(k=>k!=='message')||typeof value.message!=='string'||!value.message.trim()||value.message.length>16000)fail(400,'Message must contain 1–16000 characters');
+    if(Object.keys(value).some(k=>!['message','draftRevision'].includes(k))||typeof value.message!=='string'||!value.message.trim()||value.message.length>16000)fail(400,'Message must contain 1–16000 characters');
+    if(value.draftRevision!==undefined&&value.draftRevision!==(m.draftRevision??0))fail(409,'Draft changed in another tab; review before sending');
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
     const live:Live={controller:new AbortController(),promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[]};active.set(m.id,live);m.busy=true;m.error=null;
     let admitted!:()=>void,rejected!:(error:unknown)=>void;
@@ -240,7 +278,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
       const entry:Entry={role:'user',content:value.message as string};
       const time=messageTime(history.length,entry,new Date().toISOString());
       history.push(entry);await sessions.save(m.id,history);
-      m.messageTimes=[...(m.messageTimes??[]),time];await persist(m);live.messageTimes=m.messageTimes;
+      m.messageTimes=[...(m.messageTimes??[]),time];if(value.draftRevision!==undefined&&value.draftRevision===(m.draftRevision??0)){m.draft='';m.draftRevision=(m.draftRevision??0)+1;}await persist(m);live.messageTimes=m.messageTimes;
       admitted();await run(m,value.message as string,live);
      }catch(error){m.busy=false;m.error='Unable to save turn; no automatic replay.';active.delete(m.id);await persist(m).catch(()=>{});rejected(error);}
     })();
@@ -291,7 +329,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   },async close(){await provider?.close?.();}};
  },notice:()=>{},failure:()=>{}});
  const communicationSync=await mods.extension<{close():Promise<void>}>("webSync",lifecycleTools);
- return {url,passwordFile:auth.passwordFile,close(){return closePromise??=(async()=>{
+ const web:WebUI={url,passwordFile:auth.passwordFile,async drain(){draining=true;await Promise.allSettled([...active.values()].map(l=>l.promise));await web.close();},close(){return closePromise??=(async()=>{
   closing=true;await communicationSync?.close();const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));
   // Browsers may preconnect without sending any HTTP headers. Idle HTTP cleanup
   // alone leaves those sockets alive until the header timeout (and delays exit).
@@ -302,4 +340,5 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   await closeReviews(dataRoot);
   auth.close();if(lease)gate?.leaveOwner(lease);gate?.close();lock?.exec('ROLLBACK');lock?.close();
  })();}};
+ return web;
 }

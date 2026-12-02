@@ -20,7 +20,7 @@ async function ui(){
  const dom=new JSDOM(await readFile(new URL('index.html',assets),'utf8'),{url:'http://localhost:9007',runScripts:'outside-only',pretendToBeVisual:true});const w=dom.window,d=w.document;
  w.matchMedia=()=>({matches:false}) as any;w.setInterval=((fn:any)=>{(w as any).tick=fn;return 0;}) as any;
  Object.defineProperty(d.querySelector('.layout'),'clientWidth',{value:1200});Object.defineProperty(d.querySelector('#sessions-panel'),'offsetWidth',{value:264});
- w.fetch=(async(path:any)=>({status:200,ok:true,json:async()=>String(path)==='/api/sessions'?{sessions}:sessions.find(s=>String(path).endsWith('/'+s.id))})) as any;
+ w.fetch=(async(path:any)=>({status:200,ok:true,json:async()=>String(path).startsWith('/api/sessions?')||String(path)==='/api/sessions'?{sessions}:String(path).endsWith('/draft')?{text:'',revision:0}:String(path)==='/api/presentation'?{name:'Augment',accent:'#169CAC'}:sessions.find(s=>String(path).endsWith('/'+s.id))})) as any;
  for(const script of d.querySelectorAll('script[src]'))w.eval(await readFile(new URL(script.getAttribute('src')!.split('/').at(-1)!,assets),'utf8'));
  await wait();return {sessions,dom,w,d,tick:async()=>{await (w as any).tick();await wait();}};
 }

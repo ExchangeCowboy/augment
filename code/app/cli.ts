@@ -135,6 +135,7 @@ Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
     if (!restartCommand()) process.exitCode = 1;
   } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
 } else if(positionals[0]==="webui") {
+  const shutdown=gracefulChat(root);
   let web: Awaited<ReturnType<typeof maybeStartWebUI>>;
   try {
     if(values.prompt||values.session||values.cwd||values["avatar-stdio"]||values["require-command-skill"]||values.follow||values.recent||values.channel||values.peer)throw new Error("webui accepts only --demo and --model");
@@ -148,10 +149,10 @@ Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
     web=await maybeStartWebUI({root,dataRoot,config,mods,...(values.demo?{providerFactory:()=>new DemoProvider()}:{})});
     if(!web)throw new Error("Web UI disabled by webui = false; no listener started.");
     console.log(`Augment web UI: ${web.url}${values.demo?" (offline DemoProvider)":""}\nInitial owner password file: ${web.passwordFile}`);
-    await new Promise<void>(resolve=>{const stop=()=>{process.off('SIGINT',stop);process.off('SIGTERM',stop);resolve();};process.once('SIGINT',stop);process.once('SIGTERM',stop);});
+    await new Promise<void>(resolve=>{const stop=()=>{process.off('SIGINT',stop);resolve();};process.once('SIGINT',stop);shutdown.input(stop);});
     }
   }catch(error){console.error(error instanceof Error?error.message:String(error));process.exitCode=1;}
-  finally{await web?.close();}
+  finally{try{await web?.drain();}finally{shutdown.close();}}
 } else if(positionals[0]==="a2a-reconcile") {
   try {
     if(Object.entries(values).some(([key,value])=>key!=="help"&&value!==false&&value!==undefined))throw new Error("Reconciliation accepts only its documented positional arguments");

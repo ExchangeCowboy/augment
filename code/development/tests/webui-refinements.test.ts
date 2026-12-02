@@ -10,7 +10,7 @@ async function ui(data:any,editing=false){
  // jsdom has no layout engine: supply the same available-width metrics as desktop CSS.
  Object.defineProperty(w.document.querySelector('.layout'),'clientWidth',{get:()=>w.innerWidth});
  Object.defineProperty(w.document.querySelector('#sessions-panel'),'offsetWidth',{get:()=>264});
- let settings:any;w.fetch=(async(path:any,options:any)=>({ok:true,status:200,json:async()=>String(path)==='/api/widgets'?(options?.body?(settings={...JSON.parse(options.body),revision:(settings?.revision??0)+1}):settings):String(path).startsWith('/api/backchatter')?{records:[],next:null}:String(path)==='/api/self'?{id:'Augment'}:String(path)==='/api/sessions'?{sessions:[data]}:data})) as any;(w as any).readWidgetSettings=()=>settings;
+ let settings:any;w.fetch=(async(path:any,options:any)=>({ok:true,status:200,json:async()=>String(path)==='/api/widgets'?(options?.body?(settings={...JSON.parse(options.body),revision:(settings?.revision??0)+1}):settings):String(path).startsWith('/api/backchatter')?{records:[],next:null}:String(path)==='/api/self'?{id:'Augment'}:(String(path)==='/api/sessions'||String(path).startsWith('/api/sessions?'))?{sessions:[data]}:String(path).endsWith('/draft')?{text:'',revision:0}:String(path)==='/api/presentation'?{name:'Augment',accent:'#169CAC'}:data})) as any;(w as any).readWidgetSettings=()=>settings;
  for(const file of ['markdown.js','widgets.js','dock.js','reveal.js','ui.js'])w.eval(await readFile(assets+'/'+file,'utf8'));await new Promise(r=>setTimeout(r,30));return dom;
 }
 const history=[{role:'user',content:'Hello'},{role:'assistant',content:JSON.stringify({kind:'tool',tool:'run-command',arguments:{command:'printf hello'}})},{role:'tool',content:JSON.stringify({name:'run-command',ok:true,data:{stdout:'hello'}})},{role:'assistant',content:'Finished.'}];
@@ -32,7 +32,7 @@ test('browser shows exactly one current tool only while busy and accessible widt
  assert.equal(d.querySelectorAll('#current-tool').length,1);assert.match(d.querySelector('#current-tool')!.textContent!,/read_file/);
  const handle=d.querySelector('#dock > .dock-split > .dock-divider')!;assert.equal(handle.getAttribute('role'),'separator');assert.equal(handle.getAttribute('tabindex'),'0');
  handle.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
- assert.equal(handle.getAttribute('aria-valuenow'),'17');assert.equal(dom.window.localStorage.getItem('augment-activity-width'),null);
+ assert.equal(handle.getAttribute('aria-valuenow'),'12');assert.equal(dom.window.localStorage.getItem('augment-activity-width'),null);
  }finally{dom.window.close();}
 });
 test('transient tool replaces predecessor and clears on failure; activity keyboard close restores focus',async()=>{
@@ -47,7 +47,7 @@ test('mobile resize preserves server desktop layout without writing browser widt
  }finally{dom.window.close();}
 });
 test('keyboard shared divider edits stay draft until Save and Cancel restores original ratio',async()=>{
- const dom=await ui(data,true);try{const w=dom.window,d=w.document;let h=d.querySelector('#dock > .dock-split > .dock-divider')!;h.dispatchEvent(new w.KeyboardEvent('keydown',{key:'End',bubbles:true}));assert.equal(h.getAttribute('aria-valuenow'),'90');assert.equal((w as any).readWidgetSettings(),undefined);(d.querySelector('#layout-cancel') as HTMLElement).click();h=d.querySelector('#dock > .dock-split > .dock-divider')!;assert.equal(h.getAttribute('aria-valuenow'),'22');assert.equal(d.body.classList.contains('layout-editing'),false);
+ const dom=await ui(data,true);try{const w=dom.window,d=w.document;let h=d.querySelector('#dock > .dock-split > .dock-divider')!;h.dispatchEvent(new w.KeyboardEvent('keydown',{key:'End',bubbles:true}));assert.equal(h.getAttribute('aria-valuenow'),'90');assert.equal((w as any).readWidgetSettings(),undefined);(d.querySelector('#layout-cancel') as HTMLElement).click();h=d.querySelector('#dock > .dock-split > .dock-divider')!;assert.equal(h.getAttribute('aria-valuenow'),'17');assert.equal(d.body.classList.contains('layout-editing'),false);
  }finally{dom.window.close();}
 });
 test('activity includes file operation paths and search evidence without patch bodies',async()=>{
