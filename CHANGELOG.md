@@ -2,7 +2,7 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
-## Build 33 — Linux preview candidate
+## Build 33 — Linux preview
 
 - Fixes Ctrl+Left/Right word movement in the terminal draft, including terminal mappings that send ESC b/f, without inserting `b` or `f`.
 - Moves skill-learning history to `memory/skill-learning.db`, preserving committed receipts, review usage, pending evidence and saved plans. Existing SQLite sidecars move with the database.
