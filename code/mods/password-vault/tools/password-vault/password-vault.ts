@@ -6,7 +6,7 @@ export async function execute(tools:Tools,args:Arguments){
  let vault:Vault|undefined;
  try {
   const action=text(args.action,40);
-  const allowed:Record<string,string[]>={list:[],get:['id'],query:['query'],add:['title','target'],update:['id','revision','title','target'],delete:['id','revision'],'http-basic':['id','method','body'],'http-form':['id'],'http-login':['id'],'http-request':['id','path','method','body','fields'],'http-logout':['id'],'ssh-exec':['id','command','timeout_ms'],'ssh-trust':['id'],'ssh-reset':['id','revision','old_fingerprint','new_fingerprint'],teach:['id','peer','remote_id'],'remote-list':['peer'],'remote-get':['peer','remote_id'],'remote-delete':['peer','remote_id','revision']};
+  const allowed:Record<string,string[]>={list:[],get:['id'],query:['query'],add:['title','target'],update:['id','revision','title','target'],delete:['id','revision'],'http-basic':['id','method','body'],'http-form':['id'],'http-login':['id'],'http-request':['id','path','method','body','fields'],'http-logout':['id'],'ssh-exec':['id','command','timeout_ms','private_input'],'ssh-trust':['id'],'ssh-reset':['id','revision','old_fingerprint','new_fingerprint'],teach:['id','peer','remote_id'],'remote-list':['peer'],'remote-get':['peer','remote_id'],'remote-delete':['peer','remote_id','revision']};
   if(!Object.hasOwn(allowed,action)||Object.keys(args).some(k=>k!=='action'&&!allowed[action].includes(k)))throw vaultError();
   if(action.startsWith('remote-')||action==='teach'){
    const {remote}=await import('../../transport.ts');
@@ -19,7 +19,7 @@ export async function execute(tools:Tools,args:Arguments){
   if(action!=='add'&&!old)throw vaultError();
   if(action==='get')return {ok:true,data:{entry:old}};
   if(action==='delete'){if(args.revision!==old!.revision)throw vaultError();return {ok:true,data:vault.remove(id!,old!.revision)};}
-  if(action==='ssh-exec'||action==='ssh-trust'){const {sshUse,sshTrust}=await import('../../ssh.ts');const data=action==='ssh-trust'?await sshTrust(tools,vault,id!):await sshUse(tools,vault,id!,args.command as string,args.timeout_ms as number|undefined);return {ok:data.status==='trusted'||data.status==='completed'&&data.exitCode===0,data};}
+  if(action==='ssh-exec'||action==='ssh-trust'){const {sshUse,sshTrust}=await import('../../ssh.ts');const data=action==='ssh-trust'?await sshTrust(tools,vault,id!):await sshUse(tools,vault,id!,args.command as string,args.timeout_ms as number|undefined,tools.turnSignal,args.private_input);return {ok:data.status==='trusted'||data.status==='completed'&&data.exitCode===0,data};}
   if(action==='ssh-reset'){const {sshReset}=await import('../../ssh.ts');const data=await sshReset(tools,vault,id!,args.revision as number,text(args.old_fingerprint,64),text(args.new_fingerprint,64));return {ok:data.status==='reset_completed',data};}
   if(action==='http-logout'){vault.clearSession(id!);return {ok:true,data:{session_ready:false,local_session_removed:true}};}
   if(action==='http-login'){const {httpLogin}=await import('../../http.ts');return {ok:true,data:await httpLogin(vault,id!)};}
@@ -35,5 +35,5 @@ export async function execute(tools:Tools,args:Arguments){
    return {ok:true,data:{entry:vault.save({...value,title,target},id,old?.revision??0)}};
   }
   throw vaultError();
- }catch(error){const diagnostic=httpDiagnostic(error);if(diagnostic)return {ok:false,code:diagnostic.code,error:diagnostic.message};return {ok:false,error:error instanceof Error&&error.message.startsWith('Private entry requires')?error.message:vaultError().message};}finally{vault?.close();}
+ }catch(error){if((error as any)?.code==='PRIVATE_INPUT_REJECTED')return {ok:false,data:{code:'PRIVATE_INPUT_REJECTED',outcome:'not_applied'},error:'Private input reference, destination, revision or channel rejected before process launch; no command executed.'};const diagnostic=httpDiagnostic(error);if(diagnostic)return {ok:false,code:diagnostic.code,error:diagnostic.message};return {ok:false,error:error instanceof Error&&error.message.startsWith('Private entry requires')?error.message:vaultError().message};}finally{vault?.close();}
 }

@@ -59,14 +59,107 @@
           "HEAD"
         ]
       },
-      "path": {"type":"string", "description":"Same-origin /api2/json/ path for http-request"},
-      "fields": {"type":"array", "items":{"type":"string"}, "description":"Explicit JSON pointers to non-secret scalar values only, e.g. /data/0/node"},
-      "command": {"type":"string", "description":"Remote shell command; up to 16000 characters. Never include passwords."},
-      "timeout_ms": {"type":"integer", "minimum":1, "maximum":120000, "description":"Total SSH deadline, default 30000 milliseconds; no automatic retry."},
-      "old_fingerprint": {"type":"string", "description":"Exact old fingerprint from host_mismatch; ssh-reset only"},
-      "new_fingerprint": {"type":"string", "description":"Exact new fingerprint from host_mismatch; ssh-reset only. Owner confirms locally, never by tool argument."},
+      "path": {
+        "type": "string",
+        "description": "Same-origin /api2/json/ path for http-request"
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Explicit JSON pointers to non-secret scalar values only, e.g. /data/0/node"
+      },
+      "command": {
+        "type": "string",
+        "description": "Remote shell command; up to 16000 characters. Never include passwords."
+      },
+      "timeout_ms": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 120000,
+        "description": "Total SSH deadline, default 30000 milliseconds; no automatic retry."
+      },
+      "old_fingerprint": {
+        "type": "string",
+        "description": "Exact old fingerprint from host_mismatch; ssh-reset only"
+      },
+      "new_fingerprint": {
+        "type": "string",
+        "description": "Exact new fingerprint from host_mismatch; ssh-reset only. Owner confirms locally, never by tool argument."
+      },
       "body": {
         "type": "string"
+      },
+      "private_input": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "description": "Runtime-only password lines to this invocation stdin. Each selected current reference and exact stored target must match destination (SSH target/user, or process://local for local execution). First line immediate if no prompt; later lines require an exact stdout/stderr prompt. No PTY, placeholders, clipboard or persistent sessions. For sudo use sudo -S -k -p AUGMENT_SUDO: and prompt stderr AUGMENT_SUDO:. Never put secret values in commands or arguments.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reference": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "revision"
+              ]
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "channel": {
+              "type": "string",
+              "enum": [
+                "stdin"
+              ]
+            },
+            "prompt": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "stream": {
+                  "type": "string",
+                  "enum": [
+                    "stdout",
+                    "stderr"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "required": [
+                "stream",
+                "text"
+              ]
+            }
+          },
+          "required": [
+            "reference",
+            "target",
+            "channel"
+          ]
+        }
       }
     },
     "required": [

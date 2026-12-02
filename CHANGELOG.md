@@ -2,6 +2,14 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 36 — candidate, not released
+
+- Adds selected-vault credential stdin to existing SSH and run-command consumers, including password-required `sudo -S` and subsequent exact-prompt input within the same exec.
+- Both vault interfaces use the same private runtime path. Lite can privately add local-process credentials; no clipboard, placeholder replacement or secret-bearing command arguments.
+- Checks current revisions, exact targets, SSH usernames and invocation-owned stdin. Cancellation/rotation stop further input without claiming rollback or replaying uncertain commands. Results distinguish line submission from consumption/authentication.
+- Redacts raw/common encoded reflections and withholds private overflow output rather than exposing a cut password prefix. Existing host-key and command/access/skill gates remain in force.
+- Linux synthetic private-entry/offline-provider fixtures exercise actual OpenSSH and real password-required sudo, mutation/readback, wrong credentials/bindings and cancellation. No live-model/owner-client acceptance claim; PTY-only programs, old-session input, malicious output obfuscation and same-account isolation are not supported guarantees. Installer and release authenticity are unchanged.
+
 ## Build 35 — Linux preview
 
 - Installer retry now reconciles interrupted updates using a private transaction record written before service shutdown and root cutover.

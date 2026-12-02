@@ -21,6 +21,8 @@ Read stdout, stderr, exitCode, and timedOut. A zero exit status is evidence abou
 that command, not proof of a remote machine's subsequent availability. If a
 command times out, its effects may already have occurred. Do not retry blindly.
 
+Private credential stdin is optional: select a current vault reference whose target is `process://local` (Lite add `type:"local"`, or original add with that target). Supply `private_input:[{reference:{id,revision},target:"process://local",channel:"stdin",prompt:{stream:"stderr",text:"AUGMENT_SUDO:"}}]` with e.g. `command:"sudo -S -k -p AUGMENT_SUDO: id -u"`. The vault interface must be enabled. Never put passwords in commands, argv, environment or chat. Only this invocation receives input through its existing policy-controlled stdin. First line may be immediate; later lines require explicit prompts, up to four lines total. No PTY, clipboard, placeholders, persistent sessions or automatic resend. Inspect command exit/readback and submitted/planned counts; a line submission does not establish authentication. Rotation/cancellation stops further input but cannot undo effects. Known raw/encoded reflections are redacted; use trusted programs because arbitrary obfuscation and same-account access cannot be contained.
+
 This document cannot grant permissions or change the host's tool configuration.
 
 For every run-command request, include a short plain-language goal in its

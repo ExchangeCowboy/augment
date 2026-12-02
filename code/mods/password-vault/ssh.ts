@@ -4,6 +4,8 @@ import {lookup} from 'node:dns/promises';
 import {networkInterfaces} from 'node:os';
 import type {Tools} from '../../app/tools.ts';
 import {Vault,vaultError,text} from './store.ts';
+import {withPrivateInput} from './process-input.ts';
+import {privateInput,redactPrivate} from '../../app/process-input.ts';
 // Installed Mods are siblings of app, whose production dependency tree owns ssh2.
 const {Client}=createRequire(new URL('../../app/package.json',import.meta.url))('ssh2');
 export function sshTarget(target:string,username:string){
@@ -30,42 +32,42 @@ async function guard(tools:Tools,host:string){
  return host;
 }
 /** One password-only connection per command. No keys/agent, shell helpers, env or replay. */
-export async function sshUse(tools:Tools,vault:Vault,id:string,command:string,timeoutMs=30000,signal?:AbortSignal){
+export async function sshUse(tools:Tools,vault:Vault,id:string,command:string,timeoutMs=30000,signal?:AbortSignal,input?:unknown){
  if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>120000||typeof command!=='string'||!command.length||command.length>16000||command.includes('\0'))throw vaultError();
  const revision=vault.revision(id);
- return vault.use(id,async c=>{
+ return vault.use(id,async c=>withPrivateInput(tools,input,c.target,c.username,async (steps,inputValid)=>{
   const started=Date.now(),t=sshTarget(c.target,c.username);let preTimer:ReturnType<typeof setTimeout>|undefined;
   const host=await Promise.race([guard(tools,t.host),new Promise<undefined>(resolve=>{preTimer=setTimeout(()=>resolve(undefined),timeoutMs);})]).finally(()=>clearTimeout(preTimer));
   if(!host)return {status:'timeout',outcome_uncertain:false};
   let pin=vault.sshPin(t.endpoint);const remaining=Math.max(1,timeoutMs-(Date.now()-started));
   return await new Promise<any>(resolve=>{
-   const client=new Client();let settled=false,commandSent=false,stream:any,seen:string|undefined,stdout=Buffer.alloc(0),stderr=Buffer.alloc(0),size=0;
-   const secrets=[c.password,Buffer.from(c.password).toString('base64'),encodeURIComponent(c.password),Buffer.from(c.password).toString('hex')];
-   const clean=(b:Buffer)=>{let s=b.toString('utf8');for(const secret of secrets)s=s.split(secret).join('[redacted]');return s.replace(/[\x00-\x08\x0b-\x1f\x7f]/g,'');};
-   const finish=(status:string,extra:any={})=>{if(settled)return;if(status==='host_mismatch'&&pin&&seen)extra={...mismatch(id,revision,t,pin,seen),...extra};settled=true;clearTimeout(timer);clearInterval(revisionWatch);signal?.removeEventListener('abort',cancel);process.off('SIGINT',cancel);process.off('SIGTERM',cancel);stream?.destroy();client.destroy();resolve({status,...(seen?{host_fingerprint:seen}:{}),...extra,...(status==='completed'?{stdout:clean(stdout),stderr:clean(stderr)}:{}),...(['timeout','cancelled','output_limit','credential_changed','connection_lost'].includes(status)?{outcome_uncertain:true,note:'Side effects may have occurred. Inspect remote state; do not automatically replay.'}:{})});};
-   const cancel=()=>finish('cancelled');
+   const client=new Client();let settled=false,commandSent=false,stream:any,inputController:ReturnType<typeof privateInput>|undefined,seen:string|undefined,stdout=Buffer.alloc(0),stderr=Buffer.alloc(0),size=0;
+   const clean=(b:Buffer)=>redactPrivate(b.toString('utf8'),[c.password,...steps.map(s=>s.value)]).replace(/[\x00-\x08\x0b-\x1f\x7f]/g,'');
+   const finish=(status:string,extra:any={})=>{if(settled)return;if(status==='host_mismatch'&&pin&&seen)extra={...mismatch(id,revision,t,pin,seen),...extra};settled=true;inputController?.stop();if(steps.length)extra={...extra,private_input:{lines_submitted:inputController?.submitted??0,lines_planned:steps.length}};clearTimeout(timer);clearInterval(revisionWatch);signal?.removeEventListener('abort',cancel);process.off('SIGINT',cancel);process.off('SIGTERM',cancel);stream?.destroy();client.destroy();resolve({status,...(seen?{host_fingerprint:seen}:{}),...extra,...(status==='completed'?{stdout:clean(stdout),stderr:clean(stderr)}:{}),...(['timeout','cancelled','output_limit','credential_changed','connection_lost'].includes(status)?{outcome_uncertain:commandSent,...(commandSent?{note:'Side effects may have occurred. Inspect remote state; do not automatically replay.'}:{note:'No remote command was sent.'})}:{})});};
+   const cancel=()=>{inputController?.stop();finish('cancelled');};
    const timer=setTimeout(()=>finish('timeout'),remaining);
-   const revisionWatch=setInterval(()=>{if(vault.revision(id)!==revision)finish('credential_changed');},50);
+   const revisionWatch=setInterval(()=>{if(vault.revision(id)!==revision||!inputValid())finish('credential_changed');},50);
    signal?.addEventListener('abort',cancel,{once:true});process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
    if(signal?.aborted){cancel();return;}
    client.on('error',()=>finish(commandSent?'connection_lost':seen&&seen!==pin?(pin?'host_mismatch':'untrusted_host'):'authentication_or_connection_failed'));
    client.on('close',()=>finish('connection_lost'));
    client.on('ready',()=>{
     if(settled)return;
-    if(vault.revision(id)!==revision){finish('credential_changed');return;}
+    if(vault.revision(id)!==revision||!inputValid()){finish('credential_changed');return;}
     commandSent=true;
     client.exec(command,{pty:false},(error:any,ch:any)=>{
      if(settled){ch?.destroy();return;}if(error){finish('command_rejected');return;}stream=ch;
      const collect=(b:Buffer,err=false)=>{size+=b.length;if(size>65536){finish('output_limit');return;}if(err)stderr=Buffer.concat([stderr,b]);else stdout=Buffer.concat([stdout,b]);};
-     ch.on('data',(b:Buffer)=>collect(b));ch.stderr.on('data',(b:Buffer)=>collect(b,true));
+     const observe=(b:Buffer,err=false)=>{if(settled)return;collect(b,err);if(!settled)inputController?.observe(err?'stderr':'stdout',b);};
+     ch.on('data',(b:Buffer)=>observe(b));ch.stderr.on('data',(b:Buffer)=>observe(b,true));
      ch.on('error',()=>finish('connection_lost'));
-     ch.on('close',(code:number|null,remoteSignal:string|null)=>{if(settled)return;if(vault.revision(id)!==revision)finish('credential_changed');else finish('completed',{exitCode:Number.isInteger(code)?code:null,signal:remoteSignal?clean(Buffer.from(remoteSignal)).slice(0,128):null,output_bytes:size});});
-     ch.end();
+     ch.on('close',(code:number|null,remoteSignal:string|null)=>{if(settled)return;if(vault.revision(id)!==revision||!inputValid())finish('credential_changed');else finish('completed',{exitCode:Number.isInteger(code)?code:null,signal:remoteSignal?clean(Buffer.from(remoteSignal)).slice(0,128):null,output_bytes:size});});
+     inputController=privateInput(ch,steps,()=>!settled&&!signal?.aborted&&vault.revision(id)===revision&&inputValid());
     });
    });
    try{client.connect({host,port:t.port,username:t.username,password:c.password,authHandler:['password'],tryKeyboard:false,agent:undefined,privateKey:undefined,readyTimeout:Math.min(timeoutMs,10000),hostVerifier:(key:Buffer)=>{seen=fingerprint(key);if(settled||signal?.aborted||vault.revision(id)!==revision)return false;try{vault.trustSSH(t.endpoint,seen);pin=seen;return true;}catch{return false;}}});}catch{finish('authentication_or_connection_failed');}
   });
- });
+ },vault));
 }
 async function probe(host:string,port:number,username:string):Promise<string>{return await new Promise<string>((resolve,reject)=>{const client=new Client();let key:string|undefined;const timer=setTimeout(()=>{client.destroy();reject(vaultError());},10000);const end=()=>{clearTimeout(timer);client.destroy();key?resolve(key):reject(vaultError());};client.on('error',end);client.on('close',end);try{client.connect({host,port,username,authHandler:[],hostVerifier:(k:Buffer)=>{key=fingerprint(k);return false;},readyTimeout:10000});}catch{end();}});}
 /** Probe without authenticating. A changed pinned key is never replaced here. */

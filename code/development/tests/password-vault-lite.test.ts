@@ -38,3 +38,9 @@ test('actual Agent receives provider schema correction, then permits 35 failed d
  const agent=new Agent({provider,tools,personality:'Synthetic offline plumbing test.',maxSteps:50,compactAt:450000});assert.equal(await agent.run('Delete the selected synthetic login after corrections.'),'Exact deletion verified.');assert.equal(corrections,1);assert.equal(agent.history.filter((e:any)=>e.role==='tool').length,36);assert.equal(v.get(entry.id),undefined);v.close();
  console.log('OFFLINE_AGENT_EVIDENCE',JSON.stringify({schemaCorrections:corrections,failedDeletes:35,verifiedDeletes:1,providerCalls:calls}));
 });
+test('Lite local-process private entry uses explicit local target and rejects ambiguous destinations',async()=>{
+ const root=fixture(),tools=runtimeTools(root,product);let forms=0;
+ tools.privateInteraction=async()=>{forms++;return {username:'synthetic-user',password:crypto.randomUUID()};};
+ for(const args of [{type:'local',friendlyname:'Local',host:'host'},{type:'local',friendlyname:'Local',port:22},{type:'ssh',friendlyname:'SSH'}]){const r=await tools.execute('vault-add',args);assert.equal(r.ok,false);assert.equal(r.data.outcome,'not_applied');}assert.equal(forms,0);
+ const r=await tools.execute('vault-add',{type:'local',friendlyname:'Local'});assert.equal(r.ok,true);assert.equal(r.data.entry.target,'process://local');assert.equal(forms,1);assert.equal(Object.hasOwn(r.data.entry,'password'),false);
+});

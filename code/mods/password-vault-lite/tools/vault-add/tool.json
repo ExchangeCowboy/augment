@@ -1,6 +1,6 @@
 {
   "name": "vault-add",
-  "description": "Store an SSH login via the private terminal username/password form. Example: {\"type\":\"ssh\",\"friendlyname\":\"Fixture\",\"host\":\"fixture.invalid\",\"port\":22}. Never supply username, password, id or revision.",
+  "description": "Store an SSH or local-process login via the private terminal username/password form. SSH: {\"type\":\"ssh\",\"friendlyname\":\"Fixture\",\"host\":\"fixture.invalid\",\"port\":22}. Local stdin: {\"type\":\"local\",\"friendlyname\":\"Local sudo\"}, target process://local. SSH requires host and port; local forbids them. Never supply username, password, id or revision.",
   "parameters": {
     "type": "object",
     "additionalProperties": false,
@@ -8,7 +8,8 @@
       "type": {
         "type": "string",
         "enum": [
-          "ssh"
+          "ssh",
+          "local"
         ]
       },
       "friendlyname": {
@@ -29,9 +30,7 @@
     },
     "required": [
       "type",
-      "friendlyname",
-      "host",
-      "port"
+      "friendlyname"
     ]
   },
   "entry": "vault-add.ts",

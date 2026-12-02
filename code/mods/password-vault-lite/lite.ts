@@ -9,10 +9,14 @@ export async function executeLite(tools:Tools,name:string,args:Arguments):Promis
  const spec=JSON.parse(readFileSync(new URL('./tools/'+name+'/tool.json',import.meta.url),'utf8')) as ToolSpec;
  const issues=argumentIssues(args,spec.parameters as Record<string,any>);
  let target:string|undefined;
- if(name==='vault-add'&&!issues.length){
+ if(name==='vault-add'&&!issues.length&&args.type==='local'){
+  if(args.host!==undefined||args.port!==undefined)issues.push('arguments: local entry has no host or port');else target='process://local';
+ }
+ if(name==='vault-add'&&!issues.length&&args.type==='ssh'){
   const host=args.host as string;
   // Explicit host, not a URL, userinfo, path or guessed protocol. IPv6 is bare.
-  if(!(isIP(host)||host.length<=253&&host.split('.').every(label=>/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label))))issues.push('arguments.host: expected bare IP address or DNS hostname, no scheme/userinfo/path');
+  if(typeof host!=='string'||!Number.isInteger(args.port)||Number(args.port)<1||Number(args.port)>65535)issues.push('arguments: SSH requires bare host and port from 1 to 65535');
+  else if(!(isIP(host)||host.length<=253&&host.split('.').every(label=>/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label))))issues.push('arguments.host: expected bare IP address or DNS hostname, no scheme/userinfo/path');
   else target='ssh://'+(isIP(host)===6?'['+host+']':host)+':'+args.port;
  }
  if(name==='vault-ssh-reset')for(const key of ['old_fingerprint','new_fingerprint'])if(typeof args[key]==='string'&&!/^SHA256:[A-Za-z0-9+/]{43}$/.test(args[key] as string))issues.push('arguments.'+key+': expected SHA256 fingerprint copied from mismatch');
@@ -48,10 +52,10 @@ export async function executeLite(tools:Tools,name:string,args:Arguments):Promis
   const {sshUse,sshReset}=await import('../password-vault/ssh.ts');
   if(vault.revision(ref.id)!==ref.revision)return fail('REVISION_CONFLICT','Selected login changed during consumer loading; ask the owner and inspect before selecting again.');
   mutationStarted=true;
-  const data=name==='vault-ssh-exec'?await sshUse(tools,vault,ref.id,args.command as string,args.timeout_ms as number|undefined,tools.turnSignal):await sshReset(tools,vault,ref.id,ref.revision,args.old_fingerprint as string,args.new_fingerprint as string);
+  const data=name==='vault-ssh-exec'?await sshUse(tools,vault,ref.id,args.command as string,args.timeout_ms as number|undefined,tools.turnSignal,args.private_input):await sshReset(tools,vault,ref.id,ref.revision,args.old_fingerprint as string,args.new_fingerprint as string);
   if(data.status==='reset_completed'&&(vault.get(ref.id)||vault.revision(ref.id)!==data.revision||vault.sshPin(JSON.stringify([data.host.toLowerCase(),data.port]))!==undefined))return fail('READBACK_UNCERTAIN','Exact reset deletion/pin readback not confirmed.','unknown');
   const ok=data.status==='reset_completed'||data.status==='completed'&&data.exitCode===0;
   const outcome=data.status==='reset_completed'||data.status==='completed'?'applied':['host_mismatch','reset_stale','reset_cancelled','owner_confirmation_required'].includes(data.status)?'not_applied':'unknown';
   return {ok,data:{...data,outcome,...(data.status==='reset_completed'?{verified:true}:{})},...(!ok?{error:'SSH status: '+data.status+'. '+(outcome==='unknown'?'Effects uncertain; inspect remote state, do not replay. ':outcome==='not_applied'?'This call made no change. Inspect returned status and existing access/skill/host-pin settings before correcting. ':'The command ran; inspect its exit status and output before any new operation. ')+'Correct syntax: '+JSON.stringify(spec.parameters)+'. '+spec.description}:{})};
- }catch{return fail('VAULT_UNAVAILABLE','Vault or credential consumer rejected/unavailable; no secret was returned.',mutationStarted?'unknown':'not_applied');}finally{vault?.close();}
+ }catch(error){if((error as any)?.code==='PRIVATE_INPUT_REJECTED')return fail('PRIVATE_INPUT_REJECTED','Private input reference, destination, revision or channel rejected before process launch.');return fail('VAULT_UNAVAILABLE','Vault or credential consumer rejected/unavailable; no secret was returned.',mutationStarted?'unknown':'not_applied');}finally{vault?.close();}
 }
