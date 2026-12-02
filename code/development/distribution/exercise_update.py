@@ -82,9 +82,12 @@ def main(payload, old_archive, work, node, recovery_only=False):
             t.expect('Installation/update stopped.' if code else 'The Augment is now updated.', 600)
         output = t.finish(code)
         if question: assert output.count('Would you like to ') == 1, output
-        if question == 'update': assert 'Please make a selection' not in output and 'ChatGPT' not in output and 'onboarding' not in output
         logs.append(dict(case=f'{len(logs)+1}-{question or "refusal"}', output=output))
         (work / 'logs.json').write_text(json.dumps(logs, indent=2) + '\n')
+        # Failure logs include normal --help output, which can mention onboarding
+        # and providers without invoking either interactive setup flow.
+        if question == 'update':
+            assert 'Please make a selection' not in output and 'Our first step is to configure' not in output
         return output
     def tree(root):
         return {str(p.relative_to(root)): sha(p) for p in root.rglob('*') if p.is_file() and not p.is_symlink()}
