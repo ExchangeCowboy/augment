@@ -2,6 +2,14 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 34 — failed-update recovery candidate, not published
+
+- Installer retry now reconciles interrupted updates using a private transaction record written before service shutdown and root cutover.
+- An unchanged, unverified candidate rolls back by exchanging the original root inodes at the canonical installation path. Launcher and native service arguments are not rewritten or pointed at retained-copy directories.
+- Verified cutovers stay in place. Recovery restores previously running owned services, keeps previously stopped services stopped, and supports retry after interrupted service restoration.
+- Newer owner edits, changed ownership/registrations, missing copies and still-draining services refuse automatic recovery rather than losing work. Failed rollback retains complete copies and gives ordinary-installer retry guidance.
+- Scope: Linux process-death/handled-I/O recovery for newly journaled updates. Unrecorded historical failures, full power-loss durability, live-model quality and real service boot/logout are not newly qualified. Release authenticity remains unchanged.
+
 ## Build 33 — Linux preview
 
 - Fixes Ctrl+Left/Right word movement in the terminal draft, including terminal mappings that send ESC b/f, without inserting `b` or `f`.
