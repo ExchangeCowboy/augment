@@ -82,8 +82,17 @@ no task tools, an oldest-first transcript chunk (24k characters / at most80 frag
 opening owner instruction plus two preceding fragments for task context, relevant
 owner skill documents (48k characters / at most20, prioritizing originating receipts),
 the catalog, and a 60-second
-absolute request bound. Usage is separate in `private/skill-learning/changes.db`
-`reviews`, not charged to the ordinary conversation run. A valid empty changes
+absolute request bound. Usage is separate in `memory/skill-learning.db`
+`reviews`, not charged to the ordinary conversation run. Existing
+`private/skill-learning/changes.db` moves as a complete SQLite family on update or
+first use, preserving receipts, usage, pending evidence and saved plans. Both
+locations present means refusal, not a merge or overwrite; close older consumers
+normally before migration. Only the emptied legacy directory is removed; unknown
+files stay. Whole-installation backup/restore includes this database through its
+existing SQLite snapshot path, including committed WAL data. Restoring an older
+backup may restore the legacy location; first use migrates it again. Handled move
+errors roll back; interrupted partial-family moves refuse conflicting state rather
+than guessing which history to keep. A valid empty changes
 array completes that snapshot quietly. Owner-taught processes/corrections are valid
 attributed procedures; they do not require execution and are not labeled independently
 verified. Model-proposed unexecuted fixes remain ineligible. At most three SKILL.md

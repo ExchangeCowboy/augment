@@ -15,6 +15,20 @@ const {runProcess}=await load('app/process.ts');
 const {HttpProvider}=await load('app/providers/http.ts');
 const {CodexProvider}=await load('app/providers/codex.ts'),{CodexServer}=await load('app/providers/codex-server.ts');
 function composer(){const sent:string[]=[],events:string[]=[];const c=new ConsoleComposer({change:()=>{},submit:(s:string)=>sent.push(s),cancel:()=>events.push('cancel'),exit:()=>events.push('exit'),navigate:(s:string)=>events.push(s),notice:()=>{}});return {c,sent,events};}
+test('word navigation consumes Meta-b/f and Ctrl-arrow sequences, including fragmented bytes',()=>{
+ for(const [left,right] of [['\x1bb','\x1bf'],['\x1b[1;5D','\x1b[1;5C'],['\x1b[5D','\x1b[5C']])for(const split of [false,true]){
+  const {c,sent}=composer();c.feed('one  two three');
+  const key=(s:string)=>{for(const chunk of split?[...s]:[s])c.feed(chunk);};
+  key(left);assert.equal(c.cursor,9);assert.equal(c.text,'one  two three');
+  key(left);assert.equal(c.cursor,5);key(right);assert.equal(c.cursor,8);
+  c.feed('|');assert.equal(c.text,'one  two| three');assert.deepEqual(sent,[]);c.close();
+ }
+});
+test('word navigation clamps and respects Unicode graphemes and multiline separators',()=>{
+ const {c}=composer();c.feed('\x1b[200~café  e\u0301clair\n漢字 😀\x1b[201~');c.feed('\x01\x1bb');assert.equal(c.cursor,0);
+ c.feed('\x1bf');assert.equal(c.cursor,4);c.feed('\x1bf');assert.equal(c.cursor,13);
+ c.feed('\x05\x1bf');assert.equal(c.cursor,c.text.length);c.feed('\x1bb');assert.equal(c.text.slice(c.cursor),'😀');c.close();
+});
 test('fragmented atomic paste preserves CRLF, blank lines, indentation, Unicode and trailing newline; no key execution',()=>{
  const text='a\r\n\r\n  漢字 😀\n/exit\n';const bytes=Buffer.from('\x1b[200~'+text+'\x1b[201~');
  for(const chunks of [[bytes],[...bytes].map(n=>Buffer.from([n]))]){const {c,sent,events}=composer();for(const part of chunks)c.feed(part);assert.deepEqual(sent,[]);assert.deepEqual(events,[]);assert.equal(c.text,text.replaceAll('\r\n','\n'));c.feed('\r');assert.deepEqual(sent,[text.replaceAll('\r\n','\n')]);c.close();}

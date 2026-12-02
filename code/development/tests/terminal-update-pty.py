@@ -48,7 +48,13 @@ def wait(predicate,label,seconds=15):
 def ready():t.expect('\x1b[?2004h')
 def count(n):wait(lambda:len(requests)>=n,'provider request '+str(n))
 try:
- ready();t.send('\x1b[200~first\r\n\r\n  漢字\n/exit\n\x1b[201~');time.sleep(.2);t.pump();assert len(requests)==0
+ ready()
+ for left,right in [('\x1bb','\x1bf'),('\x1b[1;5D','\x1b[1;5C'),('\x1b[5D','\x1b[5C')]:
+  index=len(requests);t.send('one two three'+left+left+'L'+right+'R\r');count(index+1)
+  assert requests[-1]['message']=='one LtwoR three',requests[-1]['message']
+  t.expect('retained-line-099')
+ word_messages=[r['message'] for r in requests];requests.clear()
+ t.send('\x1b[200~first\r\n\r\n  漢字\n/exit\n\x1b[201~');time.sleep(.2);t.pump();assert len(requests)==0
  t.send('\r');count(1);assert requests[0]['message']=='first\n\n  漢字\n/exit\n';t.expect('retained-line-099')
  t.send('hold inference\r');count(2)
  t.send('\x1b[200~oh, and add B\n  extra\x1b[201~');time.sleep(.2);t.pump();assert len(requests)==2
@@ -61,7 +67,7 @@ try:
  t.send('\x1b[5~');t.pump();t.send('\x1b[6~\x1b[1;5F');fcntl.ioctl(t.slave,termios.TIOCSWINSZ,struct.pack('HHHH',18,55,0,0));os.kill(t.p.pid,signal.SIGWINCH);t.pump();fcntl.ioctl(t.slave,termios.TIOCSWINSZ,struct.pack('HHHH',32,100,0,0));os.kill(t.p.pid,signal.SIGWINCH);t.pump()
  t.send('/exit\r');transcript=t.finish();(out/'pty.txt').write_text(transcript)
  assert '\x1b[?2004l' in transcript and '\x1b[?1000h' not in transcript
- result={'status':'passed','requests':len(requests),'messages':[r['message'] for r in requests],'termiosRestored':True,'pasteNoAutosend':True,'escapePreservesDraft':True,'steeringOrdered':True,'toolEffect':'once','provider':'loopback scripted fixture','hostSelection':'requires separate native emulator exercise'}
+ result={'wordNavigationMessages':word_messages,'wordNavigationNoInsertedBF':True,'status':'passed','requests':len(requests),'messages':[r['message'] for r in requests],'termiosRestored':True,'pasteNoAutosend':True,'escapePreservesDraft':True,'steeringOrdered':True,'toolEffect':'once','provider':'loopback scripted fixture','hostSelection':'requires separate native emulator exercise'}
  # Shutdown during active streaming restores raw/paste modes as well.
  root2=seed('shutdown-data');t=Terminal([a.node,product/'app/cli.ts'],{**env,'AUGMENT_DATA_DIR':str(root2)},100);ready();t.send('hold shutdown\r');count(9);os.kill(t.p.pid,signal.SIGTERM);(out/'shutdown-pty.txt').write_text(t.finish());result['shutdownRestored']=True
  (out/'result.json').write_text(json.dumps(result,indent=2)+'\n');(out/'provider-requests.json').write_text(json.dumps(requests,indent=2)+'\n');print(json.dumps(result))

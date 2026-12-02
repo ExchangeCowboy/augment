@@ -16,7 +16,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-APP = Path(__file__).resolve().parents[2] / 'app'
+APP = Path(os.environ['AUGMENT_TEST_PRODUCT']) / 'app' if os.environ.get('AUGMENT_TEST_PRODUCT') else Path(__file__).resolve().parents[2] / 'app'
 sys.path.insert(0, str(APP))
 spec = importlib.util.spec_from_file_location('augment_backup', APP / 'backup.py')
 b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
@@ -63,6 +63,50 @@ class Recovery(unittest.TestCase):
         self.assertTrue(result['freshChatRequired']);self.assertEqual((self.root/'app/cli.ts').read_text(),'old code')
         self.assertTrue(folder.is_dir());self.assertEqual((Path(result['rollback'])/'workspace/owner').read_text(),'new data')
         db=sqlite3.connect(self.root/'memory/mainmemory.db');self.assertEqual(db.execute('pragma integrity_check').fetchone(),('ok',));self.assertEqual(db.execute('select * from facts').fetchall(),[(42,)]);db.close()
+
+    def test_skill_learning_wal_migration_backup_restore_and_pending_records(self):
+        from mod_data import migrate_skill_learning
+        old=self.root/'private/skill-learning/changes.db';old.parent.mkdir(parents=True,mode=0o700);(self.root/'private').chmod(0o700)
+        producer="""import sqlite3,os,sys
+c=sqlite3.connect(sys.argv[1]);c.executescript('pragma journal_mode=wal; pragma wal_autocheckpoint=0; create table changes(id,delivered); insert into changes values("receipt",0); create table coverage(session,reviewed,plan); insert into coverage values("origin",0,"pending plan"); create table evidence(seq,entry); insert into evidence values(1,"pending correction"); create table prepared(id,receipt); insert into prepared values("prepared","recover me"); create table reviews(id,usage); insert into reviews values("review","usage"); create table counters(session,iterations); insert into counters values("origin",7);');c.commit();os._exit(0)
+"""
+        subprocess.run([sys.executable,'-c',producer,str(old)],check=True)
+        paths=[old,Path(str(old)+'-wal'),Path(str(old)+'-shm')];before=[p.read_bytes() for p in paths]
+        (old.parent/'owner-note').write_text('retain unknown files')
+        current=Path(migrate_skill_learning(self.root));self.assertEqual(current,self.root/'memory/skill-learning.db')
+        self.assertEqual([Path(str(current)+s).read_bytes() for s in ('','-wal','-shm')],before)
+        self.assertEqual((old.parent/'owner-note').read_text(),'retain unknown files')
+        self.assertFalse(old.exists());self.assertEqual(migrate_skill_learning(self.root),str(current))
+        folder=self.save();self.assertFalse((folder/'memory/skill-learning.db-wal').exists())
+        tables=['changes','coverage','evidence','prepared','reviews','counters']
+        def rows(path):
+            with contextlib.closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute('pragma integrity_check').fetchall(),[('ok',)])
+                return {t:db.execute('select * from '+t).fetchall() for t in tables}
+        expected=rows(current);self.assertEqual(rows(folder/'memory/skill-learning.db'),expected)
+        with contextlib.closing(sqlite3.connect(current)) as db:
+            db.execute('delete from evidence');db.commit()
+        done,result=self.request('restore',folder);self.assertEqual(done.returncode,0,result)
+        self.assertEqual(rows(current),expected);self.assertFalse(old.exists())
+
+    def test_skill_learning_live_orphan_conflict_and_handled_move_failure(self):
+        from mod_data import migrate_skill_learning
+        old=self.root/'private/skill-learning/changes.db';old.parent.mkdir(parents=True,mode=0o700);(self.root/'private').chmod(0o700)
+        db=sqlite3.connect(old);db.execute('pragma journal_mode=wal');db.execute('create table marker(v)');db.commit()
+        with self.assertRaisesRegex(ValueError,'live writer'):migrate_skill_learning(self.root)
+        db.close()
+        # Deterministic sidecar bytes prove all-family preflight and handled rollback.
+        wal=Path(str(old)+'-wal');wal.write_bytes(b'fixture sidecar');before=old.read_bytes()
+        original=Path.rename
+        def fail_sidecar(source,target):
+            if source==wal:raise OSError(errno.ENOSPC,'synthetic migration fault')
+            return original(source,target)
+        with patch.object(Path,'rename',fail_sidecar):
+            with self.assertRaises(OSError):migrate_skill_learning(self.root)
+        self.assertEqual(old.read_bytes(),before);self.assertEqual(wal.read_bytes(),b'fixture sidecar');self.assertFalse((self.root/'memory/skill-learning.db').exists())
+        old.unlink()
+        with self.assertRaisesRegex(ValueError,'Orphaned'):migrate_skill_learning(self.root)
+        self.assertEqual(wal.read_bytes(),b'fixture sidecar')
 
     def test_explicit_parent_and_safe_fallback_name(self):
         parent=self.work/'external';parent.mkdir(mode=0o755)

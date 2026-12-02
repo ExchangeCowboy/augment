@@ -46,7 +46,7 @@ def wait(predicate,label,timeout=20):
  raise AssertionError('Timeout '+label+'\n'+plain()[-3000:])
 def send(s):os.write(master,(s+'\r').encode());time.sleep(.05)
 def changes():
- path=data/'private/skill-learning/changes.db'
+ path=data/'memory/skill-learning.db'
  if not path.exists():return []
  with sqlite3.connect('file:'+str(path)+'?mode=ro',uri=True) as db:return db.execute('select action,summary,session from changes order by rowid').fetchall()
 try:

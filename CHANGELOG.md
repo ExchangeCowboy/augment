@@ -2,6 +2,13 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 33 — Linux preview candidate
+
+- Fixes Ctrl+Left/Right word movement in the terminal draft, including terminal mappings that send ESC b/f, without inserting `b` or `f`.
+- Moves skill-learning history to `memory/skill-learning.db`, preserving committed receipts, review usage, pending evidence and saved plans. Existing SQLite sidecars move with the database.
+- Refuses dual-location conflicts and live legacy writers rather than merging or overwriting history; handled move errors roll back. Whole-installation backups retain the database through the existing SQLite snapshot/restore path.
+- Verified with isolated offline fixtures and a controlling terminal on Linux. This is not live-model reliability or other-platform acceptance.
+
 ## Build 32 — Linux preview
 
 - Adds optional default-off Password vault Lite: separate structured `vault-add`, `vault-find`, `vault-delete`, `vault-ssh-exec` and owner-local `vault-ssh-reset` tools over the existing encrypted store.

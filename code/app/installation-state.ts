@@ -4,7 +4,7 @@ import { migrateCustomSkills } from "./custom-skills.ts";
 import { cp, mkdir, readdir, lstat, readFile, writeFile, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import {modDataDirectory} from './mod-data.ts';
+import {modDataDirectory,skillLearningDatabase} from './mod-data.ts';
 
 /** Defaults are code, never another root's bootstrapped login material. */
 export function packageInputAllowed(path:string):boolean {
@@ -35,6 +35,7 @@ export async function preserveInstallation(installed:string,stage:string):Promis
   for (const name of ["identity","memory","workspace","skills","private","data","backup","diagnostics","app/runtime","app/logs","config/webui-auth"]) {
     if (await exists(join(installed,name))) await cp(join(installed,name),join(stage,name),{recursive:true,force:true,verbatimSymlinks:true});
   }
+  skillLearningDatabase(stage);
   if (refreshedOnboarding) await writeFile(join(stage, onboarding), refreshedOnboarding);
   for(const [name,content]of refreshedGuides)await writeFile(join(stage,name),content);
   if (await exists(join(installed,"config"))) {

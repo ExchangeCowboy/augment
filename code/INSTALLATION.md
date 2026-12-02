@@ -92,6 +92,8 @@ needs an owner decision rather than invented semantics.
 
 ## Terminal conversation
 
+Ctrl+Left/Right moves by whitespace-delimited word without inserting characters.
+Terminal mappings that send Meta-b/f (ESC b/f) are supported too.
 Enter sends the complete draft. Shift+Enter inserts a newline when the terminal
 supports a distinct modified-Enter encoding; Augment requests Kitty disambiguation
 and xterm modifyOtherKeys and accepts both encodings. A terminal/SSH client that

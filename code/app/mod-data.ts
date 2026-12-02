@@ -27,6 +27,18 @@ export function modDataDirectory(root:string,name:string,legacy?:string):string{
  return target;
 }
 
+/** Core learning state belongs beside core memory, not in mod-owned data. */
+export function skillLearningDatabase(root:string):string{
+ const legacy=join(root,'private','skill-learning','changes.db');
+ if(['','-wal','-shm','-journal'].some(s=>{try{lstatSync(legacy+s);return true;}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return false;throw e;}})){
+  const env:NodeJS.ProcessEnv={...process.env,PYTHONDONTWRITEBYTECODE:'1'};delete env.PYTHONHOME;delete env.PYTHONPATH;
+  const done=spawnSync('/usr/bin/python3',[fileURLToPath(new URL('./mod_data.py',import.meta.url)),root,'skill-learning'],{encoding:'utf8',env,timeout:30000,cwd:'/'});
+  let result;try{result=JSON.parse(done.stdout);}catch{throw Error('Skill learning migration unavailable; original state retained.');}
+  if(done.status!==0||!result.ok)throw Error(result.error??'Skill learning migration failed.');
+ }
+ return join(root,'memory','skill-learning.db');
+}
+
 /** Rename the package directory only when there is exactly one case variant. */
 export function migrateModPackages(root:string):void{
  const old=join(root,'Mods'),target=join(root,'mods');

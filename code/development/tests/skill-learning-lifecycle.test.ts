@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm,rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -21,7 +21,7 @@ test('durable receipt survives new Agent, compaction; newly delivered once, no o
  const a=new Agent({tools:t,personality:'Offline fixture.',provider,history:previous,compactAt:16000});await a.run('What changed?');assert.ok(compacted>0);await a.run('Explain again');assert.equal(receiptContext(data,'other'),undefined);const reboot=receiptContext(data,'origin');assert.equal(JSON.parse(reboot.content).data.newChanges.length,0);assert.equal(JSON.parse(reboot.content).data.recentChanges.length,1);
 }));
 test('prepared publication recovery verifies committed bytes and never invents an uncommitted receipt',()=>fixture(async(data,t)=>{
- receipts(data,'origin');const db=new DatabaseSync(join(data,'private/skill-learning/changes.db'));const folder=join(t.skills.root,'lifecycle-check');await mkdir(folder);await writeFile(join(folder,'SKILL.md'),text());const revision=createHash('sha256').update(text()).digest('hex');const receipt={id:randomUUID(),session:'origin',name:'lifecycle-check',action:'Created',revision,summary:'Saved actual procedure.',at:new Date().toISOString(),source:'background'};db.prepare('INSERT INTO prepared VALUES (?,?,?,?)').run(receipt.id,99999999,'dead',JSON.stringify(receipt));const rejected={...receipt,id:randomUUID(),revision:'not-committed'};db.prepare('INSERT INTO prepared VALUES (?,?,?,?)').run(rejected.id,99999999,'dead',JSON.stringify(rejected));db.close();assert.deepEqual(receipts(data,'origin').map((r:any)=>r.id),[receipt.id]);assert.deepEqual(receipts(data,'origin').map((r:any)=>r.id),[receipt.id]);
+ receipts(data,'origin');const db=new DatabaseSync(join(data,'memory/skill-learning.db'));const folder=join(t.skills.root,'lifecycle-check');await mkdir(folder);await writeFile(join(folder,'SKILL.md'),text());const revision=createHash('sha256').update(text()).digest('hex');const receipt={id:randomUUID(),session:'origin',name:'lifecycle-check',action:'Created',revision,summary:'Saved actual procedure.',at:new Date().toISOString(),source:'background'};db.prepare('INSERT INTO prepared VALUES (?,?,?,?)').run(receipt.id,99999999,'dead',JSON.stringify(receipt));const rejected={...receipt,id:randomUUID(),revision:'not-committed'};db.prepare('INSERT INTO prepared VALUES (?,?,?,?)').run(rejected.id,99999999,'dead',JSON.stringify(rejected));db.close();await mkdir(join(data,'private/skill-learning'),{recursive:true});await rename(join(data,'memory/skill-learning.db'),join(data,'private/skill-learning/changes.db'));assert.deepEqual(receipts(data,'origin').map((r:any)=>r.id),[receipt.id]);assert.deepEqual(receipts(data,'origin').map((r:any)=>r.id),[receipt.id]);
 }));
 test('restricted reviewer tool action and malformed proposals cannot replay work or alter identity/config',()=>fixture(async(data,t)=>{
  const before=await readFile(join(data,'identity/soul.md'),'utf8'),config=await readFile(join(data,'config/augment.toml'),'utf8');let failures=0;
@@ -31,7 +31,7 @@ test('restricted reviewer tool action and malformed proposals cannot replay work
  await assert.rejects(publishSkill(t,'origin','skill-management',undefined,text().replace('lifecycle-check','skill-management'),new AbortController().signal),/collision/);
 }));
 test('review startup storage failure stays best-effort and reports failure without provider execution',()=>fixture(async(data,t)=>{
- await rm(join(data,'private'),{recursive:true,force:true});await writeFile(join(data,'private'),'blocked fixture path');let failed=0;
+ await rm(join(data,'memory'),{recursive:true,force:true});await writeFile(join(data,'memory'),'blocked fixture path');let failed=0;
  await startReview({tools:t,session:'origin',history:[],factory:()=>{throw Error('Provider must not be constructed');},notice:()=>assert.fail(),failure:()=>failed++}).done;assert.equal(failed,1);
 }));
 test('absolute review deadline reports failure, distinct from owner cancellation',()=>fixture(async(data,t)=>{

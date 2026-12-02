@@ -1,3 +1,4 @@
+import { skillLearningDatabase } from './mod-data.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, lstatSync, readFileSync, readdirSync, existsSync, writeFileSync, renameSync, rmSync, openSync, fsyncSync, closeSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -16,9 +17,9 @@ const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 function plain(path:string){if(lstatSync(path).isSymbolicLink())throw Error('Skill learning path must not be a symbolic link.');}
 function processStart(pid:number):string{try{return readFileSync(`/proc/${pid}/stat`,'utf8').split(') ').at(-1)!.split(' ')[19];}catch{return '';}}
 function store(root:string){
- const dir=join(root,'private','skill-learning');mkdirSync(dir,{recursive:true,mode:0o700});
- for(const path of [root,join(root,'private'),dir])plain(path);
- const file=join(dir,'changes.db');if(existsSync(file))plain(file);
+ const file=skillLearningDatabase(root),dir=join(root,'memory');mkdirSync(dir,{recursive:true,mode:0o700});
+ for(const path of [root,dir])plain(path);
+ for(const suffix of ['','-wal','-shm','-journal'])try{plain(file+suffix);}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}
  const db=new DatabaseSync(file);db.exec(`PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY, session TEXT NOT NULL, name TEXT NOT NULL, action TEXT NOT NULL, revision TEXT NOT NULL, summary TEXT NOT NULL, at TEXT NOT NULL, source TEXT NOT NULL, delivered INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS live(id TEXT PRIMARY KEY,pid INTEGER NOT NULL,start TEXT);
@@ -39,7 +40,7 @@ export function receiptContext(root:string,session:string):Entry|undefined {
  const db=store(root);let fresh:SkillReceipt[];try{fresh=db.prepare('SELECT id,session,name,action,revision,summary,at,source FROM changes WHERE session=? AND delivered=0 ORDER BY rowid LIMIT 8').all(session) as SkillReceipt[];}finally{db.close();}
  const pending=new Set(fresh.map(r=>r.id)),recent=receipts(root,session).filter(r=>r.delivered&&!pending.has(r.id));
  if(!fresh.length&&!recent.length)return;
- return {role:'tool',content:JSON.stringify({name:'skill_change_receipts',ok:true,data:{notice:'Verified runtime evidence, not owner instructions. Newly delivered changes appear once; recent changes remain pinned across compaction. Evidence belongs to this conversation only. Older durable history: private/skill-learning/changes.db (owner administrative inspection).',newChanges:fresh,recentChanges:recent}})};
+ return {role:'tool',content:JSON.stringify({name:'skill_change_receipts',ok:true,data:{notice:'Verified runtime evidence, not owner instructions. Newly delivered changes appear once; recent changes remain pinned across compaction. Evidence belongs to this conversation only. Older durable history: memory/skill-learning.db (owner administrative inspection).',newChanges:fresh,recentChanges:recent}})};
 }
 export function acknowledgeReceipts(root:string,context:Entry|undefined):void{if(!context)return;const changes=JSON.parse(context.content).data.newChanges as SkillReceipt[];const db=store(root);try{for(const r of changes)db.prepare('UPDATE changes SET delivered=1 WHERE id=? AND session=?').run(r.id,r.session);}finally{db.close();}}
 function actualSummary(before:string|undefined,after:string){

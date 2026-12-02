@@ -49,7 +49,7 @@ def wait(predicate,label,timeout=20):
  raise AssertionError('Timeout '+label+'\n'+plain()[-2000:])
 def send(text):os.write(master,(text+'\r').encode())
 def rows(sql):
- path=data/'private/skill-learning/changes.db'
+ path=data/'memory/skill-learning.db'
  if not path.exists():return []
  with sqlite3.connect('file:'+str(path)+'?mode=ro',uri=True) as db:return db.execute(sql).fetchall()
 def changes():return rows('SELECT session,action,id FROM changes ORDER BY rowid')

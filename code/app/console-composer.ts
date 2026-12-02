@@ -12,6 +12,17 @@ export class ConsoleComposer {
   constructor(callbacks:ConsoleComposer['callbacks']){this.callbacks=callbacks;}
   private insert(s:string){this.text=this.text.slice(0,this.cursor)+s+this.text.slice(this.cursor);this.cursor+=s.length;}
   private boundary(direction:-1|1){const indices=[...segments.segment(this.text)].map(p=>p.index);return direction<0?(indices.findLast(i=>i<this.cursor)??0):(indices.find(i=>i>this.cursor)??this.text.length);}
+  private wordBoundary(direction:-1|1){
+    const parts=[...segments.segment(this.text)];let cursor=this.cursor;
+    if(direction<0)parts.reverse();
+    // Skip adjacent whitespace, then the word. All positions are grapheme boundaries.
+    for(const whitespace of [true,false])for(const part of parts){
+      if(direction<0?part.index>=cursor:part.index<cursor)continue;
+      if(/\s/u.test(part.segment)!==whitespace)break;
+      cursor=part.index+(direction>0?part.segment.length:0);
+    }
+    return cursor;
+  }
   feed(chunk:Buffer|string){this.pending+=typeof chunk==='string'?chunk:this.decoder.write(chunk);this.drain();}
   private drain(){
     clearTimeout(this.timer);
@@ -34,7 +45,7 @@ export class ConsoleComposer {
       if(this.pending.startsWith('\x1b[200~')){this.paste=true;this.pending=this.pending.slice(6);continue;}
       const c=this.pending[0];
       if(c==='\x1b'){
-        const seq=/^\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)/.exec(this.pending)?.[0];
+        const seq=/^\x1b(?:\[[0-?]*[ -/]*[@-~]|O.|[bf])/.exec(this.pending)?.[0];
         if(!seq){
           if(this.pending==='\x1b'||/^\x1b(?:\[[0-?]*[ -/]*)?$/.test(this.pending)){
             this.timer=setTimeout(()=>{if(this.pending==='\x1b'){this.pending='';this.callbacks.cancel();}else{this.pending='';this.callbacks.notice('Incomplete terminal key ignored.');}},80);this.timer.unref();break;
@@ -47,6 +58,8 @@ export class ConsoleComposer {
         if(['\x1b[13;2u','\x1b[10;2u','\x1b[27;2;13~','\x1b[13;2~'].includes(seq))this.insert('\n');
         else if(seq==='\x1b[13u'||seq==='\x1b[13;1u')this.send();
         else if(seq==='\x1b[27u')this.callbacks.cancel();
+        else if(['\x1bb','\x1b[1;5D','\x1b[5D'].includes(seq))this.cursor=this.wordBoundary(-1);
+        else if(['\x1bf','\x1b[1;5C','\x1b[5C'].includes(seq))this.cursor=this.wordBoundary(1);
         else if(seq==='\x1b[D')this.cursor=this.boundary(-1);
         else if(seq==='\x1b[C')this.cursor=this.boundary(1);
         else if(['\x1b[H','\x1bOH'].includes(seq))this.cursor=this.text.lastIndexOf('\n',this.cursor-1)+1;
