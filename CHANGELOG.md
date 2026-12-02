@@ -2,7 +2,7 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
-## Build 36 — candidate, not released
+## Build 36 — Linux preview
 
 - Adds selected-vault credential stdin to existing SSH and run-command consumers, including password-required `sudo -S` and subsequent exact-prompt input within the same exec.
 - Both vault interfaces use the same private runtime path. Lite can privately add local-process credentials; no clipboard, placeholder replacement or secret-bearing command arguments.
