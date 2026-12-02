@@ -75,6 +75,10 @@ export async function registerOwnedService(root: string, path: string, text: str
   o.services = [...o.services.filter(s => s.path !== path), { path, sha256: sha(text) }];
   await writeFile(join(root, marker), JSON.stringify(o, null, 2) + '\n', { mode: 0o600 });
 }
+/** Verify an existing registered service without acquiring ownership of legacy units. */
+export async function ownedService(root:string,path:string,text:string):Promise<boolean>{
+ try{const o=await ownership(root);const allowed=join(resolve(process.env.XDG_CONFIG_HOME??join(o.home,'.config')),'systemd/user/augment.service');return path===allowed&&await realpath(dirname(path))===dirname(path)&&(await lstat(path)).isFile()&&await readFile(path,'utf8')===text&&o.services.some(s=>s.path===path&&s.sha256===sha(text));}catch{return false;}
+}
 export async function uninstallHarness(root: string, run: ServiceRunner = runService): Promise<void> {
   const o = await ownership(root);
   if (await exists(o.launcher) && (!(await lstat(o.launcher)).isFile() || await realpath(dirname(o.launcher)) !== dirname(o.launcher) || await readFile(o.launcher, 'utf8') !== o.launcherText)) throw new Error('Launcher changed; refusing to remove unrelated files.');

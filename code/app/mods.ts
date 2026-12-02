@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { parse, stringify } from "smol-toml";
 import type { Tools } from "./tools.ts";
 import {migrateModPackages} from './mod-data.ts';
+import {configText} from './config-text.ts';
 import { legacyToolNames } from "./tool-aliases.ts";
 import type { Entry } from "./types.ts";
 import { parseSkill } from "./skills.ts";
@@ -135,7 +136,7 @@ export class ModRegistry{
   const result:Record<string,boolean>=Object.create(null);for(const [id,enabled]of Object.entries(value.mods)){if((!ID.test(id)&&!Object.values(legacyToolNames).includes(id))||typeof enabled!=="boolean")throw Error("config/mods.toml entries must be valid mod IDs set to true or false.");result[id]=enabled;}for(const [name,old]of Object.entries(legacyToolNames)){const id=name==="onboarding-tool"?"onboarding":name;if(result[id]===undefined&&typeof result[old]==="boolean")result[id]=result[old];}return result;
  }
  private writeChoices(choices:Record<string,boolean>):void{
-  const content="# Owner mod choices. Changes apply only after Augment restarts.\n"+stringify({mods:Object.fromEntries(Object.entries(choices).sort(([a],[b])=>a.localeCompare(b))) });const temp=`${this.configFile}.${randomUUID()}.tmp`;
+  const desired={mods:Object.fromEntries(Object.entries(choices).sort(([a],[b])=>a.localeCompare(b)))};const content=existsSync(this.configFile)?configText(readFileSync(this.configFile,"utf8"),desired,{refreshGuidance:false}):"# Owner mod choices. Changes apply only after Augment restarts.\n"+stringify(desired);const temp=`${this.configFile}.${randomUUID()}.tmp`;
   mkdirSync(join(this.configFile,".."),{recursive:true});
   writeFileSync(temp,content,{flag:"wx",mode:0o600});renameSync(temp,this.configFile);
  }

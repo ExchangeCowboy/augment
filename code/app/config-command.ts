@@ -56,8 +56,9 @@ export async function configureCodex(root:string,data:string,io:ConfigIO,options
 /** Preserve explicit A2A commissioning; fresh installs use owner-local native dispatch. */
 export async function configureService(root:string,data:string,options:{run?:import('./install-service.ts').ServiceRun}={}):Promise<void> {
   const {ModRegistry}=await import('./mods.ts');const {Tools}=await import('./tools.ts');const {Skills}=await import('./skills.ts');
-  const mods=new ModRegistry(join(root,'mods'),join(data,'config'));
   const settings=await loadConfig(join(data,'config/augment.toml'));
+  if(!providerConfigured(settings.provider))throw new Error('No provider configured. Finish augment config before configuring a service.');
+  const mods=new ModRegistry(join(root,'mods'),join(data,'config'));
   const tools=new Tools({skills:new Skills(join(data,'skills'),join(data,'skills/.revisions')),cwd:join(data,'workspace'),settings:settings.tools,toolRoot:join(root,'tools'),mods});
   const commissioned=await mods.extension<boolean>('configuredService',tools)??false;
 

@@ -62,7 +62,7 @@ test('metadata-only read-only discovery neither imports disabled code nor seeds 
   await disabled.setChoices({cortex:true},{cortex:false});const current=f.registry(true);
   assert.equal(current.statuses()[0].desired,true);assert.equal(current.statuses()[0].running,true);
   await assert.rejects(disabled.setChoices({cortex:false},{cortex:false}),/changed while/);
-  assert.match(await readFile(join(f.root,'config/mods.toml'),'utf8'),/retired = false/);
+  assert.match(await readFile(join(f.root,'config/mods.toml'),'utf8'),/retired\s*=\s*false/);
  }finally{await f.close();}
 });
 
@@ -96,7 +96,7 @@ test('authenticated Admin and CLI batch choices agree without changing the runni
   assert.equal((await read()).desired,true);
   const cli=f.registry(true);await cli.setChoices({cortex:false},{cortex:true});
   let status=await read();assert.equal(status.desired,false);assert.equal(status.running,true);assert.equal(status.pendingRestart,true);
-  const posted=await fetch(web.url+'/api/mods',{method:'POST',headers,body:JSON.stringify({id:'cortex',enabled:true})});assert.equal(posted.status,200);await posted.json();
+  const posted=await fetch(web.url+'/api/mods',{method:'POST',headers,body:JSON.stringify({id:'cortex',enabled:true,revision:(await (await fetch(web.url+'/api/mods',{headers})).json()).revision})});assert.equal(posted.status,200);await posted.json();
   status=await read();assert.equal(status.desired,true);assert.equal(status.running,true);assert.equal(status.pendingRestart,false);
   assert.equal(cli.statuses()[0].desired,true);
  }finally{await web?.close();await f.close();}

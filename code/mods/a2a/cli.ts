@@ -39,10 +39,15 @@ export async function serveCommand(productRoot:string,dataRoot:string,demo=false
  configureTemporaryDirectory(dataRoot);
  const provider=demo?undefined:(await loadConfig(join(dataRoot,"config",CONFIG_FILENAME))).provider;
  const service=new A2AService(dataRoot,config,demo?fixtureProvider:()=>peerProvider(dataRoot,provider!));
- const stop=new AbortController();const shutdown=()=>stop.abort();
+ const {gracefulChat}=await import('../../app/update-lifecycle.ts');const receipt=gracefulChat(productRoot);
+ let web:import('../../app/webui/server.ts').WebUI|undefined;
+ const stop=new AbortController();const shutdown=()=>stop.abort();receipt.input(shutdown);
  process.once("SIGINT",shutdown);process.once("SIGTERM",shutdown);
  try {
-  const url=await service.listen();console.log(`Augment A2A listening ${url}${demo?" [OFFLINE FIXTURE; NO MODEL INFERENCE]":""}`);
+  const settings=await loadConfig(join(dataRoot,'config',CONFIG_FILENAME));
+  const {providerConfigured}=await import('../../app/config.ts');
+  if(settings.webui!==false&&providerConfigured(settings.provider)){const {maybeStartWebUI}=await import('../../app/webui-lifecycle.ts');web=await maybeStartWebUI({root:productRoot,dataRoot,config:settings});}
+  const url=await service.listen();console.log(`Augment A2A listening ${url}${demo?" [OFFLINE FIXTURE; NO MODEL INFERENCE]":""}${web?' WebUI: '+web.url:settings.webui===false?' WebUI intentionally disabled.':' WebUI unavailable: configure a provider with augment config.'}`);
   await new Promise<void>(resolve=>{if(stop.signal.aborted)resolve();else stop.signal.addEventListener("abort",()=>resolve(),{once:true});});
- }finally {process.off("SIGINT",shutdown);process.off("SIGTERM",shutdown);await service.close();}
+ }finally {process.off("SIGINT",shutdown);process.off("SIGTERM",shutdown);try{await Promise.all([service.close(),web?.drain()]);}finally{receipt.close();}}
 }

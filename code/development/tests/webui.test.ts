@@ -96,7 +96,7 @@ test('real TCP boundaries, native DemoProvider tools, restart and independent se
  assert.equal((await post(url,`/api/sessions/${a.id}/turn`,{message:'alpha private'})).status,202);
  const done=await until(url,a.id);
  assert.equal(done.error,null);
- assert.ok(done.activity.some((row:any)=>row.name==='run-command'&&row.output.includes('omitted')));
+ assert.ok(done.activity.some((row:any)=>row.name==='run-command'&&row.output.includes('Augment command runner works')));
  assert.equal(done.currentTool,null);
  assert.ok(done.history.some((e:any)=>e.role==='tool'&&e.content.includes('Payload omitted for privacy.')));
  assert.equal(done.history.at(-1).content,'Augment command runner works.');
@@ -143,13 +143,14 @@ test('disabled startup does not invoke dynamic loader; duplicate bind releases o
  assert.equal(await maybeStartWebUI({config:parseConfig({webui:false})} as any,async()=>{loaded=true;throw Error('loaded');}),undefined);
  assert.equal(loaded,false);
  const f=await fixture();const one=await f.startWebUI({root,dataRoot:f.dataRoot,config:f.config,port:0,providerFactory:()=>new DemoProvider()});
+ const preserved=new SessionGate(f.dataRoot),owner=preserved.enterOwner('independent-owner-fixture');
  try {
   await assert.rejects(f.startWebUI({root,dataRoot:f.dataRoot,config:f.config,port:Number(new URL(one.url).port),providerFactory:()=>new DemoProvider()}),/EADDRINUSE/);
   await assert.rejects(f.startWebUI({root,dataRoot:f.dataRoot,config:f.config,port:0,providerFactory:()=>new DemoProvider()}),/locked/);
   const db=new DatabaseSync(join(f.dataRoot,'app/temp/a2a-sessions.db'),{readOnly:true});assert.equal((db.prepare('SELECT count(*) AS n FROM owners').get() as {n:number}).n,1);db.close();
   assert.equal((await fetch(one.url+'/api/sessions')).status,200);
  }
- finally{await one.close();await f.cleanup();}
+ finally{await one.close();preserved.leaveOwner(owner);preserved.close();await f.cleanup();}
 });
 test('startup rejects HTTP admission until recovery and exclusive worker ownership checks succeed',{timeout:10000},async()=>{
  const f=await fixture(),gate=new SessionGate(f.dataRoot);

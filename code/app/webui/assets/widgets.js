@@ -22,7 +22,7 @@ window.AugmentWidgets=(()=>{
   for(const detail of box.querySelectorAll('details[data-key]'))expansions[detail.dataset.key]=detail.open;
   const scroll=box.scrollTop;box.replaceChildren();
   for(const [index,event] of [...events].reverse().entries()){
-   const key=sessionID+':'+(event.id||event.name+':'+(events.length-1-index)),detail=document.createElement('details');detail.dataset.key=key;detail.className='tool-record '+event.status;detail.open=expansions[key]??true;
+   const key=sessionID+':'+(event.id||event.name+':'+(events.length-1-index)),detail=document.createElement('details');detail.dataset.key=key;detail.className='tool-record '+event.status;detail.open=expansions[key]??(event.status==='requested');
    detail.ontoggle=()=>{if(!detail.isConnected)return;expansions[key]=detail.open;const keys=Object.keys(expansions);for(const old of keys.slice(0,Math.max(0,keys.length-2000)))delete expansions[old];save('augment-widget-activity-expansion',expansions);};
    const summary=document.createElement('summary');summary.textContent=event.name+' · '+event.status;detail.append(summary);
    for(const [label,value] of [['Input',event.input],['Output',event.output]]){if(!value)continue;const h=document.createElement('h3'),pre=document.createElement('pre');h.textContent=label;pre.textContent=value;detail.append(h,pre);}box.append(detail);

@@ -84,13 +84,13 @@ restore validates first, asks the owner once (default No), keeps rollback and th
 If Augment is lost, reinstall first, then restore. No OS, service or external provider authentication is backed up.
 daemon runs the owner-local background task dispatcher (normally managed by augment.service).
 daemon status/task are model-free; submit explicitly queues a normal model/tool turn, which can incur provider costs.
-No automatic chat, scheduled inference, WebUI, peer commissioning or model server is started.
+No automatic task submission, peer commissioning or model server is started. Configured normal services include WebUI unless webui = false; native configured skill-review behavior is retained.
 uninstall asks once (default No) before removing this recorded installation and its belongings.
 restart restarts running Augment systemd user services on this machine only.
 It does not start stopped services or restart interactive/unmanaged sessions; close and reopen those.
 webui serves native password-protected browser chat on the private LAN at port 9007.
 config/webui.toml selects the private bind and exact allowed host authorities.
-Only the explicit webui command starts the browser listener; webui = false disables it.
+Configured daemon/serve services and explicit webui start the browser listener; webui = false disables it.
 Terminal chat (including prompt and demo) never loads the WebUI listener.
 serve explicitly starts the commissioned loopback A2A service; --demo is an offline runner fixture.
 backchatter is a read-only, model-free view of local channel copies; it cannot send work.
@@ -119,7 +119,7 @@ Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
   try {
     if(Object.entries(values).some(([key,value])=>!['help','demo'].includes(key)&&value!==false&&value!==undefined))throw new Error('daemon accepts only its control arguments or --demo for offline execution.');
     const data=await dataDirectory(root);await initializeData(root,data);
-    const {backgroundCommand}=await import('./background.ts');await backgroundCommand(root,data,positionals.slice(1),values.demo);
+    const {backgroundCommand}=await import('./background.ts');await backgroundCommand(root,data,positionals.slice(1),values.demo,stop=>shutdown.input(stop));
   }catch(error){console.error(error instanceof Error?error.message:String(error));process.exitCode=1;}
   finally{shutdown.close();}
 } else if (["backup","restore"].includes(positionals[0])) {

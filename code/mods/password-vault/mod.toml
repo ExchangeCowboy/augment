@@ -1,6 +1,6 @@
 Id = "password-vault"
 FriendlyName = "Password vault"
-FriendlyDescription = "Per-agent passwords: private terminal entry, runtime HTTP use, encrypted A2A teaching and directional management."
+FriendlyDescription = "Save passwords in a private terminal form, use saved logins for websites and SSH without putting secrets in chat, and share encrypted copies with approved agents. Browser private entry is unavailable."
 AugmentVersion = "1.0"
 Version = "0.1.0"
 Tools = true

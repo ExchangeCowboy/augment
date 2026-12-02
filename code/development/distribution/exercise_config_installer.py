@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exact pinned installer/config/daemon lifecycle; injected manager only, offline provider."""
-import argparse, hashlib, importlib.util, json, os, shlex, shutil, subprocess, tarfile, threading, time, tomllib
+import argparse, hashlib, importlib.util, json, os, shlex, shutil, subprocess, tarfile, threading, time, tomllib, re, urllib.request, http.cookiejar
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -76,7 +76,9 @@ def main(payload,work):
                 deadline=time.monotonic()+15
                 while time.monotonic()<deadline:
                     p=subprocess.run([str(launcher),'daemon','status'],env=env,text=True,capture_output=True,timeout=10)
-                    if p.returncode==0:return json.loads(p.stdout)
+                    if p.returncode==0:
+                        value=json.loads(p.stdout)
+                        if value['webui'] is True:return value
                     if daemon.poll() is not None:raise AssertionError('Daemon exited: '+daemon_log.read_text())
                     time.sleep(.1)
                 raise AssertionError('Daemon not ready')
@@ -84,10 +86,28 @@ def main(payload,work):
                 # Actual final archive ExecStart process: no manager involved in this foreground/process acceptance.
                 daemon_log=home/'daemon.log';handle=daemon_log.open('w')
                 daemon=subprocess.Popen([str(launcher),'daemon'],env=env,stdin=subprocess.DEVNULL,stdout=handle,stderr=handle)
-                first=wait_ready();assert first['webui'] is False and first['tasks']==[]
+                first=wait_ready();assert first['webui'] is True and first['tasks']==[]
                 time.sleep(.4);assert len(fixture.requests)==0
                 assert Path(f'/proc/{daemon.pid}/task/{daemon.pid}/children').read_text().strip()==''
                 assert list((destination/'memory/history').glob('*.json'))==[]
+                match=re.search(r'WebUI: (http://\S+)',daemon_log.read_text());assert match,daemon_log.read_text()
+                web_url=match.group(1)
+                browser=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+                def web(path,value=None):
+                    request=urllib.request.Request(web_url+path,data=None if value is None else json.dumps(value).encode(),headers={'Origin':web_url,'Content-Type':'application/json'})
+                    with browser.open(request,timeout=10) as response:return json.load(response)
+                web('/api/login',{'password':(destination/'config/webui-auth/initial-password').read_text().strip()})
+                conversation=web('/api/sessions',{'title':'Installed service continuity fixture'})['id']
+                web('/api/sessions/'+conversation+'/draft',{'revision':0,'text':'Unsent installed service draft'})
+                assert web('/api/sessions/'+conversation+'/draft')['text']=='Unsent installed service draft'
+                # Resolve the native optional dependency from the extracted installed
+                # app, not source node_modules or an inherited NODE_PATH.
+                native_env=dict(env);native_env.pop('NODE_PATH',None)
+                node=shlex.split(launcher.read_text().split('exec ',1)[1])[0]
+                probe="import {createRequire} from 'node:module';const sharp=createRequire("+json.dumps(str(destination/'app/package.json'))+")('sharp');const b=await sharp({create:{width:2,height:3,channels:3,background:{r:17,g:33,b:91}}}).png().toBuffer();const {data,info}=await sharp(b).raw().toBuffer({resolveWithObject:true});if(info.width!==2||info.height!==3||data[0]!==17||data[1]!==33||data[2]!==91)throw Error('native pixels mismatch');console.log(sharp.versions.sharp);"
+                checked_native=subprocess.run([node,'--input-type=module','-e',probe],cwd=home,env=native_env,text=True,capture_output=True,timeout=20)
+                assert checked_native.returncode==0 and checked_native.stdout.strip()=='0.35.6',checked_native.stderr
+                results.append('actual installed app resolves sharp 0.35.6 native optional dependency and decodes exact fixture pixels outside source')
                 duplicate=subprocess.run([str(launcher),'daemon'],env=env,text=True,capture_output=True,timeout=15)
                 assert duplicate.returncode==1 and 'already running or locked' in duplicate.stderr
                 task=status(['daemon','submit','offline fixture background model tool work'])
@@ -102,7 +122,7 @@ def main(payload,work):
                 with sqlite3.connect('file:'+str(destination/'memory/mainmemory.db')+'?mode=ro',uri=True) as db:
                     entries=[{'role':row[0],'content':row[1]} for row in db.execute('SELECT role,content FROM messages')]
                 assert any(json.loads(e['content']).get('name')=='remember' and json.loads(e['content']).get('ok') is True for e in entries if e.get('role')=='tool')
-                results.append('actual final installed daemon idle: zero child/history/provider calls, no WebUI; duplicate refused; explicit task drives authenticated saved model and native remember tool/reply')
+                results.append('actual final installed normal daemon includes authenticated WebUI/draft with no idle provider call; duplicate refused; explicit task drives saved model and native remember tool/reply')
                 count=len(fixture.requests);time.sleep(.3);assert len(fixture.requests)==count
                 # Terminal harness still usable while the service process is idle.
                 fixture.posts=0
@@ -111,9 +131,9 @@ def main(payload,work):
                 results.append('terminal augment model/tool turn coexists with idle daemon; status/task reads never infer')
                 daemon.terminate();assert daemon.wait(timeout=10)==0;handle.close();daemon=None
                 handle=daemon_log.open('a');daemon=subprocess.Popen([str(launcher),'daemon'],env=env,stdin=subprocess.DEVNULL,stdout=handle,stderr=handle)
-                count=len(fixture.requests);wait_ready();assert status(['daemon','task',task['id']])['state']=='complete';time.sleep(.3);assert len(fixture.requests)==count
+                count=len(fixture.requests);wait_ready();assert status(['daemon','task',task['id']])['state']=='complete';assert web('/api/sessions/'+conversation+'/draft')['text']=='Unsent installed service draft';time.sleep(.3);assert len(fixture.requests)==count
                 daemon.terminate();assert daemon.wait(timeout=10)==0;handle.close();daemon=None
-                results.append('actual final daemon SIGTERM clean exit/restart, durable completion, no automatic replay/inference')
+                results.append('actual final daemon SIGTERM clean exit/restart, durable task completion and authenticated WebUI cookie/draft continuity, no automatic replay/inference')
                 assert 'Restarted augment.service (active, new invocation).' in invoke(['restart'])
                 results.append('final installed augment restart verifies owned active unit new invocation through injected manager')
             before_calls=(home/'manager-calls.jsonl').read_text() if (home/'manager-calls.jsonl').exists() else ''
@@ -127,7 +147,7 @@ def main(payload,work):
             else:assert before_calls==''
             assert list((home/'.cache/augment-bootstrap').iterdir())==[]
             results.append(('no-service cancel/retry' if cancel else 'owned-service')+' final installed uninstall preserves owner shell settings; exact unit removal verified with injected manager')
-        summary={'status':'passed','checks':results,'archive':info['archive'],'archive_sha256':info['sha256'],'bootstrap_sha256':hashlib.sha256((payload/'bootstrap.sh').read_bytes()).hexdigest(),'manifest_files_verified_per_install':checked,'private_node_download':private_node_download,'count':len(results),'scope':'Exact pinned LAN-origin bytes curl-routed to loopback, private Node acquisition only when the installed runtime is present. All service-manager mutations injected. Actual daemon subprocess and offline HTTP provider/native tool work. No remote deployment, real authentication/paid inference, WebUI or boot/logout acceptance.'}
+        summary={'status':'passed','checks':results,'archive':info['archive'],'archive_sha256':info['sha256'],'bootstrap_sha256':hashlib.sha256((payload/'bootstrap.sh').read_bytes()).hexdigest(),'manifest_files_verified_per_install':checked,'private_node_download':private_node_download,'count':len(results),'scope':'Exact pinned LAN-origin bytes curl-routed to loopback, private Node acquisition only when the installed runtime is present. All service-manager mutations injected. Actual daemon subprocess, authenticated HTTP WebUI lifecycle, native sharp and offline provider/tool work. No remote deployment, owner authentication/paid inference or boot/logout acceptance.'}
         (work/'logs.json').write_text(json.dumps(logs,indent=2)+'\n');(work/'result.json').write_text(json.dumps(summary,indent=2)+'\n');print(json.dumps(summary))
     finally:
         if daemon and daemon.poll() is None:daemon.terminate();daemon.wait(timeout=10)

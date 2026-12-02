@@ -23,7 +23,7 @@ function privateDirectory(path:string):void {
 type Task={id:string;state:string;message:string;output:string;created:string};
 /** Owner-local durable dispatch. Only explicit submit requests launch the normal CLI harness.
  * Interrupted turns are never replayed: tools may already have had side effects. */
-export async function startBackground(root:string,data:string,options:{demo?:boolean}={}):Promise<{close:()=>Promise<void>;socket:string}> {
+export async function startBackground(root:string,data:string,options:{demo?:boolean;webui?:()=>boolean}={}):Promise<{close:()=>Promise<void>;socket:string}> {
  const directory=join(data,'app/temp/background');privateDirectory(directory);
  const lock=new ServiceLock(data,'background-lock.db');
  let db:DatabaseSync|undefined,child:ChildProcess|undefined,stopping=false,closing:Promise<void>|undefined;
@@ -82,7 +82,7 @@ export async function startBackground(root:string,data:string,options:{demo?:boo
     try {
      if(stopping)throw new Error('Background runtime is stopping.');
      const request=JSON.parse(input.toString());let result:unknown;
-     if(request.op==='status')result={pid:process.pid,active:!!active,tasks:db!.prepare('SELECT state,count(*) AS count FROM tasks GROUP BY state').all(),inference:'explicit submitted tasks only',webui:false};
+     if(request.op==='status')result={pid:process.pid,active:!!active,tasks:db!.prepare('SELECT state,count(*) AS count FROM tasks GROUP BY state').all(),inference:'explicit submitted tasks only',webui:options.webui?.()??false};
      else if(request.op==='task'&&typeof request.id==='string') {result=db!.prepare('SELECT * FROM tasks WHERE id=?').get(request.id);if(!result)throw new Error('Task not found.');}
      else if(request.op==='submit'&&typeof request.message==='string'&&request.message.trim()&&Buffer.byteLength(request.message)<32000){
       if(Number((db!.prepare("SELECT count(*) AS n FROM tasks WHERE state IN ('queued','running')").get() as {n:number}).n)>=32)throw new Error('Queue full; wait for tasks to finish.');
@@ -106,14 +106,22 @@ export async function backgroundRequest(data:string,request:unknown):Promise<unk
   client.on('end',()=>{try{const response=JSON.parse(input);if(!response.ok)throw new Error(response.error);resolve(response.result);}catch(e){reject(e);}});
  });
 }
-export async function backgroundCommand(root:string,data:string,args:string[],demo=false):Promise<void> {
+export async function backgroundCommand(root:string,data:string,args:string[],demo=false,onShutdown?:(stop:()=>void)=>void):Promise<void> {
  if(args.length){
   if(demo)throw new Error('--demo is only supported by augment daemon.');
   const [op,value,...extra]=args;if(extra.length||!['status','submit','task'].includes(op)||(op==='status'?value!==undefined:!value))throw new Error('Usage: augment daemon [status | submit "message" | task id]');
   console.log(JSON.stringify(await backgroundRequest(data,{op,...(op==='submit'?{message:value}:op==='task'?{id:value}:{})}),null,2));return;
  }
- const runtime=await startBackground(root,data,{demo});
- console.log('Augment background runtime ready (owner-local tasks; no idle inference or WebUI).');
- try {await new Promise<void>(resolve=>{const stop=()=>{process.off('SIGINT',stop);process.off('SIGTERM',stop);process.off('SIGHUP',stop);resolve();};process.once('SIGINT',stop);process.once('SIGTERM',stop);process.once('SIGHUP',stop);});}
- finally {await runtime.close();}
+ let requested=false,resolveStop!:()=>void;const stopped=new Promise<void>(r=>resolveStop=r),stop=()=>{requested=true;resolveStop();};
+ for(const signal of ['SIGINT','SIGTERM','SIGHUP'] as const)process.once(signal,stop);
+ onShutdown?.(stop); // Includes a cooperative signal received before this import.
+ let web:import('./webui/server.ts').WebUI|undefined,runtime:Awaited<ReturnType<typeof startBackground>>|undefined;
+ try{
+  const config=await loadConfig(join(data,'config/augment.toml'));
+  if(requested)return;
+  runtime=await startBackground(root,data,{demo,webui:()=>!!web});
+  if(!requested&&config.webui!==false&&providerConfigured(config.provider)){const {maybeStartWebUI}=await import('./webui-lifecycle.ts');const {DemoProvider}=await import('./providers/demo.ts');web=await maybeStartWebUI({root,dataRoot:data,config,...(demo?{providerFactory:()=>new DemoProvider()}: {})});}
+  if(!requested)console.log('Augment background runtime ready (owner-local tasks).'+(web?' WebUI: '+web.url:config.webui===false?' WebUI intentionally disabled.':' WebUI unavailable: configure a provider with augment config.'));
+  await stopped;
+ }finally{for(const signal of ['SIGINT','SIGTERM','SIGHUP'] as const)process.off(signal,stop);await Promise.all([runtime?.close(),web?.drain()]);}
 }

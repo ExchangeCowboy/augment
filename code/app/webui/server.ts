@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, writeFile, mkdir, rename, readdir, stat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID,createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { receipts, closeReviews, scheduleReviews, removeConversationReviews } from "../skill-learning.ts";
 import {MediaStore,MediaError,MAX_IMAGE,mediaDirectives, type MediaInfo} from './media.ts';
@@ -21,7 +21,8 @@ import {presentation} from './presentation.ts';
 import {loadPersonalName} from '../personal-name.ts';
 import type { Provider, Event } from '../types.ts';
 import type { Entry } from '../types.ts';
-import { projectActivity } from './activity.ts';
+import { projectActivity,ActivityStore } from './activity.ts';
+import {configuration} from './configuration.ts';
 import { messageTime, timedHistory, type MessageTime } from './message-times.ts';
 import { parse as parseToml } from '../dependencies/toml.ts';
 import {widgetSettings,validateSettings} from './widget-settings.ts';
@@ -32,28 +33,33 @@ import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
 export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BODY=65536, MAX_SESSIONS=256, MAX_ACTIVE=4;
-type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;messageTimes?:MessageTime[];deleting?:boolean};
-type Live={controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];provider?:Provider;history?:Entry[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
+type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;stateRevision?:number;ownerRequired?:boolean;recorded?:boolean;messageTimes?:MessageTime[];deleting?:boolean};
+type Live={controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
 export type WebUIOptions={root:string;dataRoot:string;config:Config;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
 export type WebUI={url:string;passwordFile:string;drain:()=>Promise<void>;close:()=>Promise<void>};
 class HttpError extends Error { status:number;constructor(status:number,message:string){super(message);this.status=status;} }
 function fail(status:number,message:string):never{throw new HttpError(status,message);}
+const isInterrupt=(req:IncomingMessage)=>req.method==='POST'&&/^\/api\/sessions\/web-[0-9a-f-]+\/interrupt$/.test(req.url??'');
 
 /** Native private-interface single-owner browser surface, separate from A2A. */
 export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
- const {root,dataRoot,config}=options;
+ const {root,dataRoot}=options;let config=options.config;
  if(config.webui===false)throw new Error('Web UI disabled by configuration');
  const network=await loadWebUIConfig(join(dataRoot,'config'));
  const auth=await ownerAuth(join(dataRoot,'config'),network.sessionSeconds);
  const authorities=new Set(network.allowedHosts);
- const mods=options.mods??new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
+ let mods=options.mods??new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
  const directory=join(dataRoot,'memory','webui');await mkdir(directory,{recursive:true,mode:0o700});
+ const activityStore=new ActivityStore(join(directory,'activity.db'));
+ const settings=configuration(root,dataRoot);
+ const runtime={revision:0,state:'ready',error:null as string|null};let reload:Promise<void>|undefined;
+ const modRevision=()=>createHash('sha256').update(JSON.stringify(mods.statuses().map(m=>[m.id,m.desired]))).digest('hex');
  const preferences=widgetSettings(directory,new Set(mods.allWidgetIds()));
  const effects=effectSettings(directory);
  const appearance=presentation(dataRoot);
  const sessions=new Sessions(join(dataRoot,'app','metrics'));
  const media=new MediaStore(dataRoot),mutating=new Map<string,Promise<void>>();
- const dispose=async(m:Metadata)=>{await removeConversationReviews(dataRoot,m.id);await sessions.remove(m.id);await media.remove(m.id);await media.discardArtifacts(m.id);await writes.get(m.id);await rm(join(directory,m.id+'.json'),{force:true});metadata.delete(m.id);};
+ const dispose=async(m:Metadata)=>{await removeConversationReviews(dataRoot,m.id);await sessions.remove(m.id);await media.remove(m.id);await media.discardArtifacts(m.id);activityStore.remove(m.id);await writes.get(m.id);await rm(join(directory,m.id+'.json'),{force:true});metadata.delete(m.id);};
  let lifecycleTools:Tools;
  // One admission queue includes capacity, shared hooks and persistence. A failed
  // hook reserves no session; rejection must not poison subsequent admissions.
@@ -68,7 +74,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const assets=new Map<string,[string,string]>([
   ['/',['index.html','text/html; charset=utf-8']],['/admin',['admin.html','text/html; charset=utf-8']],
   ['/assets/ui.css',['ui.css','text/css; charset=utf-8']],['/assets/ui.js',['ui.js','text/javascript; charset=utf-8']],
-  ['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
+  ['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
   ['/assets/logo.png',['logo.png','image/png']],
   ['/assets/plex.ttf',['plex.ttf','font/ttf']],['/assets/space.ttf',['space.ttf','font/ttf']],
@@ -86,7 +92,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   for await(const chunk of req){length+=chunk.length;if(length>MAX_BODY)fail(413,'Request too large');chunks.push(chunk);}
   let value:unknown;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{fail(400,'Invalid JSON');}
   if(!value||typeof value!=='object'||Array.isArray(value))fail(400,'JSON object required');
-  if(draining&&req.url!=='/api/logout')fail(503,'Service is draining current work. No new action was accepted.');
+  if((draining||runtime.state==='reloading')&&!isInterrupt(req)&&req.url!=='/api/logout'&&!req.url?.startsWith('/api/runtime'))fail(503,'Service is draining current work. No new action was accepted.');
   return value as Record<string,unknown>;
  }
  const loadHistory=async(id:string)=>{
@@ -101,7 +107,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    const directives=mediaDirectives(entry.content),delivered=[...images,...files].filter(f=>f.kind==='artifact').length;
    projected.push({...entry,images,files,missingMedia,...(entry.role==='assistant'?{content:directives.text+(directives.paths.length>delivered?'\n\n[Attachment unavailable: output must be a supported file in this conversation’s artifact directory.]':'')}: {})});
   }
-  return {...visibleMetadata(m),skillChanges:receipts(dataRoot,m.id),history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:projectActivity(live?.history??history),currentTool:live?.currentTool??null};
+  return {...visibleMetadata(m),skillChanges:receipts(dataRoot,m.id),history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history),runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
@@ -117,7 +123,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:onboarding?.first_run,mods});
    tools.sessionId=m.id;sessions.adapter=await tools.sessionPersistence();
    const originalExecute=tools.execute.bind(tools);
-   tools.execute=async(name,args)=>{check();return originalExecute(name,args);};
+   tools.execute=async(name,args)=>{check();const call={role:'assistant' as const,content:JSON.stringify({kind:'tool',tool:name,arguments:args})};const prior=activityStore.get(m.id),row=projectActivity([call])[0];row.id=randomUUID();activityStore.save(m.id,[...prior,row]);try{const result=await originalExecute(name,args);if(!result.ok&&result.error?.startsWith('Private entry requires'))m.ownerRequired=true;const evidence=projectActivity([call,{role:'tool',content:JSON.stringify({name,...result})}])[0];activityStore.save(m.id,[...prior,{...evidence,id:row.id}]);return result;}catch(error){activityStore.save(m.id,[...prior,{...row,status:'failed',output:'Operation failed. Inspect state before retrying.'}]);throw error;}};
    const personality=()=>loadPersonality(join(dataRoot,'identity'));
    const history=await loadHistory(m.id);
    if(history.at(-1)?.role!=='user'||history.at(-1)?.content!==message)throw new Error('Admitted input changed; refusing execution');
@@ -151,10 +157,10 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   }catch(error){m.error=live.controller.signal.aborted?'Turn interrupted. Completed actions are not undone.':'Turn failed. Inspect conversation and local provider setup before retrying.';}
   finally {
    try{await live.provider?.close?.();}catch{m.error??='Provider shutdown failed; inspect local provider.';}
-   m.busy=false;m.updated=new Date().toISOString();
+   m.busy=false;m.stateRevision=(m.stateRevision??0)+1;m.updated=new Date().toISOString();
    if(successful&&!m.error)m.completed=live.completedBefore+1;
    try{await persist(m);}catch{m.messageTimes=live.messageTimes;m.completed=live.completedBefore;m.error='History metadata save failed; inspect local storage before retrying.';}
-   active.delete(m.id);
+   active.delete(m.id);if(live.lease)gate?.leaveOwner(live.lease);
   }
  }
  const server=createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000},(req,res)=>{
@@ -185,9 +191,49 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     const value=await body(req);if(Object.keys(value).length)fail(400,'No fields expected');
     res.setHeader('Set-Cookie',auth.logout(req));send(res,200,{ok:true});return;
    }
-   if(draining&&req.method!=='GET'&&path!=='/api/logout')fail(503,'Service is draining current work. No new action was accepted.');
+   if((draining||runtime.state==='reloading')&&!isInterrupt(req)&&req.method!=='GET'&&!path.startsWith('/api/runtime')&&path!=='/api/logout')fail(503,'Service is draining current work. No new action was accepted.');
    if(req.method==='GET'&&assets.has(path)){
     const [file,type]=assets.get(path)!;let bytes:Buffer|string=await readFile(join(import.meta.dirname,'assets',file));if(type.startsWith('text/html')&&authenticated){const e=await effects.get();bytes=bytes.toString().replace('<body','<body data-effects-enabled="'+e.enabled+'" data-effects-preset="'+e.preset+'" data-effects-duration="'+e.duration+'"');}res.writeHead(200,{'Content-Type':type,...headers});res.end(bytes);return;
+   }
+   if(path==='/api/configuration'){
+    if(req.method==='GET'){send(res,200,await settings.get());return;}
+    if(req.method==='POST'){const v=await body(req);if(Object.keys(v).join(',')!=='revision')fail(400,'Configuration revision required');if(v.revision!==(await settings.get()).revision)fail(409,'Configuration changed. Reload before starting.');if(settings.busy())fail(409,'Configuration already in progress or cancelling. Wait for the current setup to close.');send(res,202,settings.start(v.revision));return;}
+   }
+   if(path==='/api/configuration/answer'&&req.method==='POST'){try{send(res,200,settings.answer(await body(req)));}catch(error){fail((error as {status?:number}).status??400,(error as Error).message);}return;}
+   if(path==='/api/configuration/cancel'&&req.method==='POST'){const v=await body(req);if(Object.keys(v).length)fail(400,'No fields expected');send(res,200,settings.cancel());return;}
+   if(path==='/api/configuration/vision'&&req.method==='POST'){try{send(res,200,await settings.vision(await body(req)));}catch(error){fail((error as {status?:number}).status??400,'Invalid or conflicting HTTP image capability setting. Reload settings before retrying.');}return;}
+   if(path==='/api/runtime'){
+    if(req.method==='GET'){send(res,200,{...runtime,modRevision:modRevision(),effectiveProvider:config.provider.type??null,effectiveModel:config.provider.model??null,activeTurns:active.size});return;}
+    if(req.method==='POST'){
+     const v=await body(req);if(Object.keys(v).sort().join(',')!=='configRevision,modRevision,revision'||v.revision!==runtime.revision||v.modRevision!==modRevision()||v.configRevision!==(await settings.get()).revision)fail(409,'Saved configuration or runtime changed. Refresh before applying; no work was interrupted.');
+     if(draining||closing||runtime.state==='reloading')fail(409,'Runtime is already draining or reloading');
+     if(settings.busy())fail(409,'Finish or cancel provider setup and wait for it to close before applying');
+     runtime.state='reloading';runtime.revision++;runtime.error=null;
+     const admitted=[...requests],turns=[...active.values()].map(l=>l.promise);
+     // Start on the next event-loop turn: the apply handler must finish before
+     // awaiting admitted HTTP mutations. Never abort/replay an admitted tool.
+     reload=new Promise<void>(resolve=>setImmediate(resolve)).then(async()=>{
+      await Promise.allSettled(admitted);await sessionAdmission;await Promise.allSettled(turns);await Promise.allSettled([...active.values()].map(l=>l.promise));
+      if(closing||draining)return;
+      lease=gate!.enterOwner('web-runtime');
+      if(v.configRevision!==(await settings.get()).revision||v.modRevision!==modRevision())throw Error('Saved settings changed during drain');
+      const next=await loadConfig(join(dataRoot,'config/augment.toml'));
+      if(next.webui===false)throw Error('WebUI is disabled; normal service restart required');
+      const registry=new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
+      if(registry.statuses().some(m=>m.error&&m.desired))throw Error('Invalid selected mod');
+      const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills/.revisions')),cwd:join(dataRoot,'workspace'),settings:next.tools,search:next.search,webRead:next.web_read,firstRun:next.onboarding?.first_run,mods:registry});
+      await closeReviews(dataRoot);await communicationSync?.close();communicationSync=undefined;
+      await tools.lifecycle('launch');const adapter=await tools.sessionPersistence();
+      // Keep already loaded conversation history visible when Remember is
+      // disabled; do not silently persist new history against the owner choice.
+      if(!adapter&&sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length){m.recorded=true;await persist(m);}const old:import('../session-persistence.ts').SessionPersistence=sessions.adapter!;sessions.adapter=undefined;await sessions.save(m.id,history);sessions.adapter=old;}}
+      if(adapter&&!sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length)await adapter.save(m.id,history,true);}}
+      config=next;mods=registry;lifecycleTools=tools;sessions.adapter=adapter;
+      communicationSync=await mods.extension<{close():Promise<void>}>('webSync',tools);
+      startReviews();runtime.state='ready';runtime.revision++;
+     }).catch(()=>{runtime.state='failed';runtime.error='Reload failed or inbound work is active. Saved settings were not confirmed effective. Inspect configuration and retry Apply when work finishes; no work was replayed.';runtime.revision++;}).finally(()=>{if(lease){gate?.leaveOwner(lease);lease=undefined;}});
+     send(res,202,{...runtime});return;
+    }
    }
    if(path==='/api/admin'&&req.method==='GET'){send(res,200,{webui:true,port:Number(new URL(url).port),bind:network.bind,sessions:metadata.size,activeTurns:active.size,maxConcurrentTurns:MAX_ACTIVE,provider:config.provider.type??'codex',model:config.provider.model??null});return;}
    if(path==='/api/presentation'){
@@ -201,8 +247,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     send(res,200,{ok:true,otherSessionsRevoked:true});return;
    }
    if(path==='/api/mods'){
-    if(req.method==='GET'){send(res,200,{restartRequired:true,supportedAugmentVersions:['1.0'],mods:mods.statuses()});return;}
-    if(req.method==='POST'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='enabled,id'||typeof value.id!=='string'||typeof value.enabled!=='boolean')fail(400,'Expected mod id and enabled state');try{send(res,200,{restartRequired:true,supportedAugmentVersions:['1.0'],mods:await mods.setEnabled(value.id as string,value.enabled as boolean)});}catch(error){fail(400,error instanceof Error&&error.message===VAULT_INTERFACE_CONFLICT?VAULT_INTERFACE_CONFLICT:'Unknown or invalid mod package');}return;}
+    if(req.method==='GET'){send(res,200,{revision:modRevision(),restartRequired:true,supportedAugmentVersions:['1.0'],mods:mods.statuses()});return;}
+    if(req.method==='POST'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='enabled,id,revision'||typeof value.id!=='string'||typeof value.enabled!=='boolean'||typeof value.revision!=='string')fail(400,'Expected mod id, enabled state and revision');if(value.revision!==modRevision())fail(409,'Mod choices changed in another tab or terminal. Reload choices; nothing was saved.');try{const rows=await mods.setEnabled(value.id as string,value.enabled as boolean);send(res,200,{revision:modRevision(),restartRequired:true,supportedAugmentVersions:['1.0'],mods:rows});}catch(error){fail(400,error instanceof Error&&error.message===VAULT_INTERFACE_CONFLICT?VAULT_INTERFACE_CONFLICT:'Unknown or invalid mod package');}return;}
    }
    if(path==='/api/mod-widgets'&&req.method==='GET'){send(res,200,{widgets:mods.widgets()});return;}
    if((path==='/api/backchatter'||path.startsWith('/api/backchatter?'))&&req.method==='GET'){
@@ -270,7 +316,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     send(res,201,await media.put(m.id,data,mime,name));return;
    }
    if(match[2]==='media'&&match[3]&&req.method==='DELETE'){await body(req);const history=await loadHistory(m.id);if(history.some(e=>e.images?.some(i=>i.id===match[3]))||history.some(e=>e.files?.some(f=>f.id===match[3]))||m.draftImages?.includes(match[3]))fail(409,'Media is still referenced');await media.get(m.id,match[3]);await media.remove(m.id,match[3]);send(res,200,{ok:true});return;}
-   if(!match[2]&&req.method==='DELETE'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='confirm,draftRevision,revision'||value.confirm!==m.id||value.revision!==(m.revision??0)||value.draftRevision!==(m.draftRevision??0))fail(409,'Confirm exact conversation and current revisions');if(active.has(m.id))fail(409,'Stop and wait for current work before deleting');if(sessions.adapter&&!sessions.adapter.remove)fail(409,'Native conversation store does not support deletion; no data was removed');m.deleting=true;await persist(m);await dispose(m);send(res,200,{deleted:m.id});return;}
+   if(!match[2]&&req.method==='DELETE'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='confirm,draftRevision,revision'||value.confirm!==m.id||value.revision!==(m.revision??0)||value.draftRevision!==(m.draftRevision??0))fail(409,'Confirm exact conversation and current revisions');if(active.has(m.id))fail(409,'Stop and wait for current work before deleting');if(m.recorded&&!sessions.adapter)fail(409,'Reenable Remember and Apply before deleting a recorded conversation, so its native memory is disposed too. Nothing was deleted.');if(sessions.adapter&&!sessions.adapter.remove)fail(409,'Native conversation store does not support deletion; no data was removed');m.deleting=true;await persist(m);await dispose(m);send(res,200,{deleted:m.id});return;}
    if(!match![2]&&req.method==='GET'){send(res,200,await details(m));return;}
    if(match![2]==='draft'&&req.method==='GET'){send(res,200,{revision:m.draftRevision??0,text:m.draft??'',images:await media.infos(m.id,m.draftImages??[])});return;}
    if(req.method==='POST'&&match![2]){
@@ -307,12 +353,15 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     const images=await media.infos(m.id,value.images??[]);if(!value.message.trim()&&!images.length)fail(400,'Message or image required');
     if(images.length&&!sessions.adapter?.supportsImages)fail(422,'Durable image messages require an enabled native image-capable conversation store (Remember). Your draft was not sent.');
     if(value.draftRevision!==undefined&&value.draftRevision!==(m.draftRevision??0))fail(409,'Draft changed in another tab; review before sending');
+    if(runtime.state!=='ready')fail(503,'Runtime settings are not ready. Repair configuration and Apply before sending work.');
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
     if(images.length||(await loadHistory(m.id)).some(e=>e.images?.length)){const probe=options.providerFactory?.()??createProvider(config.provider,{harness:'',compactionHarness:''});try{const capability=await probe.imageCapability?.();if(!capability?.supported)fail(422,capability?.reason??'Configured provider does not advertise image input');}finally{await probe.close?.();}}
     if(closing||draining)fail(503,'Service is draining current work');
     // Capability discovery may await another transport; recheck global capacity.
+    if(runtime.state!=='ready')fail(503,'Runtime settings are not ready. Repair configuration and Apply before sending work.');
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
-    const live:Live={controller:new AbortController(),promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[]};active.set(m.id,live);m.busy=true;m.error=null;
+    let turnLease:string;try{turnLease=gate!.enterOwner('web-turn:'+m.id);}catch{fail(409,'Inbound work is active or uncertain. Wait for it to finish or reconcile before sending; no turn was accepted.');}
+    const live:Live={controller:new AbortController(),promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[],lease:turnLease};active.set(m.id,live);m.busy=true;m.error=null;m.ownerRequired=false;m.stateRevision=(m.stateRevision??0)+1;
     let admitted!:()=>void,rejected!:(error:unknown)=>void;
     const admission=new Promise<void>((resolve,reject)=>{admitted=resolve;rejected=reject;});
     live.promise=(async()=>{
@@ -322,10 +371,10 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
       if(!history.length&&!m.renamed&&m.title==='New conversation')m.title=(value.message as string).trim().replace(/\s+/g,' ').slice(0,80)||'Image conversation';
       const entry:Entry={role:'user',content:value.message as string,...(images.length?{images:images.map(i=>({id:i.id,chat:m.id}))}:{})};
       const time=messageTime(history.length,entry,new Date().toISOString());
-      history.push(entry);await sessions.save(m.id,history);
+      history.push(entry);await sessions.save(m.id,history);if(sessions.adapter)m.recorded=true;
       m.messageTimes=[...(m.messageTimes??[]),time];if(value.draftRevision!==undefined&&value.draftRevision===(m.draftRevision??0)){m.draft='';m.draftImages=[];m.draftRevision=(m.draftRevision??0)+1;}await persist(m);live.messageTimes=m.messageTimes;
       admitted();await run(m,value.message as string,live);
-     }catch(error){m.busy=false;m.error='Unable to save turn; no automatic replay.';active.delete(m.id);await persist(m).catch(()=>{});rejected(error);}
+     }catch(error){m.busy=false;m.error='Unable to save turn; no automatic replay.';active.delete(m.id);if(live.lease)gate?.leaveOwner(live.lease);await persist(m).catch(()=>{});rejected(error);}
     })();
     await admission;
     send(res,202,{id:m.id,busy:true});return;
@@ -345,27 +394,32 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(metadata.size>=MAX_SESSIONS)throw Error('Too many web sessions');
    const m=JSON.parse(await readFile(join(directory,file),'utf8')) as Metadata;
    if(m.id+'.json'!==file||typeof m.title!=='string'||m.title.length>80||typeof m.updated!=='string'||typeof m.created!=='string')throw Error('Invalid web session metadata');
-   if(m.busy){m.busy=false;m.error='Previous process stopped during a turn. Effects may be incomplete; inspect history before retrying.';await persist(m);}
+   if(m.busy){activityStore.save(m.id,activityStore.get(m.id).map(row=>row.status==='requested'?{...row,status:'failed',output:'Completion unconfirmed after process stop. Inspect state before retrying.'}:row));m.busy=false;m.stateRevision=(m.stateRevision??0)+1;m.error='Previous process stopped during a turn. Effects may be incomplete; inspect history before retrying.';await persist(m);}
    metadata.set(m.id,m);
   }
-  gate=new SessionGate(dataRoot);lease=gate.enterOwner();
+  gate=new SessionGate(dataRoot);
+  // The exclusive WebUI writer lock proves these exact WebUI leases cannot be
+  // live elsewhere. Never recover another CLI owner or the inbound worker.
+  gate.leaveOwner('web-runtime');for(const id of metadata.keys())gate.leaveOwner('web-turn:'+id);
+  lease=gate.enterOwner('web-runtime');
   // No executable package state before bind, exclusive writer, recovery and
   // cooperative ownership all succeed. Hook failure uses the same cleanup.
   lifecycleTools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:config.onboarding?.first_run,mods});
   await lifecycleTools.lifecycle('launch');
   sessions.adapter=await lifecycleTools.sessionPersistence();
-  for(const m of metadata.values())if(m.deleting)await dispose(m);else {const history=await loadHistory(m.id);await media.prune(m.id,new Set([...(m.draftImages??[]),...history.flatMap(e=>e.images?.map(i=>i.id)??[])]));}
+  for(const m of metadata.values())if(m.deleting)await dispose(m);else {const history=await loadHistory(m.id);if(sessions.adapter&&history.length&&!m.recorded){m.recorded=true;await persist(m);}if(!m.recorded||sessions.adapter)await media.prune(m.id,new Set([...(m.draftImages??[]),...history.flatMap(e=>e.images?.map(i=>i.id)??[])]));}
  }catch(error){
   closing=true;
   const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));
   server.closeAllConnections();await Promise.allSettled([...requests]);await stopped;
   // No work/provider can exist before ready. Never remove another owner's lease
   // or the inbound worker that may have caused enterOwner() to reject startup.
-  auth.close();if(lease)gate?.leaveOwner(lease);gate?.close();lock?.close();throw error;
+  await settings.close();activityStore.close();auth.close();if(lease)gate?.leaveOwner(lease);gate?.close();lock?.close();throw error;
  }
  let closePromise:Promise<void>|undefined;
+ if(lease){gate?.leaveOwner(lease);lease=undefined;}
  ready=true;
- scheduleReviews({tools:lifecycleTools,session:'',history:[],factory:()=>{
+ const startReviews=()=>scheduleReviews({tools:lifecycleTools,session:'',history:[],factory:()=>{
   if(options.providerFactory)return options.providerFactory();
   let provider:Provider|undefined;
   return {async next(input){
@@ -373,10 +427,10 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(input.signal?.aborted)throw Error('Review cancelled.');
    provider=createProvider(config.provider,{harness,compactionHarness,dreamHarness});return provider.next(input);
   },async close(){await provider?.close?.();}};
- },notice:()=>{},failure:()=>{}});
- const communicationSync=await mods.extension<{close():Promise<void>}>("webSync",lifecycleTools);
+ },notice:()=>{},failure:()=>{}});startReviews();
+ let communicationSync=await mods.extension<{close():Promise<void>}>("webSync",lifecycleTools);
  const web:WebUI={url,passwordFile:auth.passwordFile,async drain(){draining=true;await Promise.allSettled([...active.values()].map(l=>l.promise));await web.close();},close(){return closePromise??=(async()=>{
-  closing=true;await communicationSync?.close();const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));
+  closing=true;for(const live of active.values())live.controller.abort();await settings.close();await Promise.allSettled([...active.values()].map(l=>l.provider?.close?.()));await reload;await communicationSync?.close();const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));
   // Browsers may preconnect without sending any HTTP headers. Idle HTTP cleanup
   // alone leaves those sockets alive until the header timeout (and delays exit).
   server.closeAllConnections();await Promise.allSettled([...requests]);
@@ -384,7 +438,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   await Promise.allSettled([...active.values()].map(l=>l.provider?.close?.()));
   await Promise.allSettled([...active.values()].map(l=>l.promise));await stopped;
   await closeReviews(dataRoot);
-  auth.close();if(lease)gate?.leaveOwner(lease);gate?.close();lock?.exec('ROLLBACK');lock?.close();
+  activityStore.close();auth.close();if(lease)gate?.leaveOwner(lease);gate?.close();lock?.exec('ROLLBACK');lock?.close();
  })();}};
  return web;
 }

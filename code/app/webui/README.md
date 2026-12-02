@@ -116,12 +116,64 @@ intent prevents resurrection if later cleanup fails; restart completes that exac
 pending intent before admitting requests. Unsupported removal adapters refuse
 rather than hiding metadata over a dangling native store.
 
-## Remaining integration boundaries
+## Configuration, Activity and service lifecycle
 
-This increment is not complete browser/CLI configuration parity: provider/device
-setup/model discovery, Mods apply/reload orchestration, configured installer
-service topology and protected waiting/input transport remain separate integration
-work. Offline byte/pixel transport and Chromium tests are not representative live
-vision-model reasoning acceptance. That needs independently authorized fixture
-credentials; never copy an owner's provider auth to a test root. Do not infer
-support from static previews or add simulated controls/replies for those paths.
+Admin's provider/model form is an owner-only adapter for `runConfig`, not a
+parallel configuration writer. It keeps the terminal's provider-first choices,
+configured reuse vs explicit Codex device sign-in, native catalog discovery,
+private-key file transaction and service question. Model-only reuse skips full
+setup/service changes and preserves the existing connection/key source. Only
+presence/source metadata is returned for saved keys. New keys are masked, never
+stored in browser storage, and reach only the runtime-owned setup transaction.
+Device sign-in exposes only the provider's bounded URL/code, not raw subprocess
+output. Configuration steps expire/cancel; refreshing resumes the current
+runtime-owned step without retaining answered secrets in the page.
+
+HTTP image capability remains an explicit `provider.vision` declaration for the
+configured model. Codex capability comes from its actual selected-model catalog.
+Config writes retain unrelated settings, identity, mod choices and comments.
+Mods saves require the current revision and reuse the native conflict validator;
+selected choices are distinct from the running set until Apply/restart.
+
+Apply freezes new mutations, drains admitted HTTP saves and Agent turns, then
+reconstructs the effective provider/settings and frozen ModRegistry. It preserves
+the listener, authenticated cookie and draft/history ownership, without killing
+or changing another CLI/A2A process. Explicit Stop still works during the drain.
+Runtime revision/state/errors distinguish reloading, ready and failed; a failed
+reload refuses new turns but permits settings repair and another Apply. Hooks
+may have partially run on failure; no work is replayed automatically. Other
+terminal/A2A consumers retain their current settings until their normal relaunch.
+In-process Remember disable retains loaded history without new native recording;
+reenabling preserves the original nonenumerable message identities. A recorded
+conversation cannot be deleted with its native store disabled: reenable it and
+Apply so source memory is disposed, rather than just hiding browser metadata.
+Disabled Remember still does not promise history across a complete process exit.
+
+Actual curated tool evidence lives independently in private
+`memory/webui/activity.db`: at most 100 records/32 KiB per conversation. Only the
+existing input/result/error allowlists are retained, with bounded recursive
+projection and credential-pattern scrubbing. Private vault/login payloads are
+omitted; protected process-input consumers retain their native redaction. This
+is not hidden reasoning or an arbitrary tool/config dump, and scrubbing is not a
+universal detector of unknown sensitive text. Incomplete tool completion after a
+process stop is labeled unconfirmed, never invented. Explicit terminal-only
+private-entry failures produce a durable waiting-owner action, not a browser
+vault form or a permanently working indicator.
+
+Normal configured `daemon` and commissioned `serve` services include the WebUI,
+unless `webui=false`; terminal chat never creates another listener.
+An idle listener is not a foreground-owner lease: startup/reload hooks and admitted
+turns hold exact WebUI leases, while idle services permit queued A2A work. Startup
+recovers only those named WebUI leases behind the exclusive writer lock, never
+another terminal owner or an inbound worker. Unconfigured
+service setup is rejected before manager changes, and unconfigured daemon output
+states why the WebUI is unavailable. Service installation reuses only an exact,
+hash-registered owned unit plus matching manager fragment; changed/unregistered
+legacy units remain guarded. Native service consumers use cooperative updater
+receipts and drain browser work on normal shutdown. No manual second unit is
+needed. Systemd boot/logout persistence and the exact extracted installer remain
+package acceptance boundaries, not claims established by injected manager tests.
+
+Offline transport/browser tests are not representative live vision-model
+reasoning acceptance. Use independently authorized fixture credentials for that
+separate gate; never copy owner authentication or infer support from a preview.

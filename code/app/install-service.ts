@@ -26,6 +26,14 @@ export async function installService(options:{cli:string;node:string;data:string
   try{await lstat(path);}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error;}
   throw new Error(`Service unit already exists: ${path}. Review/manage it manually; installer will not overwrite it.`);
  };
+ let existing=false;try{await lstat(target);existing=true;}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+ if(existing){
+  const {ownedService}=await import('./uninstall.ts');
+  if(!await ownedService(resolve(options.cli,'../..'),target,unit))throw new Error('Service unit already exists and is unregistered, changed, or uses another mode/runtime. Review/manage it manually; no unit was changed.');
+  const checked=async(args:string[])=>{const result=await run('systemctl',['--user',...args]);if(result.status!==0)throw new Error('Owned service operation failed.');return result.stdout;};
+  const verify=async()=>{if(!await ownedService(resolve(options.cli,'../..'),target,unit))throw new Error('Service ownership changed.');const state=await checked(['show','--property=LoadState','--property=FragmentPath','--property=Transient','augment.service']);if(!state.split('\n').includes('LoadState=loaded')||!state.split('\n').includes('FragmentPath='+resolve(target))||!state.split('\n').includes('Transient=no'))throw new Error('Manager-resolved service ownership mismatch.');};
+  await verify();await checked(['enable','--now','augment.service']);await verify();await checked(['is-enabled','--quiet','augment.service']);await checked(['is-active','--quiet','augment.service']);return target;
+ }
  await refuseFile(target); // lstat also refuses masks and dangling symlinks.
  const invoke=async(exe:string,args:string[])=>{const result=await run(exe,args);if(result.status!==0)throw new Error(`${exe} failed (${result.status}).`);return result.stdout;};
  const inspect=async()=>{
