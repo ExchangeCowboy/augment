@@ -2,7 +2,7 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
-## Build 38 — Linux preview candidate
+## Build 38 — Linux preview
 
 - Native WebUI continuity: server-side drafts, rename/archive/search, shared layout/name/appearance, supported restart authentication and password rotation.
 - Sectioned Admin reuses native provider/model/key/device setup and revisioned Mods. Apply drains admitted work and reconstructs effective settings while retaining listener/cookie/drafts; failures permit repair, not new turns.
