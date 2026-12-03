@@ -20,9 +20,12 @@ loop. Terminal launch does not start this listener.
   compare-before-write configuration transaction. Provider/auth/mod settings are
   not reset. Display names remain separate from stable agent IDs. Admin offers
   only named skins, not a separate accent picker; an existing arbitrary saved
-  color remains available unchanged. Pendant and working/unread row glows and
-  selection borders follow that skin, with static glows under reduced motion.
-  The original unlayered pendant PNG (including its orange gem) is unchanged.
+  color remains available unchanged. Working/unread row glows and selection
+  borders follow that skin. The header uses Cinderframe artwork beside the
+  existing agent-name dropdown; its conversation toggle is unchanged. Only the
+  emblem breathes orange (#ff8000) while working, with a static orange shadow
+  under reduced motion. The lettering stays unfiltered. Other logos and skin
+  behavior are unchanged.
 - `/api/effects` and `/api/widgets` retain their independent revision contracts.
   Missing effects resolve to Clean & Random, 800 ms. Existing explicit effects,
   accents and layouts are preserved. Default layout is Conversations/chat/Activity;

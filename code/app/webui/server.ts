@@ -89,6 +89,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   ['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
   ['/assets/logo.png',['logo.png','image/png']],
+  ['/assets/cinderframe-emblem.png',['cinderframe-emblem.png','image/png']],
+  ['/assets/cinderframe-wordmark.png',['cinderframe-wordmark.png','image/png']],
   ['/assets/plex.ttf',['plex.ttf','font/ttf']],['/assets/space.ttf',['space.ttf','font/ttf']],
   ['/login',['login.html','text/html; charset=utf-8']],
   ['/assets/login.js',['login.js','text/javascript; charset=utf-8']],
