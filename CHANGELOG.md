@@ -2,6 +2,14 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 39 — Linux preview
+
+- Restores composer focus after Enter or Send admission without stealing deliberate focus changes; selecting the current conversation retains its composer.
+- Restores selected-skin working glow and conversation borders, including reduced-motion glow. Appearance uses only the skin selector and preserves saved custom values. Original pendant PNG and orange gem are unchanged; gem-only recoloring remains unimplemented.
+- Saved runtime/provider/Mod changes become pending and refuse stale new turns until Apply. Admitted work drains; sign-in, draft and history remain. This fixes stale runtime configuration, not provider fallback.
+- Sets Remember's bounded SQLite wait before its first schema read and allows shared session coordination to wait for short commits; singleton service locking is unchanged.
+- Exact Linux x64 archive exercised with offline native HTTP/Codex fixtures, native Chromium and a controlling PTY. Live model quality, guest feature acceptance, other platforms and real service-manager boot/logout were not requalified.
+
 ## Build 38 — Linux preview
 
 - Native WebUI continuity: server-side drafts, rename/archive/search, shared layout/name/appearance, supported restart authentication and password rotation.
