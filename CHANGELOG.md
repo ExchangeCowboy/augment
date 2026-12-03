@@ -2,6 +2,12 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 40 — Linux preview
+
+- Adds white/silver Cinderframe header artwork, retaining the configured agent-name dropdown and conversation toggle.
+- Only the emblem breathes orange while work is active; lettering stays steady. Reduced-motion mode uses a static orange shadow.
+- Keeps existing workspace behavior, skins, provider settings and product/CLI identity unchanged. Header checked at desktop and mobile widths with isolated browser fixtures.
+
 ## Build 39 — Linux preview
 
 - Restores composer focus after Enter or Send admission without stealing deliberate focus changes; selecting the current conversation retains its composer.
