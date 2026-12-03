@@ -18,7 +18,11 @@ loop. Terminal launch does not start this listener.
 - `/api/presentation` exposes only name, accent, revision and the exact TUI skins.
   Writes reuse native config parsing, comment-preserving serialization and the
   compare-before-write configuration transaction. Provider/auth/mod settings are
-  not reset. Display names remain separate from stable agent IDs.
+  not reset. Display names remain separate from stable agent IDs. Admin offers
+  only named skins, not a separate accent picker; an existing arbitrary saved
+  color remains available unchanged. Pendant and working/unread row glows and
+  selection borders follow that skin, with static glows under reduced motion.
+  The original unlayered pendant PNG (including its orange gem) is unchanged.
 - `/api/effects` and `/api/widgets` retain their independent revision contracts.
   Missing effects resolve to Clean & Random, 800 ms. Existing explicit effects,
   accents and layouts are preserved. Default layout is Conversations/chat/Activity;
@@ -139,8 +143,15 @@ Apply freezes new mutations, drains admitted HTTP saves and Agent turns, then
 reconstructs the effective provider/settings and frozen ModRegistry. It preserves
 the listener, authenticated cookie and draft/history ownership, without killing
 or changing another CLI/A2A process. Explicit Stop still works during the drain.
-Runtime revision/state/errors distinguish reloading, ready and failed; a failed
-reload refuses new turns but permits settings repair and another Apply. Hooks
+Runtime revision/state/errors distinguish pending, reloading, ready and failed.
+Saved runtime changes (including external CLI/config edits and Mod choices) are
+checked during polling and again at turn admission. Pending settings block new
+turns until Apply; already admitted work finishes unchanged. Presentation and
+onboarding refresh independently and do not require Apply. Ready means settings
+are applied, not that a provider has answered a model request; connection checks
+remain on the native send path and never select a fallback provider. An explicit
+`webui --model` launch override is reported separately; Apply uses the saved model.
+A failed reload refuses new turns but permits settings repair and another Apply. Hooks
 may have partially run on failure; no work is replayed automatically. Other
 terminal/A2A consumers retain their current settings until their normal relaunch.
 In-process Remember disable retains loaded history without new native recording;

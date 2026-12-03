@@ -18,9 +18,12 @@ export class RememberStore {
  readonly file:string;readonly scope:string;readonly root:string;
  constructor(root:string,scope='local-owner'){this.root=root;this.file=join(root,'memory','mainmemory.db');this.scope=scope;}
  private db(){mkdirSync(join(this.file,'..'),{recursive:true,mode:0o700});const db=new DatabaseSync(this.file);
+ // Install waiting before the first schema read: another process may hold an exclusive commit lock.
+ db.exec("PRAGMA busy_timeout=5000");
+ try {
  const version=Number(db.prepare('PRAGMA user_version').get()?.user_version);
  const tables=db.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").all();
- if((version!==2&&tables.length)||(![0,2].includes(version))){db.close();throw Error('Incompatible mainmemory.db (this runtime requires schema 2). Database preserved; explicitly move/remove the old database before starting a new memory. No automatic migration or erase.');}
+ if((version!==2&&tables.length)||(![0,2].includes(version))){throw Error('Incompatible mainmemory.db (this runtime requires schema 2). Database preserved; explicitly move/remove the old database before starting a new memory. No automatic migration or erase.');}
  chmodSync(this.file,0o600);db.exec(`PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;
  CREATE TABLE IF NOT EXISTS counters(kind TEXT PRIMARY KEY,n INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(scope TEXT,id TEXT,handle TEXT,PRIMARY KEY(scope,id),UNIQUE(scope,handle));
@@ -37,8 +40,9 @@ export class RememberStore {
  CREATE TABLE IF NOT EXISTS tidbit_relations(scope TEXT,memory TEXT,target TEXT,kind TEXT,status TEXT,PRIMARY KEY(scope,memory,target,kind));
  CREATE TABLE IF NOT EXISTS proposals(scope TEXT,id TEXT,target TEXT,before TEXT,after TEXT,sources TEXT,state TEXT,PRIMARY KEY(scope,id));
  INSERT INTO source_fts(source_fts,rank) VALUES('secure-delete',1);
- INSERT INTO memory_fts(memory_fts,rank) VALUES('secure-delete',1); PRAGMA user_version=2;`);return db;}
- transaction<T>(fn:(db:DatabaseSync)=>T):T{const db=this.db();try{db.exec('BEGIN IMMEDIATE');const out=fn(db);db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}finally{db.close();}}
+ INSERT INTO memory_fts(memory_fts,rank) VALUES('secure-delete',1); PRAGMA user_version=2;`);return db;
+ }catch(error){db.close();throw error;}}
+ transaction<T>(fn:(db:DatabaseSync)=>T):T{const db=this.db();try{db.exec('BEGIN IMMEDIATE');const out=fn(db);db.exec('COMMIT');return out;}catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e;}finally{db.close();}}
  private gone(db:DatabaseSync,kind:string,id:string){return !!db.prepare('SELECT 1 FROM tombstones WHERE scope=? AND kind=? AND id=?').get(this.scope,kind,id);}
  private allocate(db:DatabaseSync,kind:'m'|'c'):string {
  const row=db.prepare('INSERT INTO counters VALUES(?,1) ON CONFLICT(kind) DO UPDATE SET n=n+1 RETURNING n').get(kind);

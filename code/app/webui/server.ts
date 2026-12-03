@@ -35,7 +35,7 @@ const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const MAX_BODY=65536, MAX_SESSIONS=256, MAX_ACTIVE=4;
 type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;stateRevision?:number;ownerRequired?:boolean;recorded?:boolean;messageTimes?:MessageTime[];deleting?:boolean};
 type Live={controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
-export type WebUIOptions={root:string;dataRoot:string;config:Config;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
+export type WebUIOptions={root:string;dataRoot:string;config:Config;modelOverride?:string;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
 export type WebUI={url:string;passwordFile:string;drain:()=>Promise<void>;close:()=>Promise<void>};
 class HttpError extends Error { status:number;constructor(status:number,message:string){super(message);this.status=status;} }
 function fail(status:number,message:string):never{throw new HttpError(status,message);}
@@ -43,7 +43,7 @@ const isInterrupt=(req:IncomingMessage)=>req.method==='POST'&&/^\/api\/sessions\
 
 /** Native private-interface single-owner browser surface, separate from A2A. */
 export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
- const {root,dataRoot}=options;let config=options.config;
+ const {root,dataRoot}=options;let appliedConfig=options.config,config=options.modelOverride?{...appliedConfig,provider:{...appliedConfig.provider,model:options.modelOverride}}:appliedConfig;
  if(config.webui===false)throw new Error('Web UI disabled by configuration');
  const network=await loadWebUIConfig(join(dataRoot,'config'));
  const auth=await ownerAuth(join(dataRoot,'config'),network.sessionSeconds);
@@ -53,6 +53,18 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const activityStore=new ActivityStore(join(directory,'activity.db'));
  const settings=configuration(root,dataRoot);
  const runtime={revision:0,state:'ready',error:null as string|null};let reload:Promise<void>|undefined;
+ // Presentation and onboarding refresh independently; other saved settings must
+ // never silently route a new turn through a stale provider or registry.
+ const fingerprint=(value:Config)=>{const {terminal,agent_name,onboarding,...settings}=value;return JSON.stringify(settings,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b))):value);};
+ async function refreshRuntime(){
+  if(runtime.state==='reloading'||runtime.state==='failed')return;
+  let pending=false,error:string|null=null;
+  try{pending=fingerprint(await loadConfig(join(dataRoot,'config/augment.toml')))!==fingerprint(appliedConfig)||mods.statuses().some(m=>m.pendingRestart);}
+  catch{pending=true;error='Saved settings are invalid or unavailable. Repair configuration and Apply before sending work.';}
+  const state=pending?'pending':'ready';
+  if(runtime.state!==state||runtime.error!==error){runtime.state=state;runtime.error=error;runtime.revision++;}
+ }
+
  const modRevision=()=>createHash('sha256').update(JSON.stringify(mods.statuses().map(m=>[m.id,m.desired]))).digest('hex');
  const preferences=widgetSettings(directory,new Set(mods.allWidgetIds()));
  const effects=effectSettings(directory);
@@ -202,8 +214,9 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(path==='/api/configuration/answer'&&req.method==='POST'){try{send(res,200,settings.answer(await body(req)));}catch(error){fail((error as {status?:number}).status??400,(error as Error).message);}return;}
    if(path==='/api/configuration/cancel'&&req.method==='POST'){const v=await body(req);if(Object.keys(v).length)fail(400,'No fields expected');send(res,200,settings.cancel());return;}
    if(path==='/api/configuration/vision'&&req.method==='POST'){try{send(res,200,await settings.vision(await body(req)));}catch(error){fail((error as {status?:number}).status??400,'Invalid or conflicting HTTP image capability setting. Reload settings before retrying.');}return;}
+   if(authenticated&&(path==='/api/runtime'||/^\/api\/sessions\/web-[0-9a-f-]+(?:\/turn)?$/.test(path)))await refreshRuntime();
    if(path==='/api/runtime'){
-    if(req.method==='GET'){send(res,200,{...runtime,modRevision:modRevision(),effectiveProvider:config.provider.type??null,effectiveModel:config.provider.model??null,activeTurns:active.size});return;}
+    if(req.method==='GET'){send(res,200,{...runtime,pendingApply:runtime.state==='pending',modelOverride:config.provider.model!==appliedConfig.provider.model,modRevision:modRevision(),effectiveProvider:config.provider.type??(config.provider.model?'codex':null),effectiveModel:config.provider.model??null,activeTurns:active.size});return;}
     if(req.method==='POST'){
      const v=await body(req);if(Object.keys(v).sort().join(',')!=='configRevision,modRevision,revision'||v.revision!==runtime.revision||v.modRevision!==modRevision()||v.configRevision!==(await settings.get()).revision)fail(409,'Saved configuration or runtime changed. Refresh before applying; no work was interrupted.');
      if(draining||closing||runtime.state==='reloading')fail(409,'Runtime is already draining or reloading');
@@ -228,7 +241,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
       // disabled; do not silently persist new history against the owner choice.
       if(!adapter&&sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length){m.recorded=true;await persist(m);}const old:import('../session-persistence.ts').SessionPersistence=sessions.adapter!;sessions.adapter=undefined;await sessions.save(m.id,history);sessions.adapter=old;}}
       if(adapter&&!sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length)await adapter.save(m.id,history,true);}}
-      config=next;mods=registry;lifecycleTools=tools;sessions.adapter=adapter;
+      appliedConfig=next;config=next;mods=registry;lifecycleTools=tools;sessions.adapter=adapter;
       communicationSync=await mods.extension<{close():Promise<void>}>('webSync',tools);
       startReviews();runtime.state='ready';runtime.revision++;
      }).catch(()=>{runtime.state='failed';runtime.error='Reload failed or inbound work is active. Saved settings were not confirmed effective. Inspect configuration and retry Apply when work finishes; no work was replayed.';runtime.revision++;}).finally(()=>{if(lease){gate?.leaveOwner(lease);lease=undefined;}});
@@ -353,12 +366,12 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     const images=await media.infos(m.id,value.images??[]);if(!value.message.trim()&&!images.length)fail(400,'Message or image required');
     if(images.length&&!sessions.adapter?.supportsImages)fail(422,'Durable image messages require an enabled native image-capable conversation store (Remember). Your draft was not sent.');
     if(value.draftRevision!==undefined&&value.draftRevision!==(m.draftRevision??0))fail(409,'Draft changed in another tab; review before sending');
-    if(runtime.state!=='ready')fail(503,'Runtime settings are not ready. Repair configuration and Apply before sending work.');
+    await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and Apply saved configuration before sending work.');
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
     if(images.length||(await loadHistory(m.id)).some(e=>e.images?.length)){const probe=options.providerFactory?.()??createProvider(config.provider,{harness:'',compactionHarness:''});try{const capability=await probe.imageCapability?.();if(!capability?.supported)fail(422,capability?.reason??'Configured provider does not advertise image input');}finally{await probe.close?.();}}
     if(closing||draining)fail(503,'Service is draining current work');
     // Capability discovery may await another transport; recheck global capacity.
-    if(runtime.state!=='ready')fail(503,'Runtime settings are not ready. Repair configuration and Apply before sending work.');
+    await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and Apply saved configuration before sending work.');
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
     let turnLease:string;try{turnLease=gate!.enterOwner('web-turn:'+m.id);}catch{fail(409,'Inbound work is active or uncertain. Wait for it to finish or reconcile before sending; no turn was accepted.');}
     const live:Live={controller:new AbortController(),promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[],lease:turnLease};active.set(m.id,live);m.busy=true;m.error=null;m.ownerRequired=false;m.stateRevision=(m.stateRevision??0)+1;

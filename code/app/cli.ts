@@ -145,8 +145,7 @@ Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
     else {
     const {maybeStartWebUI}=await import("./webui-lifecycle.ts");
     const mods=new ModRegistry(join(root,"mods"),join(dataRoot,"config"));
-    if(values.model)config.provider={...config.provider,model:values.model};
-    web=await maybeStartWebUI({root,dataRoot,config,mods,...(values.demo?{providerFactory:()=>new DemoProvider()}:{})});
+    web=await maybeStartWebUI({root,dataRoot,config,mods,modelOverride:values.model,...(values.demo?{providerFactory:()=>new DemoProvider()}:{})});
     if(!web)throw new Error("Web UI disabled by webui = false; no listener started.");
     console.log(`Augment web UI: ${web.url}${values.demo?" (offline DemoProvider)":""}\nInitial owner password file: ${web.passwordFile}`);
     await new Promise<void>(resolve=>{const stop=()=>{process.off('SIGINT',stop);resolve();};process.once('SIGINT',stop);shutdown.input(stop);});
