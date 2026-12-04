@@ -1,3 +1,13 @@
+# Augment v1 · Build 41 candidate
+
+Linux preview candidate; publication and delivery require acceptance.
+
+- Restores the Augment header and original pendant, replacing the Cinderframe header artwork.
+- Working pendant breathing follows the selected skin again, with a static glow under reduced motion.
+- Preserves conversation controls, the agent dropdown and other Build39/Build40 behavior. No CLI, package, path, settings or provider changes.
+
+## Earlier preview notes
+
 # Augment v1 · Build 38 candidate
 
 Linux preview candidate; publication and delivery require acceptance.
