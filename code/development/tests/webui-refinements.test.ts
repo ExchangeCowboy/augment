@@ -39,7 +39,7 @@ test('transient tool replaces predecessor and clears on failure; activity keyboa
  const value={...data,busy:true,currentTool:'run-command'},dom=await ui(value);try{const w=dom.window,d=w.document;
  value.currentTool='read_file';await (w as any).refreshFixture();await new Promise(r=>setTimeout(r,10));assert.equal(d.querySelector('#current-tool')!.textContent,'Using read_file…');
  value.busy=false;await (w as any).refreshFixture();await new Promise(r=>setTimeout(r,10));assert.equal(d.querySelector('#current-tool')!.textContent,'');assert.equal(d.querySelector('#current-tool')!.hasAttribute('hidden'),true);
- const corner=d.querySelector('#corner-right') as HTMLElement;corner.focus();corner.click();assert.equal(d.body.classList.contains('right-collapsed'),true);assert.equal((d.querySelector('#activity-panel') as HTMLElement).inert,true);corner.click();assert.equal(d.activeElement?.id,'corner-right');
+ const corner=d.querySelector('#corner-right') as HTMLElement;corner.focus();corner.click();await new Promise(r=>setTimeout(r,10));assert.equal(d.body.classList.contains('right-collapsed'),true);assert.equal((d.querySelector('#activity-panel') as HTMLElement).inert,true);corner.click();await new Promise(r=>setTimeout(r,10));assert.equal(d.activeElement?.id,'corner-right');
  }finally{dom.window.close();}
 });
 test('mobile resize preserves server desktop layout without writing browser width preferences',async()=>{

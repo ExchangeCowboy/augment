@@ -25,6 +25,20 @@ if(document.body.dataset.page==='admin'){
  const reloadMods=()=>api('/api/mods').then(renderMods).catch(e=>$('mods-status').textContent=e.message);if($('mods-refresh'))$('mods-refresh').onclick=reloadMods;addEventListener('augment-runtime-ready',()=>{if(!modsUnsaved)reloadMods();});reloadMods();
 }else{
  let connected=true;let uploading=0;let selected=null,revision='',refreshing=false,creating=false,pending=false,firstHistory=true,optimistic=null,draftTimer;const stopping=new Set(),positions=new Map(),drafts=new Map(),submissionErrors=new Map(),observedSessions=new Set(),messageNodes=new Map();
+ // Reading position belongs to this browser tab and conversation, not shared
+ // agent configuration. Admin is a full navigation, so an in-memory Map loses it.
+ try{for(const [id,p]of JSON.parse(sessionStorage.getItem('augment-reading-positions')||'[]'))if(typeof id==='string'&&Number.isFinite(p?.top)&&p.top>=0&&typeof p.following==='boolean')positions.set(id,p);}catch{}
+ let restoring=false,restoreFrame=0;
+ const persistPositions=()=>{try{sessionStorage.setItem('augment-reading-positions',JSON.stringify([...positions].slice(-256)));}catch{}};
+ function capturePosition(){if(!selected||!revision||restoring)return;const box=$('messages');positions.set(selected,{top:box.scrollTop,following:box.scrollHeight-box.scrollTop-box.clientHeight<100});persistPositions();}
+ function restorePosition(){const id=selected,p=positions.get(id);if(!id||!p)return;cancelAnimationFrame(restoreFrame);restoring=true;const apply=()=>{if(selected!==id)return;const box=$('messages'),behavior=box.style.scrollBehavior;box.style.scrollBehavior='auto';box.scrollTop=p.following?box.scrollHeight:p.top;box.style.scrollBehavior=behavior;$('jump-latest').hidden=p.following;};apply();restoreFrame=requestAnimationFrame(()=>{apply();restoreFrame=requestAnimationFrame(()=>{apply();restoring=false;});});}
+ addEventListener('pagehide',capturePosition);
+ document.addEventListener('augment-dock-before-layout',capturePosition);
+ document.addEventListener('augment-dock-layout',restorePosition);
+ // User intent wins over queued layout restoration.
+ for(const event of ['wheel','touchstart','pointerdown','keydown'])$('messages').addEventListener(event,()=>{cancelAnimationFrame(restoreFrame);restoring=false;},{passive:true});
+ if(window.ResizeObserver)new ResizeObserver(()=>restorePosition()).observe($('messages'));
+ document.fonts?.ready.then(()=>restorePosition());
  const chatError=(id,e)=>{submissionErrors.set(id,e.message);if(id===selected)error(e.message);};
  const error=message=>{$('error').textContent=message||'';$('error').hidden=!message;};
  let menuSession=null,menuOrigin=null;
@@ -61,11 +75,11 @@ if(document.body.dataset.page==='admin'){
  $('composer').addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});$('composer').addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();attach([...e.dataTransfer.files]);}});
  $('delete-conversation').onclick=async()=>{const id=menuSession.id;closeMenu();try{await saveDraft(id);const target=await api('/api/sessions/'+id),draft=await api('/api/sessions/'+id+'/draft');if(!confirm('Permanently delete “'+target.title+'”, its history, source-backed memory and attached files? Native memory deletion may undo managed identity proposals and clears pending Dream work. External copies and learned skills are not removed. This cannot be undone.'))return;await api('/api/sessions/'+target.id,{confirm:target.id,revision:target.revision??0,draftRevision:draft.revision},'DELETE');drafts.delete(target.id);positions.delete(target.id);if(selected===target.id){selected=null;localStorage.removeItem('augment-web-session');$('message').value='';$('message').disabled=true;$('draft-images').replaceChildren();}revision='';await refresh();}catch(e){chatError(id,e);}};
  addEventListener('beforeunload',e=>{if([...drafts.values()].some(d=>d.dirty)){e.preventDefault();e.returnValue='';}});
- document.querySelector('a.admin-link').addEventListener('click',async e=>{e.preventDefault();try{await saveDraft();location.href='/admin';}catch(e){error(e.message);}});
+ document.querySelector('a.admin-link').addEventListener('click',async e=>{e.preventDefault();try{capturePosition();await saveDraft();location.href='/admin';}catch(e){error(e.message);}});
  function switchTo(id){if(selected===id)return;if(selected){positions.set(selected,{top:$('messages').scrollTop,following:$('messages').scrollHeight-$('messages').scrollTop-$('messages').clientHeight<100});void saveDraft(selected).catch(e=>error(e.message));}selected=id;if(!positions.has(id))positions.set(id,{top:0,following:true});localStorage.setItem('augment-web-session',id);$('message').disabled=true;$('message').value='';$('draft-images').replaceChildren();$('send').disabled=true;revision='';error('');restoreDraft(id).catch(e=>error(e.message));if(matchMedia('(max-width:600px)').matches)panel('sessions-hidden',true);refresh();}
  $('session-search').oninput=()=>refresh();$('show-archived').onchange=()=>refresh();
- $('jump-latest').onclick=()=>{$('messages').scrollTop=$('messages').scrollHeight;$('jump-latest').hidden=true;positions.set(selected,{top:$('messages').scrollTop,following:true});};
- $('messages').addEventListener('scroll',()=>{if(!selected)return;const box=$('messages'),following=box.scrollHeight-box.scrollTop-box.clientHeight<100;positions.set(selected,{top:box.scrollTop,following});if(following)$('jump-latest').hidden=true;});
+ $('jump-latest').onclick=()=>{positions.set(selected,{top:$('messages').scrollHeight,following:true});restorePosition();persistPositions();};
+ $('messages').addEventListener('scroll',()=>{capturePosition();if(positions.get(selected)?.following)$('jump-latest').hidden=true;});
  async function create(){if(creating)return;creating=true;$('new-session').disabled=true;try{const result=await api('/api/sessions',{title:'New conversation'});switchTo(result.id);}catch(e){error(e.message);}finally{creating=false;$('new-session').disabled=false;}}
  $('new-session').onclick=create;
  function render(data){
@@ -92,7 +106,7 @@ if(document.body.dataset.page==='admin'){
     if(typeof entry.recordedAt==='string'&&Number.isFinite(Date.parse(entry.recordedAt))){const date=new Date(entry.recordedAt),time=document.createElement('time');time.dateTime=entry.recordedAt;time.textContent=date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});time.title=date.toLocaleString();time.setAttribute('aria-label',time.title);label.append(time);}
     let text=article.querySelector('.message-text');if(!text){text=document.createElement('div');text.className='message-text';}const priorRaw=text.dataset.content||'',changed=priorRaw!==entry.content;let from=0;if(changed){if(entry.role==='assistant'){if(existed)from=window.AugmentMarkdown.appendBoundary(priorRaw,entry.content);window.AugmentMarkdown.render(text,entry.content);}else text.textContent=entry.content;text.dataset.content=entry.content;}article.replaceChildren(label,text);if(entry.missingMedia){const note=document.createElement('p');note.className='media-unavailable';note.textContent='Stored attachment unavailable.';article.append(note);}for(const file of [...(entry.images||[]),...(entry.files||[])])article.append(mediaCard(file,selected));box.append(article);if(!existed)reveals.push({text:article,key:'history:'+key,baseline:!firstHistory&&!observedSessions.has(selected)});else if(changed&&from<text.textContent.length)reveals.push({text,key:'batch:'+key+':'+entry.content.length,from});
    }for(const receipt of data.skillChanges||[]){const notice=document.createElement('p');notice.className='skill-change';notice.dataset.changeId=receipt.id;notice.textContent=receipt.action+' skill: '+receipt.name+'. '+receipt.summary;box.append(notice);}
-   if(optimistic?.id===selected&&!optimistic.article.isConnected)box.append(optimistic.article);observedSessions.add(selected);revision=stamp;if(atBottom){box.scrollTop=box.scrollHeight;$('jump-latest').hidden=true;}else{box.scrollTop=top;$('jump-latest').hidden=false;}for(const item of reveals)window.AugmentReveal.reveal(item.text,{key:item.key,baseline:item.baseline,from:item.from||0});firstHistory=false;for(const [key,node]of messageNodes)if(!node.isConnected&&node!==optimistic?.article)messageNodes.delete(key);
+   if(optimistic?.id===selected&&!optimistic.article.isConnected)box.append(optimistic.article);observedSessions.add(selected);revision=stamp;positions.set(selected,{top,following:atBottom});restorePosition();for(const item of reveals)window.AugmentReveal.reveal(item.text,{key:item.key,baseline:item.baseline,from:item.from||0});firstHistory=false;for(const [key,node]of messageNodes)if(!node.isConnected&&node!==optimistic?.article)messageNodes.delete(key);
   }
   window.AugmentWidgets.activity($('activity'),data.activity||[],selected);
  }
