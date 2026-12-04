@@ -2,6 +2,13 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 41 — Linux preview
+
+- Restores the Augment header and original pendant, removing the Cinderframe header artwork.
+- Restores working pendant breathing in the selected skin and a static glow under reduced motion.
+- Preserves conversation controls, the configured agent dropdown and unrelated runtime behavior. No CLI, package, path or settings rename.
+- Affected exact-package browser checks passed at desktop and mobile widths with isolated transport; live-model acceptance remains separate.
+
 ## Build 40 — Linux preview
 
 - Adds white/silver Cinderframe header artwork, retaining the configured agent-name dropdown and conversation toggle.
