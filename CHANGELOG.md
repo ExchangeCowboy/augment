@@ -2,6 +2,16 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 42 — Linux preview
+
+- Remembers independent panel visibility and conversation reading/bottom-follow across Admin, reload and responsive layout changes.
+- Resolves the configured agent name in fresh identity context, without rewriting custom personality.
+- Adds the explicit WebUI login requirement switch, including no-login Admin when disabled, retained credentials and signed-in password reset.
+- Exposes the native five-level permissions policy and Level 4 custom paths; keeps shared settings and Mod Apply/relaunch behavior honest, including per-tool settings.
+- Adds accessible right-aligned Mod switches and skin swatches. Effects follow the skin; legacy Orange maps to Clean and only missing/unset selections default to Mixed Symbols.
+- Trims routine Mods footer chatter and adds native last-turn/conversation token usage below a modestly smaller, expanding composer. Missing counters remain unavailable.
+- Exact Linux x64 archive passed eight native regressions and twelve desktop/mobile browser groups with isolated offline transport. Live-model and owner feature acceptance remain separate; installer/release authenticity limits are unchanged.
+
 ## Build 41 — Linux preview
 
 - Restores the Augment header and original pendant, removing the Cinderframe header artwork.
