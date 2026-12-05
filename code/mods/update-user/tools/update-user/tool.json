@@ -16,5 +16,6 @@
   "entry": "update_user.ts",
   "defaults": {
     "enabled": true
-  }
+  },
+  "usageSkill": "update-user-use"
 }

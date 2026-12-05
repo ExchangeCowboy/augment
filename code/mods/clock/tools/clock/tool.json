@@ -4,13 +4,33 @@
   "parameters": {
     "type": "object",
     "properties": {
-      "action": { "type": "string", "enum": ["sample", "resolve_zip", "save_user_timezone"] },
-      "zip": { "type": "string", "description": "Five-digit US ZIP, retaining leading zeros." },
-      "timezone": { "type": "string", "description": "User-confirmed IANA timezone, not a fixed UTC offset." },
-      "confirmed": { "type": "boolean", "description": "True only after the user explicitly confirms this ZIP/timezone pairing." }
+      "action": {
+        "type": "string",
+        "enum": [
+          "sample",
+          "resolve_zip",
+          "save_user_timezone"
+        ]
+      },
+      "zip": {
+        "type": "string",
+        "description": "Five-digit US ZIP, retaining leading zeros."
+      },
+      "timezone": {
+        "type": "string",
+        "description": "User-confirmed IANA timezone, not a fixed UTC offset."
+      },
+      "confirmed": {
+        "type": "boolean",
+        "description": "True only after the user explicitly confirms this ZIP/timezone pairing."
+      }
     },
     "additionalProperties": false
   },
   "entry": "clock.ts",
-  "defaults": { "enabled": true, "refresh_on_new": true }
+  "defaults": {
+    "enabled": true,
+    "refresh_on_new": true
+  },
+  "usageSkill": "clock-use"
 }

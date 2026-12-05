@@ -69,5 +69,6 @@
     "max_workers": 1,
     "peers": {},
     "channels": {}
-  }
+  },
+  "usageSkill": "a2a-use"
 }

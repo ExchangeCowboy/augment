@@ -4,19 +4,56 @@
   "parameters": {
     "type": "object",
     "properties": {
-      "action": { "type": "string", "enum": ["search", "read", "create", "update"] },
-      "query": { "type": "string" },
-      "path": { "type": "string", "description": "Relative .md path inside memory/cortex." },
-      "start_line": { "type": "integer", "description": "Read from this 1-based line (default 1). Pages preserve newlines and contain at most 60 source lines/4000 characters. When partial, continue using next_line and next_column." },
-      "start_column": { "type": "integer", "description": "Read from this 1-based UTF-16 column (default 1). Use next_column with next_line to continue even within a long line." },
-      "content": { "type": "string", "description": "New document text, maximum 65536 UTF-8 bytes." },
-      "revision": { "type": "string", "description": "SHA256 returned by a current read." },
-      "old_text": { "type": "string", "description": "Exact nonempty unique passage to replace." },
-      "new_text": { "type": "string", "description": "Replacement passage; empty deletes the passage." }
+      "action": {
+        "type": "string",
+        "enum": [
+          "search",
+          "read",
+          "create",
+          "update"
+        ]
+      },
+      "query": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string",
+        "description": "Relative .md path inside memory/cortex."
+      },
+      "start_line": {
+        "type": "integer",
+        "description": "Read from this 1-based line (default 1). Pages preserve newlines and contain at most 60 source lines/4000 characters. When partial, continue using next_line and next_column."
+      },
+      "start_column": {
+        "type": "integer",
+        "description": "Read from this 1-based UTF-16 column (default 1). Use next_column with next_line to continue even within a long line."
+      },
+      "content": {
+        "type": "string",
+        "description": "New document text, maximum 65536 UTF-8 bytes."
+      },
+      "revision": {
+        "type": "string",
+        "description": "SHA256 returned by a current read."
+      },
+      "old_text": {
+        "type": "string",
+        "description": "Exact nonempty unique passage to replace."
+      },
+      "new_text": {
+        "type": "string",
+        "description": "Replacement passage; empty deletes the passage."
+      }
     },
-    "required": ["action"],
+    "required": [
+      "action"
+    ],
     "additionalProperties": false
   },
   "entry": "cortex.ts",
-  "defaults": { "enabled": true, "automatic": false }
+  "defaults": {
+    "enabled": true,
+    "automatic": false
+  },
+  "usageSkill": "cortex-use"
 }

@@ -27,7 +27,8 @@ test("service lock rejects a second writer and becomes available after close", (
 
 test("peer execution receives only task input and restricted task-owned file tools", async () => {
  const f=a2aFixture(); const root=f.roots[0];mkdirSync(join(root,"identity"));writeFileSync(join(root,"identity","user.md"),"PRIVATE_OWNER_SENTINEL");
- const seen:ProviderInput[]=[]; const actions:Action[]=[
+ const seen:ProviderInput[]=[];mkdirSync(join(root,"config"),{recursive:true});writeFileSync(join(root,"config/mods.toml"),'[mods]\nload-skill=true\na2a=true\n'); const actions:Action[]=[
+  {kind:"tool",tool:"load-skill",arguments:{name:"a2a-task-use"}},
   {kind:"tool",tool:"run-command",arguments:{command:"cat ../../identity/user.md"}},
   {kind:"tool",tool:"task_read",arguments:{name:"../../identity/user.md"}},
   {kind:"tool",tool:"task_write",arguments:{name:"result.txt",text:"safe result"}},
@@ -38,8 +39,8 @@ test("peer execution receives only task input and restricted task-owned file too
   assert.equal(result.state,"TASK_STATE_COMPLETED"); assert.equal(closed,1);
   assert.equal(readFileSync(join(root,"workspace","a2a","task-1","result.txt"),"utf8"),"safe result");
   assert.ok(seen.every(i=>!JSON.stringify(i).includes("PRIVATE_OWNER_SENTINEL")));
-  assert.deepEqual(seen[0].tools.map(t=>t.name),["task_read","task_write"]);
-  assert.match(seen[1].history.at(-1)!.content,/denied/i);assert.match(seen[2].history.at(-1)!.content,/denied/i);
+  assert.deepEqual(seen[0].tools.map(t=>t.name),["task_read","task_write","load-skill"]);
+  assert.match(seen[2].history.at(-1)!.content,/denied/i);assert.match(seen[3].history.at(-1)!.content,/denied/i);
   assert.equal(readFileSync(join(root,"identity","user.md"),"utf8"),"PRIVATE_OWNER_SENTINEL");
  } finally { f.cleanup(); }
 });
@@ -49,9 +50,10 @@ test("peer file tools deny symlinks and replacement writes; cancellation stops b
  try {
   mkdirSync(join(r,"workspace","a2a","task-2"),{recursive:true});writeFileSync(join(r,"private.txt"),"SECRET");
   symlinkSync(join(r,"private.txt"),join(r,"workspace","a2a","task-2","link"));
-  const actions:Action[]=[{kind:"tool",tool:"task_read",arguments:{name:"link"}},{kind:"tool",tool:"task_write",arguments:{name:"link",text:"bad"}},{kind:"reply",message:"Stopped."}];
+  mkdirSync(join(r,"config"),{recursive:true});writeFileSync(join(r,"config/mods.toml"),'[mods]\nload-skill=true\na2a=true\n');
+  const actions:Action[]=[{kind:"tool",tool:"load-skill",arguments:{name:"a2a-task-use"}},{kind:"tool",tool:"task_read",arguments:{name:"link"}},{kind:"tool",tool:"task_write",arguments:{name:"link",text:"bad"}},{kind:"reply",message:"Stopped."}];
   const seen:ProviderInput[]=[];await runPeerTask(r,"task-2","Read link",()=>({async next(i){seen.push(structuredClone(i));return actions.shift()!;}}),()=>false);
-  assert.match(seen[1].history.at(-1)!.content,/denied/i);assert.match(seen[2].history.at(-1)!.content,/denied/i);
+  assert.match(seen[2].history.at(-1)!.content,/denied/i);assert.match(seen[3].history.at(-1)!.content,/denied/i);
   assert.equal(readFileSync(join(r,"private.txt"),"utf8"),"SECRET");
   const result=await runPeerTask(r,"task-3","Canceled",()=>({async next(){calls++;return {kind:"reply",message:"No"};}}),()=>true);
   assert.equal(result.state,"TASK_STATE_CANCELED");assert.equal(calls,0);

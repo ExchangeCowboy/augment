@@ -15,7 +15,7 @@ const {sshUse,sshTrust,sshReset,sshTarget}=await load('mods/password-vault/ssh.t
 const {stringify}=await load('app/dependencies/toml.ts');
 const evidence:any={product,synthetic:true,server:'ssh2 actual loopback SSH protocol + /bin/sh command execution',receipts:[],roots:[]};
 const secret='synthetic-'+crypto.randomUUID(),rotated='rotated-'+crypto.randomUUID();
-function fixture(){const root=mkdtempSync(join(process.env.TMPDIR!,'augment-ssh-client-'));for(const d of ['config','skills','workspace','memory','identity'])mkdirSync(join(root,d),{recursive:true});writeFileSync(join(root,'config/mods.toml'),'[mods]\npassword-vault=true\nrun-command=true\na2a=true\n');writeFileSync(join(root,'config/augment.toml'),'[access]\nlevel=5\n');evidence.roots.push(root);return root;}
+function fixture(){const root=mkdtempSync(join(process.env.TMPDIR!,'augment-ssh-client-'));for(const d of ['config','skills','workspace','memory','identity'])mkdirSync(join(root,d),{recursive:true});writeFileSync(join(root,'config/mods.toml'),'[mods]\npassword-vault=true\nrun-command=true\na2a=true\nload-skill=true\n');writeFileSync(join(root,'config/augment.toml'),'[access]\nlevel=5\n');evidence.roots.push(root);return root;}
 function scan(root:string,needles:string[]){for(const p of readdirSync(root,{recursive:true}) as string[]){const f=join(root,p);if(lstatSync(f).isFile())for(const n of needles)assert.equal(readFileSync(f).includes(Buffer.from(n)),false,'secret in '+p);}}
 async function service(port=0){
  const root=mkdtempSync(join(process.env.TMPDIR!,'augment-ssh-service-'));assert.equal(spawnSync('/usr/bin/ssh-keygen',['-q','-t','ed25519','-N','','-f',join(root,'key')]).status,0);
@@ -25,7 +25,7 @@ async function service(port=0){
  return {root,target,rotate:(p:string)=>password=p,counts:()=>({authenticated,rejected,commands,authMethods}),drop:()=>{for(const c of clients)c.end();},close:async()=>{for(const c of clients)c.end();await new Promise<void>(r=>server.close(r));}};
 }
 function cred(target:string,password=secret){return {title:'Synthetic isolated SSH',target,username:'fixture-user',password};}
-async function native(tools:any,args:any){const r=await tools.execute('password-vault',args);evidence.receipts.push(r);return r;}
+async function native(tools:any,args:any){const loaded=await tools.execute('load-skill',{name:'password-vault-use'});assert.equal(loaded.ok,true,loaded.error);const r=await tools.execute('password-vault',args);evidence.receipts.push(r);return r;}
 test('target grammar rejects credentials/path/realm; IPv6 and default port parse',()=>{
  assert.equal(sshTarget('ssh://host','tim').port,22);assert.equal(sshTarget('ssh://[::1]:2222','tim').host,'::1');
  for(const target of ['host','ssh://tim@host','ssh://tim:secret@host','ssh://host/path','ssh://host?x=1','https://host'])assert.throws(()=>sshTarget(target,'tim'));

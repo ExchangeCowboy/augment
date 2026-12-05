@@ -171,5 +171,6 @@
   "defaults": {
     "enabled": true,
     "managers": []
-  }
+  },
+  "usageSkill": "password-vault-use"
 }

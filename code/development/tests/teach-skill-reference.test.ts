@@ -58,7 +58,7 @@ test("advertised teaching prerequisite resolves in the real enabled catalog and 
   assert.ok(catalog.some(s => s.name === "apply-patch-use"), "legitimate patch guide keeps its name");
   assert.ok(!catalog.some(s => s.name === "skill-management"), "optional management mod stays off");
   assert.equal((await tools.execute("load-skill", { name: "augment-teach-agent" })).ok, false);
-  assert.match((await tools.execute("teach-agent", permit)).error!, /Load the current augment-teach skill this turn first/);
+  assert.match((await tools.execute("teach-agent", permit)).error!, /load-skill.*augment-teach/);
   assert.equal((await tools.execute("load-skill", { name: prerequisite })).ok, true);
   const skill = await tools.skills.load(prerequisite!);
   assert.equal(tools.loaded.get(prerequisite!), skill.hash);
@@ -80,16 +80,16 @@ channels = []
   const accepted = await tools.execute("teach-agent", permit);
   assert.equal(accepted.ok, true, accepted.error); // Local permit only: no peer/network/model calls.
   tools.loaded.set(prerequisite!, "stale-hash");
-  assert.match((await tools.execute("teach-agent", permit)).error!, /Load the current augment-teach/);
+  assert.match((await tools.execute("teach-agent", permit)).error!, /load-skill.*augment-teach/);
   await tools.execute("load-skill", { name: prerequisite });
   tools.beginTurn();
-  assert.match((await tools.execute("teach-agent", permit)).error!, /Load the current augment-teach/);
+  assert.match((await tools.execute("teach-agent", permit)).error!, /load-skill.*augment-teach/);
 }));
 
 test("teaching prerequisite does not bypass disabled reader, dependency or teaching package boundaries", () => fixture(async (tools, root) => {
   assert.equal((await tools.execute("load-skill", { name: "augment-teach" })).ok, true);
   tools.settings["load-skill"] = false;
-  assert.match((await tools.execute("teach-agent", permit)).error!, /requires the load-skill reader/);
+  assert.match((await tools.execute("teach-agent", permit)).error!, /capability load-skill is disabled/);
   delete tools.settings["load-skill"];
   for (const name of ["cortex", "a2a"]) {
     tools.settings[name] = false;

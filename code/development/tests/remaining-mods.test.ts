@@ -42,7 +42,7 @@ for(const id of batch)test('exact legacy choice migration: '+id,()=>isolated(asy
  await t.mods!.setEnabled(id,false);assert.equal(t.enabled(name),true);t=tools(root);assert.equal(t.enabled(name),false);
 }));
 test('renamed actual offline dispatch retains patch, shell, profile and profiler/hash safeguards',()=>isolated(async root=>{
- await choices(root,[...batch,'load-skill']);const t=tools(root);
+ await choices(root,[...batch,'load-skill']);const t=tools(root);for(const name of ['command-runner-use','apply-patch-use','update-user-use','a2a-use'])assert.equal((await t.execute('load-skill',{name})).ok,true);
  for(const old of ['run_command','apply_patch','teach','update_soul','update_user','complete_onboarding'])assert.equal(t.registry.has(old),false);
  let result=await t.execute('run-command',{command:'printf remaining-mods',goal:'offline probe'});assert.equal(result.ok,true,result.error);assert.equal((result.data as any).stdout,'remaining-mods');
  result=await t.execute('edit-file',{patch:'*** Begin Patch\n*** Add File: probe.txt\n+original\n*** End Patch'});assert.equal(result.ok,true,result.error);
@@ -58,7 +58,7 @@ test('renamed actual offline dispatch retains patch, shell, profile and profiler
  const gated=tools(root);gated.requiredCommandSkill='command-runner-use';assert.equal((await gated.execute('run-command',{command:'printf blocked'})).ok,false);await gated.execute('load-skill',{name:'command-runner-use'});assert.equal((await gated.execute('run-command',{command:'printf permitted'})).ok,true);
  assert.equal((await t.execute('a2a',{action:'peers'})).ok,true);assert.equal((await t.execute('a2a',{action:'arbitrary',url:'http://example.invalid'})).ok,false);
  assert.equal((await t.execute('teach-agent',{action:'permit',peer:'unknown',id:'test',paths:['Lesson.md'],demonstration:'Test'})).ok,false);
- const agent=new Agent({tools:t,personality:'Offline',provider:{next:async input=>{if(!input.instructions.includes('budget exhausted: true'))assert.ok(input.tools.some(t=>t.name==='edit-file'));return {kind:'tool',tool:'edit-file',arguments:{patch:'*** Begin Patch\n*** Add File: via-agent.txt\n+actual dispatch\n*** End Patch'}};}},maxSteps:1});await assert.rejects(agent.run('Write fixture'),/decision limit/);assert.equal(await readFile(join(root,'workspace/via-agent.txt'),'utf8'),'actual dispatch\n');
+ const agent=new Agent({tools:t,personality:'Offline',provider:{next:async input=>{if(!input.instructions.includes('budget exhausted: true'))assert.ok(input.tools.some(t=>t.name==='edit-file'));if(!t.loaded.has('apply-patch-use'))return {kind:'tool',tool:'load-skill',arguments:{name:'apply-patch-use'}};return {kind:'tool',tool:'edit-file',arguments:{patch:'*** Begin Patch\n*** Add File: via-agent.txt\n+actual dispatch\n*** End Patch'}};}},maxSteps:2});await assert.rejects(agent.run('Write fixture'),/decision limit/);assert.equal(await readFile(join(root,'workspace/via-agent.txt'),'utf8'),'actual dispatch\n');
 }));
 test('retired onboarding mod is inert; explicit owner setup cancels and repeats safely',()=>isolated(async root=>{
  await choices(root,['load-skill']);const a=tools(root,{},true),b=tools(root,{},true);
@@ -70,10 +70,10 @@ test('retired onboarding mod is inert; explicit owner setup cancels and repeats 
 }));
 
 test('enable/disable freezes dispatch and catalog until restart, including optional awareness',()=>isolated(async root=>{
- await choices(root,[...batch,'load-skill']);let t=tools(root);assert.equal((await t.execute('a2a',{action:'inbox'})).ok,true);
+ await choices(root,[...batch,'load-skill']);let t=tools(root);await t.execute('load-skill',{name:'a2a-use'});await t.execute('load-skill',{name:'command-runner-use'});assert.equal((await t.execute('a2a',{action:'inbox'})).ok,true);
  await t.mods!.setChoices(Object.fromEntries(batch.map(id=>[id,false])));assert.equal((await t.execute('run-command',{command:'printf still-running'})).ok,true);assert.ok((await t.skills.catalog()).some(s=>s.name==='augment-teach'));
  t=tools(root);for(const name of ['a2a','run-command','edit-file','teach-agent','update-soul','update-user','onboarding-tool'])assert.equal(t.enabled(name),false);assert.equal(await t.inboundSnapshot(),undefined);assert.ok(!(await t.skills.catalog()).some(s=>s.name==='augment-teach'));
- await t.mods!.setChoices(Object.fromEntries(batch.map(id=>[id,true])));assert.equal(t.enabled('run-command'),false);t=tools(root);assert.equal((await t.execute('run-command',{command:'printf restored'})).ok,true);
+ await t.mods!.setChoices(Object.fromEntries(batch.map(id=>[id,true])));assert.equal(t.enabled('run-command'),false);t=tools(root);await t.execute('load-skill',{name:'command-runner-use'});assert.equal((await t.execute('run-command',{command:'printf restored'})).ok,true);
 }));
 test('local old-layout preservation retires exact executables and stock guides; edited guides stay inert',()=>isolated(async root=>{
  const installed=join(root,'old'),stage=join(root,'stage');for(const p of [installed,stage]){await mkdir(join(p,'identity'),{recursive:true});await mkdir(join(p,'tools'),{recursive:true});}

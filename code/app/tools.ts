@@ -13,6 +13,7 @@ import { ModRegistry } from "./mods.ts";
 import { DiagnosticTrace, diagnosticLabel, safeDiagnosticError, type DiagnosticsRecorder } from "./diagnostics.ts";
 
 import { legacyToolNames } from "./tool-aliases.ts";
+import {bootstrapDescription, requireUsageSkills, usageSkills, usageInstructions} from "./tool-usage.ts";
 export class Tools {
   skills: Skills;
   cwd: string;
@@ -81,8 +82,26 @@ export class Tools {
     return await this.mods?.extension<Entry>("inboundSnapshot",this);
   }
   async lifecycle(event:"launch"|"new"):Promise<void>{await this.mods?.lifecycle(event,this);}
+  /** Shared freshness check; never records a model-visible load. */
+  async requireSkills(names: string[]): Promise<void> {
+    await requireUsageSkills(names,{readerEnabled:this.enabled('load-skill'),loaded:this.loaded,load:name=>this.skills.load(name)});
+  }
+  usageSkills(name: string): string[] {
+    return usageSkills({name,usageSkill:this.registry.usageSkill(name)},name==='run-command' && this.requiredCommandSkill ? [this.requiredCommandSkill] : []);
+  }
+  async requireToolUsage(name: string): Promise<void> {
+    if (!this.enabled(name)) throw Error(`Tool ${name} is disabled by configuration; no operation was executed.`);
+    const names = this.usageSkills(name);
+    if (names.length) await this.requireSkills(names);
+  }
   specs(): ToolSpec[] {
-    return this.registry.specs().filter(tool=>this.enabled(tool.name)).map(tool=>tool.name==="load-skill" && this.mods?.statuses().some(mod=>mod.id==="skill-management" && mod.running) ? {...tool,description:tool.description+" Load skill-management for creating, saving or updating skills, or guidance on custom-skill use."} : tool.name==="run-command" && this.requiredCommandSkill ? {...tool,description:tool.description+` First load ${this.requiredCommandSkill} during this user turn; the current skill version is enforced.`} : tool);
+    return this.registry.specs().filter(tool=>this.enabled(tool.name)).map(tool=>{
+      if (tool.name === 'load-skill') return {...tool, description:tool.description+' '+bootstrapDescription+(this.mods?.statuses().some(mod=>mod.id==='skill-management' && mod.running)?' Load skill-management for creating, saving or updating skills, or guidance on custom-skill use.':'')};
+      let guide: string;
+      try { guide = usageInstructions(this.usageSkills(tool.name)); }
+      catch { return {...tool,description:tool.description+' Unavailable: author must supply valid usageSkill metadata in tool.json and a directly loadable guide.'}; }
+      return {...tool,description:tool.description+` Required before execution this owner turn: ${guide}. Reload after guide changes; enforced by dispatch.`};
+    });
   }
   async execute(name:string,args:Arguments): Promise<ToolResult> {
     if(this.turnSignal?.aborted)return {ok:false,error:'Turn interrupted before tool dispatch; no action executed.'};

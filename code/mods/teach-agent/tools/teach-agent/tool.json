@@ -68,5 +68,6 @@
   "entry": "teach.ts",
   "defaults": {
     "enabled": true
-  }
+  },
+  "usageSkill": "augment-teach"
 }

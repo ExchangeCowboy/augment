@@ -1,6 +1,6 @@
 {
   "name": "run-command",
-  "description": "Execute a host-shell command; return output and exit status. Optional guides: command-runner-use, reading-output (truncation).",
+  "description": "Execute a host-shell command; return output and exit status. Load reading-output additionally for truncation guidance.",
   "parameters": {
     "type": "object",
     "properties": {
@@ -96,5 +96,6 @@
   "entry": "run_command.ts",
   "defaults": {
     "enabled": true
-  }
+  },
+  "usageSkill": "command-runner-use"
 }

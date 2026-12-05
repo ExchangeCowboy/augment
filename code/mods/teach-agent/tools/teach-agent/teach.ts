@@ -8,9 +8,6 @@ export async function execute(tools:Tools,args:Arguments):Promise<ToolResult>{
  const fields:Record<string,string[]>={permit:["action","peer","id","paths","demonstration"],inspect:["action","peer","id","channel"],send:["action","peer","id","paths","requirements","channel"],status:["action","peer","id","channel"]};
  if(typeof args.action!=="string"||!Object.hasOwn(fields,args.action)||Object.keys(args).some(k=>!fields[args.action as string].includes(k)))throw Error("Use documented teaching actions only");
  if(!tools.enabled("cortex")||!tools.enabled("a2a"))throw Error("Teaching needs enabled Cortex and A2A");
- // Current delivery, not a remembered procedure name, is the prerequisite.
- if (!tools.enabled("load-skill")) throw Error("This operation requires the load-skill reader. Enable it in augment mods and restart; ordinary chat does not require it.");
- const skill=await tools.skills.load("augment-teach");if(tools.loaded.get("augment-teach")!==skill.hash)throw Error("Load the current augment-teach skill this turn first");
  const config=loadA2AConfig(tools.root);
  if(typeof args.peer!=="string"||!Object.hasOwn(config.peers,args.peer)||typeof args.id!=="string")throw Error("Name an approved peer and stable transfer ID");
  if(args.action==="permit"){

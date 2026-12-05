@@ -114,5 +114,6 @@
   "entry": "vault-ssh-exec.ts",
   "defaults": {
     "enabled": true
-  }
+  },
+  "usageSkill": "vault-lite-use"
 }

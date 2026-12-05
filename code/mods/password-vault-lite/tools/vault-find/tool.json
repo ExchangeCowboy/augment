@@ -31,5 +31,6 @@
   "entry": "vault-find.ts",
   "defaults": {
     "enabled": true
-  }
+  },
+  "usageSkill": "vault-lite-use"
 }

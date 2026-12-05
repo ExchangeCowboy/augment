@@ -39,6 +39,7 @@ function tools(root:string,settings={}){
  return {t,mods,skills,calls:()=>calls};
 }
 async function dispatch(t:Tools){
+ assert.equal((await t.execute('load-skill',{name:'web-research'})).ok,true);
  const search=await t.execute('web_search',{query:'offline fixture'});assert.equal(search.ok,true,search.error);assert.equal((search.data as any).results[0].title,'Fixture evidence');
  const read=await t.execute('web_read',{url:'https://example.com/evidence'});assert.equal(read.ok,true,read.error);assert.equal((read.data as any).text,'Offline page content');
 }

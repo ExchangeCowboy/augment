@@ -12,5 +12,6 @@
     "enabled": true,
     "max_batches": 100,
     "timeout_seconds": 300
-  }
+  },
+  "usageSkill": "dream-use"
 }

@@ -32,7 +32,7 @@ Id matches its directory, starts with a lowercase letter and contains lowercase 
 `tools/hello/tool.json`:
 
 ```json
-{"name":"hello","description":"Return a local greeting.","parameters":{"type":"object","properties":{},"additionalProperties":false},"entry":"hello.ts","defaults":{"enabled":true}}
+{"name":"hello","description":"Return a local greeting.","usageSkill":"hello-guide","parameters":{"type":"object","properties":{},"additionalProperties":false},"entry":"hello.ts","defaults":{"enabled":true}}
 ```
 
 `tools/hello/hello.ts`:
@@ -57,7 +57,7 @@ description: "Use the hello demonstration tool."
 Call hello with an empty argument object for a local greeting.
 ```
 
-The optional `load-skill` mod reads this file directly. Skills are instructions, not executables. Author custom `skills/custom/<name>/SKILL.md` with ordinary file/command tools; there is no save_skill tool or direct saving API. Load the skills-only `skill-management` guide when enabled for authoring, maintenance and custom-skill usage. Never shadow a package-local skill in main `skills/`; duplicate names fail.
+Every model-facing tool must declare its usage guide in tool.json (`"usageSkill":"hello-guide"`) and load it this turn before execution. Related tools may share a guide. Missing mapping or missing/invalid guide blocks that tool; only load-skill is exempt. See [usage requirements and migration](../../design/TOOL-USAGE-SKILLS.md). The optional `load-skill` mod reads this file directly. Skills are instructions, not executables. Author custom `skills/custom/<name>/SKILL.md` with ordinary file/command tools; there is no save_skill tool or direct saving API. Load the skills-only `skill-management` guide when enabled for authoring, maintenance and custom-skill usage. Never shadow a package-local skill in main `skills/`; duplicate names fail.
 
 `widgets/note.toml`:
 
@@ -109,7 +109,7 @@ npm run check
 AUGMENT_DATA_DIR=/absolute/new/isolated-fixture npm run demo
 ```
 
-The tests create a newly authored package and exercise actual tool dispatch, direct skill loading, widget docking, disabled import/hook boundaries, exact contract version checks and restart-only state. The durable task evidence under `testing/results/mod-framework/` adds authenticated real Chromium/source/generated/extracted checks. Test with stock isolated belongings, not owner credentials/memory. To author a tools-only package, omit Skills and Widgets and their directories; neither is loaded.
+The tests create a newly authored package and exercise actual tool dispatch, direct skill loading, widget docking, disabled import/hook boundaries, exact contract version checks and restart-only state. The durable task evidence under `testing/results/mod-framework/` adds authenticated real Chromium/source/generated/extracted checks. Test with stock isolated belongings, not owner credentials/memory. A package may omit Widgets. A tool package may omit Skills only when each tool maps to an independently available, directly loadable guide; missing guides block execution.
 
 ## Optional conversation persistence
 

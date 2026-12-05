@@ -3,3 +3,5 @@ FriendlyName = "Dream"
 FriendlyDescription = "Ground daily experience into durable facts, then separately consolidate profile and reflect on character."
 AugmentVersion = "1.0"
 Tools = true
+
+Skills = true

@@ -1,6 +1,6 @@
 {
   "name": "web_read",
-  "description": "Fetch public HTML/plain text, title, final URL, and bounded links. No scripts/login; next_offset continues via a fresh fetch. Optional guide: web-research.",
+  "description": "Fetch public HTML/plain text, title, final URL, and bounded links. No scripts/login; next_offset continues via a fresh fetch. ",
   "parameters": {
     "type": "object",
     "properties": {
@@ -27,5 +27,6 @@
     "max_bytes": 2000000,
     "max_characters": 16000,
     "link_limit": 30
-  }
+  },
+  "usageSkill": "web-research"
 }

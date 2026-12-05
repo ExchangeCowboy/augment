@@ -33,5 +33,6 @@
   "entry": "vault-delete.ts",
   "defaults": {
     "enabled": true
-  }
+  },
+  "usageSkill": "vault-lite-use"
 }

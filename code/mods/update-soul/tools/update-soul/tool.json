@@ -16,5 +16,6 @@
   "entry": "update_soul.ts",
   "defaults": {
     "enabled": true
-  }
+  },
+  "usageSkill": "augment-core-profiler"
 }

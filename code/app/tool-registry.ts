@@ -70,13 +70,16 @@ export class ToolRegistry {
   has(name: string): boolean { return this.entries.has(name); }
   enabled(name: string): boolean { return this.entries.get(name)?.config.enabled === true; }
   settings(name: string): Record<string, unknown> { return { ...this.entries.get(name)?.config }; }
+  usageSkill(name: string): string | undefined { return this.entries.get(name)?.manifest.usageSkill; }
   specs(): ToolSpec[] {
-    return [...this.entries.values()].filter(entry=>entry.config.enabled).map(({manifest})=>({name:manifest.name,description:manifest.description,parameters:manifest.parameters}));
+    return [...this.entries.values()].filter(entry=>entry.config.enabled).map(({manifest})=>({name:manifest.name,description:manifest.description,parameters:manifest.parameters,usageSkill:manifest.usageSkill}));
   }
   async execute(name: string, args: Arguments, context: Tools): Promise<ToolResult> {
     const entry=this.entries.get(name);
     if (!entry) throw new Error(`Unknown tool: ${name}.`);
     if (!entry.config.enabled) throw new Error(`Tool ${name} is disabled in config/${name}.toml.`);
+    // Gate before importing executable code or opening stores/connections.
+    await context.requireToolUsage(name);
     entry.module ??= import(pathToFileURL(resolve(entry.path)).href) as Promise<ToolModule>;
     const module=await entry.module;
     if (typeof module.execute !== "function") throw new Error(`Tool ${name} must export execute(context, args).`);

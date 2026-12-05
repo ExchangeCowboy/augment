@@ -4,17 +4,30 @@ import { join } from "node:path";
 import type { Entry, Provider, ToolSpec } from "../../../../app/types.ts";
 import type { State } from "./store.ts";
 import { validateId } from "./events.ts";
+import {bootstrapDescription,requireUsageSkills,usageSkills,usageInstructions} from '../../../../app/tool-usage.ts';
+import {parseSkill} from '../../../../app/skills.ts';
+import {ModRegistry} from '../../../../app/mods.ts';
+import {parse} from '../../../../app/dependencies/toml.ts';
+import {fileURLToPath} from 'node:url';
 
 const instructions=readFileSync(new URL("./peer-task.md",import.meta.url),"utf8");
-const tools:ToolSpec[]=[
- {name:"task_read",description:"Read a task-owned text file.",parameters:{type:"object",properties:{name:{type:"string"}},required:["name"],additionalProperties:false}},
- {name:"task_write",description:"Create a new task-owned text file; no replacement.",parameters:{type:"object",properties:{name:{type:"string"},text:{type:"string"}},required:["name","text"],additionalProperties:false}}
+export const peerToolSpecs:ToolSpec[]=[
+ {name:"task_read",usageSkill:"a2a-task-use",description:"Read a task-owned text file.",parameters:{type:"object",properties:{name:{type:"string"}},required:["name"],additionalProperties:false}},
+ {name:"task_write",usageSkill:"a2a-task-use",description:"Create a new task-owned text file; no replacement.",parameters:{type:"object",properties:{name:{type:"string"},text:{type:"string"}},required:["name","text"],additionalProperties:false}}
 ];
+const tools:ToolSpec[]=[...peerToolSpecs.map(tool=>({...tool,description:tool.description+' Required this turn: '+usageInstructions(usageSkills(tool))+'. Reload after guide changes.'})),{name:'load-skill',description:bootstrapDescription+' Restricted reader: only a2a-task-use is available; no owner skill library access.',parameters:{type:'object',properties:{name:{type:'string',enum:['a2a-task-use']}},required:['name'],additionalProperties:false}}];
 export interface PeerResult {state:State; text:string}
 /** No ordinary Agent/Tools/personality/memory is constructed. Providers must separately
  * enforce their own native capability and instruction boundary before commissioning.
  * This file dispatcher is NOT an OS sandbox for arbitrary provider code. */
 export async function runPeerTask(root:string,id:string,text:string,providerFactory:()=>Provider,canceled:()=>boolean,priorHistory?:Entry[],record?:(entry:Entry)=>void):Promise<PeerResult> {
+ const loaded=new Map<string,string>(); // Never restore authorization from prior/compacted history.
+ const product=fileURLToPath(new URL('../../../../',import.meta.url));
+ const mods=new ModRegistry(join(product,'mods'),join(root,'config'));
+ const readSettings=(name:string)=>{try{return parse(readFileSync(join(root,'config',name+'.toml'),'utf8'));}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;return {};}};
+ const main=readSettings('augment').tools as Record<string,unknown>|undefined;
+ const readerEnabled=mods.allowsComponent('tools','load-skill')&&readSettings('load-skill').enabled!==false&&main?.['load-skill']!==false&&main?.load_skill!==false;
+ const load=async(name:string)=>{if(name!=='a2a-task-use')throw Error('Task guide only; owner skills are unavailable.');const skill=parseSkill(readFileSync(new URL('../../skills/a2a-task-use/SKILL.md',import.meta.url),'utf8'));if(skill.name!==name)throw Error('Task guide name mismatch.');return skill;};
  validateId(id);if(typeof text!=="string"||Buffer.byteLength(text)>64000)throw new Error("Invalid task text");
  let directory=root;
  for(const part of ["workspace","a2a",id]) {directory=join(directory,part);mkdirSync(directory,{recursive:true,mode:0o700});if(!lstatSync(directory).isDirectory()||lstatSync(directory).isSymbolicLink())throw new Error("Invalid task directory");}
@@ -25,7 +38,7 @@ export async function runPeerTask(root:string,id:string,text:string,providerFact
   provider=providerFactory();
   for(let step=0;step<16;step++) {
    if(canceled())return {state:"TASK_STATE_CANCELED",text:"Stopped between decisions; prior file writes retained."};
-   const action=await provider.next({instructions,history:structuredClone(history),tools:structuredClone(tools)});
+   const action=await provider.next({instructions,history:structuredClone(history),tools:structuredClone(tools.filter(tool=>readerEnabled||tool.name!=='load-skill'))});
    if(canceled())return {state:"TASK_STATE_CANCELED",text:"Stopped before the next tool action; prior file writes retained."};
    if(action.kind==="reply") {
     if(typeof action.message!=="string"||Buffer.byteLength(action.message)>64000)throw new Error("Invalid task result");
@@ -35,6 +48,13 @@ export async function runPeerTask(root:string,id:string,text:string,providerFact
    let fd:number|undefined;let result:unknown;
    try {
     const a=action.arguments;
+    if(action.tool==='load-skill'){
+     if(!readerEnabled)throw Error('Required capability load-skill is disabled; ask the owner to enable the reader and restart.');
+     if(Object.keys(a).length!==1||a.name!=='a2a-task-use')throw Error('Only load-skill({"name":"a2a-task-use"}) is available; no owner skill access.');
+     const skill=await load(a.name);loaded.set(skill.name,skill.hash);append({role:'tool',content:JSON.stringify({ok:true,data:skill})});continue;
+    }
+    const spec=peerToolSpecs.find(tool=>tool.name===action.tool);if(!spec)throw Error('Unknown task tool.');
+    await requireUsageSkills(usageSkills(spec),{readerEnabled,loaded,load});
     if(!["task_read","task_write"].includes(action.tool)||!a||typeof a.name!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$/.test(a.name)||Object.keys(a).some(k=>!["name",...(action.tool==="task_write"?["text"]:[])].includes(k)))throw new Error("denied");
     const path=join(directory,a.name);
     new AccessPolicy(root).check(path,action.tool==="task_write");
@@ -45,7 +65,7 @@ export async function runPeerTask(root:string,id:string,text:string,providerFact
      fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW);const stat=fstatSync(fd);
      if(!stat.isFile()||stat.size>64000||stat.nlink!==1)throw new Error("denied");result={ok:true,text:readFileSync(fd,"utf8")};
     }
-   } catch { result={ok:false,error:"Task file operation denied or unavailable."}; }
+   } catch(error) { result={ok:false,error:error instanceof Error && /load-skill|usage guide|usageSkill/.test(error.message)?error.message:"Task file operation denied or unavailable."}; }
    finally {if(fd!==undefined)closeSync(fd);}
    append({role:"tool",content:JSON.stringify(result)});
   }
