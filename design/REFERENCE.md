@@ -114,19 +114,19 @@ model on restart. Explicit transcript search and SQLite memory retrieval are ava
   Full transcripts remain intact; `/new` clears the in-process summary.
 - [Skills](../code/skills): reusable procedures and supporting resources.
 
-The harness keeps universal execution rules. Detailed web, memory, command, and
-reading procedures live in optional [web-research](../code/skills/web-research/SKILL.md),
-[memory-use](../code/skills/memory-use/SKILL.md),
-[command-runner-use](../code/mods/run-command/skills/command-runner-use/SKILL.md), and
-[reading-output](../code/skills/reading-output/SKILL.md) skills. Routine tools remain
-directly usable. [Compacted-context guidance](../code/app/prompts/runtime/compacted.md) appears
+The harness keeps universal execution rules. Every model-facing tool requires its
+mapped current-turn usage guide, except the bootstrap load-skill reader. Web calls
+require [web-research](../code/mods/web/skills/web-research/SKILL.md), and commands
+require [command-runner-use](../code/mods/run-command/skills/command-runner-use/SKILL.md).
+[reading-output](../code/mods/run-command/skills/reading-output/SKILL.md) remains optional
+supplemental guidance. See [the complete mapping](TOOL-USAGE-SKILLS.md). [Compacted-context guidance](../code/app/prompts/runtime/compacted.md) appears
 only with a checkpoint; [decision-limit guidance](../code/app/prompts/runtime/decision-limit.md)
 appears only on the final request. Both load on startup without additional model calls.
 
 The optional edit-file mod tool edits files directly using exact-context
 patches, with compact results. Its tool definition includes a compact syntax
-summary; [apply-patch-use](../code/mods/edit-file/skills/apply-patch-use/SKILL.md) is the optional full
-guide loaded when needed, rather than sent in every request. Disable it through
+summary; [apply-patch-use](../code/mods/edit-file/skills/apply-patch-use/SKILL.md) is the required full
+guide loaded before edit-file each owner turn, rather than sent in every request. Disable it through
 tools.edit-file in the settings. Soul/profile updates use their available identity tools; custom skills use ordinary editing/command tools.
 
 Settings and harness instructions reload on launch. Personality Markdown also

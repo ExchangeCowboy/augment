@@ -752,7 +752,7 @@ unique exact match per hunk in source order. Patch size is limited to 100,000
 characters and 50 files. Moves, fuzzy matches, and section-name hunk anchors are
 not implemented. The tool definition carries a compact syntax summary; full syntax,
 examples, and recovery live in mods/edit-file/skills/apply-patch-use/SKILL.md, delivered through
-load-skill when needed. This is an optional reference, not an execution prerequisite.
+load-skill before edit-file in each owner turn. Its current content hash is an execution prerequisite; reload after edits.
 The normal harness carries general editing guidance rather than patcher instructions.
 
 Paths resolve within the real working directory; outside targets, duplicates,
@@ -794,7 +794,7 @@ and unrecognized layouts return visible failures. There is no automatic retry,
 paid fallback, or API key. HTML layout changes and bot blocking remain limitations
 of this unofficial integration with DDG's documented non-JavaScript interface.
 General citation and external-content boundaries remain in app/prompts/harness.md;
-the detailed web procedure lives in the optional skills/web-research/SKILL.md.
+the required web usage procedure lives in mods/web/skills/web-research/SKILL.md; load it before web_search or web_read each owner turn.
 
 `tools/web-read.ts` fetches pages directly with Node fetch; no service or API key.
 URLs are limited to 4096 characters, HTTP(S), and no embedded credentials. Up to
@@ -901,7 +901,8 @@ Invalid library entries currently fail catalog construction rather than being
 silently skipped. Library containment is checked using resolved filesystem paths;
 it is trusted local storage, not a hardened concurrent filesystem service.
 
-`--require-command-skill` is an optional experiment. It requires the SHA-256 hash
+Every run-command call requires command-runner-use, independently of the retained
+`--require-command-skill` compatibility flag. Dispatch requires the SHA-256 hash
 of the current `command-runner-use` document to match the hash delivered during
 the current user turn. Every command rechecks the current file. Starting a new
 turn clears the record; editing a skill invalidates the prior hash. A memorized

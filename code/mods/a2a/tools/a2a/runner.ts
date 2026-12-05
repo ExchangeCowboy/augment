@@ -21,14 +21,19 @@ export interface PeerResult {state:State; text:string}
  * enforce their own native capability and instruction boundary before commissioning.
  * This file dispatcher is NOT an OS sandbox for arbitrary provider code. */
 export async function runPeerTask(root:string,id:string,text:string,providerFactory:()=>Provider,canceled:()=>boolean,priorHistory?:Entry[],record?:(entry:Entry)=>void):Promise<PeerResult> {
+ validateId(id);if(typeof text!=="string"||Buffer.byteLength(text)>64000)throw new Error("Invalid task text");
+ if(canceled())return {state:"TASK_STATE_CANCELED",text:"Canceled before execution."};
  const loaded=new Map<string,string>(); // Never restore authorization from prior/compacted history.
  const product=fileURLToPath(new URL('../../../../',import.meta.url));
- const mods=new ModRegistry(join(product,'mods'),join(root,'config'));
- const readSettings=(name:string)=>{try{return parse(readFileSync(join(root,'config',name+'.toml'),'utf8'));}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;return {};}};
+ const mods=new ModRegistry(join(product,'mods'),join(root,'config'),{readOnly:true});
+ const readSettings=(name:string)=>{const file=join(root,'config',name+'.toml');try{const stat=lstatSync(file);if(stat.isSymbolicLink()||!stat.isFile())throw Error('Invalid reader capability settings file.');return parse(readFileSync(file,'utf8'));}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;return {};}};
  const main=readSettings('augment').tools as Record<string,unknown>|undefined;
- const readerEnabled=mods.toolRoots().some(root=>existsSync(join(root,'load-skill','tool.json')))&&mods.allowsComponent('tools','load-skill')&&readSettings('load-skill').enabled!==false&&main?.['load-skill']!==false&&main?.load_skill!==false;
+ // Match ToolRegistry: canonical file wins; legacy is used only when absent.
+ const readerFile=existsSync(join(root,'config/load-skill.toml'))?'load-skill':existsSync(join(root,'config/load_skill.toml'))?'load_skill':undefined;
+ const readerSettings=readerFile?readSettings(readerFile):{enabled:true};
+ if(typeof readerSettings.enabled!=='boolean')throw Error('Tool load-skill: enabled must be true or false.');
+ const readerEnabled=mods.toolRoots().some(root=>existsSync(join(root,'load-skill','tool.json')))&&mods.allowsComponent('tools','load-skill')&&readerSettings.enabled&&main?.['load-skill']!==false&&main?.load_skill!==false;
  const load=async(name:string)=>{if(name!=='a2a-task-use')throw Error('Task guide only; owner skills are unavailable.');const skill=parseSkill(readFileSync(new URL('../../skills/a2a-task-use/SKILL.md',import.meta.url),'utf8'));if(skill.name!==name)throw Error('Task guide name mismatch.');return skill;};
- validateId(id);if(typeof text!=="string"||Buffer.byteLength(text)>64000)throw new Error("Invalid task text");
  let directory=root;
  for(const part of ["workspace","a2a",id]) {directory=join(directory,part);mkdirSync(directory,{recursive:true,mode:0o700});if(!lstatSync(directory).isDirectory()||lstatSync(directory).isSymbolicLink())throw new Error("Invalid task directory");}
  const history:Entry[]=priorHistory?structuredClone(priorHistory):[{role:"user",content:text}];let provider:Provider|undefined;

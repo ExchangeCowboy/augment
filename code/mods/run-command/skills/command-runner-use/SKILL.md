@@ -1,7 +1,9 @@
 ---
 name: command-runner-use
-description: "Interpret shell exit status and output when operating Augment's command runner; required only when the operator enables the command-skill prerequisite."
+description: "Required usage guide for run-command: interpret shell exit status, output, timeouts and safe command execution."
 ---
+
+Before run-command, call load-skill({"name":"command-runner-use"}) in the current owner turn; reload after guide edits. This mapped prerequisite applies regardless of --require-command-skill. A separately configured additional command guide must also be loaded when required; reading-output remains optional supplemental guidance.
 
 Use run-command for the requested operation. Windows uses Windows PowerShell;
 Linux and macOS use /bin/sh. Select commands for the target OS.

@@ -88,7 +88,7 @@ Edit `config/augment.toml`:
 ```toml
 [tools]
 run-command = true  # Run terminal commands.
-load-skill = true   # Optional mod tool; enable the mod with augment mods first.
+load-skill = true   # Optional for plain chat; required for mapped tool usage. Enable its mod first.
 # Custom skills are ordinary skills/<name>/SKILL.md files; no saving tool.
 
 [provider]
@@ -104,8 +104,10 @@ names, and non-boolean settings stop startup with a configuration error.
 
 For example, `run-command = false` disables shell execution while leaving
 skill loading and saving available. The file is read at startup, not after
-every tool call. If using `--require-command-skill`, leave `load-skill` enabled
-so the model can satisfy the prerequisite.
+every tool call. Every model-facing tool except load-skill requires its mapped
+usage guide loaded in the current owner turn. Leave load-skill enabled to use
+those tools; ordinary chat still works without it. The --require-command-skill
+compatibility flag does not make command-runner-use optional.
 
 Lines starting with `#` are comments. Sections use square brackets, text values
 use quotes, and booleans use `true` or `false` without quotes. The shipped file
@@ -153,8 +155,9 @@ dependencies provide TypeScript checks.
   timeout status, and truncation status.
 - Skill catalog containing names and short descriptions; full bodies load on demand.
 - Skill creation and updates, retaining the prior document in local revision storage.
-- Optional command prerequisite: `--require-command-skill` requires loading the
-  current `command-runner-use` hash during the current user turn. No magic prefix.
+- Mandatory mapped usage guides, loaded on demand each owner turn. run-command
+  always requires current command-runner-use, regardless of --require-command-skill.
+  A separately configured additional command guide does not replace it. No magic prefix.
 - Local transcript persistence under `memory/history/`, including tool outcomes.
 - Fresh conversation context on every launch; prior transcripts are retained as files.
 - Visible tool names and success/failure status in the terminal.

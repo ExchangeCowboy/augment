@@ -1,9 +1,11 @@
 ---
 name: apply-patch-use
-description: "Full Augment edit-file syntax, examples, and recovery for unfamiliar patches or mismatch/write failures. Optional reference; direct patching remains available."
+description: "Required usage guide for edit-file: exact patch syntax, examples and recovery for mismatch or write failures."
 ---
 
 # Apply patch
+
+Before edit-file, call load-skill({"name":"apply-patch-use"}) in the current owner turn; reload after guide edits. Discovery/catalog access is not a load.
 
 Use edit-file for focused text changes. Paths are relative to the current working
 directory; absolute paths are accepted where the selected access level permits. The patch is a string beginning
