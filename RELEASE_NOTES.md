@@ -1,10 +1,19 @@
-# Augment v1 · Build 41 candidate
+# Augment v1 · WebUI settings and continuity candidate
 
 Linux preview candidate; publication and delivery require acceptance.
 
-- Restores the Augment header and original pendant, replacing the Cinderframe header artwork.
-- Working pendant breathing follows the selected skin again, with a static glow under reduced motion.
-- Preserves conversation controls, the agent dropdown and other Build39/Build40 behavior. No CLI, package, path, settings or provider changes.
+- Independently remembers left/right panel visibility per agent across Admin, reload and other browsers; responsive clamps do not overwrite saved choices.
+- Resolves the existing configured agent name into a small runtime-owned identity-context instruction, without rewriting custom personality or introducing a second name setting.
+- Adds **Require Login Password For WebUI**, enabled by default. Turning it off deliberately permits both conversations and Admin to anyone who can reach the private listener. Host, Origin, private binding and request safeguards remain; the stored credential is retained. Re-enabling keeps the enabling browser signed in while revoking old sessions. Password controls include authenticated-session reset.
+- Exposes the native five filesystem permission levels and Level 4 allowed/read-only paths. Uses existing policy enforcement, transactions and locks. Level 5 remains limited to existing OS-account privileges; no automatic sudo.
+- Uses accessible right-aligned Mod switches, native settings authority and honest pending Apply state, including per-tool configuration edits. Apply waits for admitted work; other terminal/A2A sessions retain normal relaunch semantics.
+- Adds named skin swatches with keyboard selection. Text-effect color follows the skin; removes Orange as a separate effect, renders legacy Orange as Clean symbols, and defaults only missing/unset selections to Mixed Symbols.
+- Preserves conversation-specific reading position and bottom-follow through Admin, conversation switching, reload and responsive layout changes, without interpreting temporary resize geometry as user intent.
+- Keeps actionable pending/apply/error messages in Mods; routine provider/model details stay in Configuration.
+- Modestly reduces the initial composer while retaining multiline expansion. Adds last-turn and conversation input/output token usage beneath it, with expandable cached input. Unknown/partial counters are unavailable, not zero. Cumulative usage is not context occupancy.
+- Preserves existing Augment branding, fonts, native tool/provider paths and installer safeguards. No framework or dependency changes.
+
+Scope: deterministic Linux offline native HTTP/runtime/browser checks, not live-model reasoning, owner-provider commissioning, other platforms or service boot/logout qualification. Existing installer/release authenticity limits are unchanged.
 
 ## Earlier preview notes
 

@@ -33,7 +33,9 @@ if(document.body.dataset.page==='admin'){
  function capturePosition(){if(!selected||!revision||restoring)return;const box=$('messages');positions.set(selected,{top:box.scrollTop,following:box.scrollHeight-box.scrollTop-box.clientHeight<100});persistPositions();}
  function restorePosition(){const id=selected,p=positions.get(id);if(!id||!p)return;cancelAnimationFrame(restoreFrame);restoring=true;const apply=()=>{if(selected!==id)return;const box=$('messages'),behavior=box.style.scrollBehavior;box.style.scrollBehavior='auto';box.scrollTop=p.following?box.scrollHeight:p.top;box.style.scrollBehavior=behavior;$('jump-latest').hidden=p.following;};apply();restoreFrame=requestAnimationFrame(()=>{apply();restoreFrame=requestAnimationFrame(()=>{apply();restoring=false;});});}
  addEventListener('pagehide',capturePosition);
- document.addEventListener('augment-dock-before-layout',capturePosition);
+ // A resize has already changed CSS geometry before dock rendering starts.
+ // Preserve recorded user intent; never infer follow state from that transient box.
+ document.addEventListener('augment-dock-before-layout',()=>{if(selected&&positions.has(selected))restoring=true;});
  document.addEventListener('augment-dock-layout',restorePosition);
  // User intent wins over queued layout restoration.
  for(const event of ['wheel','touchstart','pointerdown','keydown'])$('messages').addEventListener(event,()=>{cancelAnimationFrame(restoreFrame);restoring=false;},{passive:true});

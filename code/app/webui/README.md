@@ -24,24 +24,54 @@ loop. Terminal launch does not start this listener.
   selection borders follow that skin, with static glows under reduced motion.
   The original unlayered pendant PNG (including its orange gem) is unchanged.
 - `/api/effects` and `/api/widgets` retain their independent revision contracts.
-  Missing effects resolve to Clean & Random, 800 ms. Existing explicit effects,
-  accents and layouts are preserved. Default layout is Conversations/chat/Activity;
-  Agents and Backchatter remain available in the layout editor. Ordinary splitter
-  drags/keys save; editor changes retain explicit Save/Cancel.
+  Missing or unset effect selection resolves to Mixed Symbols, 800 ms. Explicit
+  Clean/Binary/Mixed choices survive. Legacy Orange renders Clean symbols using
+  the current skin; reading old preferences does not rewrite unrelated values.
+  Default layout is Conversations/chat/Activity. Left/right collapsed preferences
+  are saved independently on this agent and shared across browsers. Responsive
+  clamping never overwrites those preferences. Agents and Backchatter remain
+  available in the layout editor. Ordinary splitter drags/keys save; editor
+  changes retain explicit Save/Cancel.
+- Reading position and bottom-follow intent are per conversation in this tab's
+  session storage, surviving Admin navigation and reload. Layout restoration uses
+  the recorded intent, not temporary resize geometry, and yields to user input.
+- Existing `agent_name` supplies one runtime-owned instruction (for example,
+  `Your name is Ada.`) in the
+  loaded augment.md context. Names are resolved before model dispatch; custom
+  identity, soul/user prose and other owned blocks are not rewritten. An absent
+  or empty configured name adds no invented name instruction.
+- The compact strip below the composer projects the native usage ledger: latest
+  completed turn and conversation input/output, with cached input in expandable
+  details. Cached tokens are already included in input. Missing/partial counters
+  are unavailable, never zero; cumulative usage is not context-window occupancy.
+  Context usage remains unavailable unless a supported native counter exists.
 
 ## Authentication and shutdown
+
+Login is required by default. Admin's **Require Login Password For WebUI** switch
+writes the single `require_password` boolean in `config/webui.toml`; direct config
+edits use the same authority. When false, both conversation and Admin routes are
+available without sign-in to anyone who can reach the private listener. There is
+no separate Admin password wall. Private binding, Host/Origin, same-origin JSON
+and request safeguards remain enforced. Credential bytes are retained privately.
+Switching requirements revokes existing sessions; enabling through Admin gives
+that enabling browser a new signed-in session, including fresh/bootstrap cases,
+so it can set/reset its password before signing out. Fresh bootstrap credentials
+remain in the existing protected local initial-password file until changed/reset.
+Disabling login disables password controls and password writes.
 
 Owner cookies remain HttpOnly and SameSite=Strict with an absolute expiry. Only
 SHA-256 bearer digests, expiry and a credential fingerprint are stored in the
 owner-only `config/webui-auth/sessions.db`; no raw cookie is written. Unexpired
-sessions survive a supported process restart. Logout deletes its digest. The
-password route requires the current password, uses native scrypt and the config
-write transaction, preserves the changing owner's session and revokes all other
-sessions. Handled session-store failures restore the previous credential. An
-abrupt crash between credential and session publication fails closed on restart
-and may require signing in again. Credential values never enter model context,
-Activity or responses. Existing private-LAN/Host/Origin/auth restrictions remain;
-this is not a public-Internet authentication design.
+sessions survive a supported process restart. Logout deletes its digest. Change
+requires the current password; Reset authorizes through the current signed-in
+session. Both use native scrypt and the config write transaction, preserve that
+session and revoke other sessions. Handled session-store failures restore the
+previous credential. An abrupt crash between credential and session publication
+fails closed on restart and may require signing in again. Credential values never
+enter model context, Activity or responses. This is a private-LAN surface, not a
+public-Internet authentication design. References below to authenticated/owner
+routes use this same admission policy, including the explicit login-off mode.
 
 `WebUI.close()` retains explicit interruption behavior. `WebUI.drain()` refuses
 new mutations, waits for accepted turns to finish and save, then closes. The
@@ -137,15 +167,25 @@ HTTP image capability remains an explicit `provider.vision` declaration for the
 configured model. Codex capability comes from its actual selected-model catalog.
 Config writes retain unrelated settings, identity, mod choices and comments.
 Mods saves require the current revision and reuse the native conflict validator;
-selected choices are distinct from the running set until Apply/restart.
+selected choices are distinct from the running set until Apply/restart. Mods use
+named right-aligned switches; their footer shows pending/applying/failure actions,
+not routine provider/model chatter. Provider details remain in Configuration.
+
+Security's five-level slider writes the existing `[access]` policy through the
+same native transaction and admitted-operation lock as `/permission`. Level 4
+exposes native comma-separated `paths` and read-only `exclude` values; changing
+levels preserves custom inputs. No second WebUI policy exists. Level 5 remains
+unrestricted only within the existing OS account's rights, without automatic sudo.
 
 Apply freezes new mutations, drains admitted HTTP saves and Agent turns, then
 reconstructs the effective provider/settings and frozen ModRegistry. It preserves
 the listener, authenticated cookie and draft/history ownership, without killing
 or changing another CLI/A2A process. Explicit Stop still works during the drain.
 Runtime revision/state/errors distinguish pending, reloading, ready and failed.
-Saved runtime changes (including external CLI/config edits and Mod choices) are
-checked during polling and again at turn admission. Pending settings block new
+Saved runtime changes (including external CLI/config edits, Mod choices and the
+active registry's native per-tool TOML files) are checked during polling and again
+at turn admission. Tool-setting edits participate in revisions and are rechecked
+while applying; they are not silently hot-loaded. Pending settings block new
 turns until Apply; already admitted work finishes unchanged. Presentation and
 onboarding refresh independently and do not require Apply. Ready means settings
 are applied, not that a provider has answered a model request; connection checks

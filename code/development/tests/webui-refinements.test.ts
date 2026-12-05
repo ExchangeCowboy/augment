@@ -64,3 +64,9 @@ test('activity projection bounds and redacts inputs/output without exposing arbi
  const json=projectActivity([{role:'tool',content:JSON.stringify({name:'read_file',ok:true,data:{content:'{"token":"json-secret"} https://name:password@example.test?api_key=url-secret'}})}]);
  for(const secret of ['json-secret','name:password','url-secret'])assert.ok(!JSON.stringify(json).includes(secret));
 });
+test('dock resize preserves bottom-follow intent instead of recapturing transient CSS geometry',async()=>{
+ const dom=await ui(data);try{const w=dom.window,d=w.document,box=d.getElementById('messages')!;await new Promise(r=>setTimeout(r,50));let height=4000,client=500;Object.defineProperty(box,'scrollHeight',{get:()=>height});Object.defineProperty(box,'clientHeight',{get:()=>client});box.scrollTop=3500;box.dispatchEvent(new w.Event('scroll'));assert.equal(JSON.parse(w.sessionStorage.getItem('augment-reading-positions')!)[0][1].following,true);
+ // New viewport CSS is applied before the dock's resize renderer runs.
+ height=4500;client=100;d.dispatchEvent(new w.Event('augment-dock-before-layout'));height=4000;client=500;d.dispatchEvent(new w.Event('augment-dock-layout'));await new Promise(r=>setTimeout(r,50));assert.equal((d.getElementById('jump-latest') as HTMLElement).hidden,true);assert.equal(JSON.parse(w.sessionStorage.getItem('augment-reading-positions')!)[0][1].following,true);
+ }finally{dom.window.close();}
+});
