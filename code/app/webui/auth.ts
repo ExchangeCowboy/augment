@@ -43,7 +43,16 @@ export async function ownerAuth(configDirectory:string,lifetimeSeconds:number){
  };
  const prune=()=>{db.prepare('DELETE FROM sessions WHERE expires <= ? OR credential != ?').run(Date.now(),fingerprint);const now=Date.now();for(const [key,item]of attempts)if(now-item.start>=60000)attempts.delete(key);};
  const authenticated=(req:IncomingMessage)=>{if(closed)return false;prune();return !!db.prepare('SELECT hash FROM sessions WHERE hash=? AND expires>? AND credential=?').get(digest(token(req)),Date.now(),fingerprint);};
- return {passwordFile,authenticated,
+ const issueSession=()=>{
+  if(closed||changing)throw Error('Authentication unavailable');
+  prune();db.exec('BEGIN IMMEDIATE');try{
+   db.exec('DELETE FROM sessions WHERE hash IN (SELECT hash FROM sessions ORDER BY expires DESC LIMIT -1 OFFSET 31)');
+   const value=randomBytes(32).toString('base64url');db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(value),Date.now()+lifetimeSeconds*1000,fingerprint);db.exec('COMMIT');
+   return `augment_owner=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${lifetimeSeconds}`;
+  }catch(error){db.exec('ROLLBACK');throw error;}
+ };
+ return {passwordFile,authenticated,issueSession,
+  revokeSessions(){db.exec('DELETE FROM sessions');attempts.clear();globalCount=0;globalStart=Date.now();},
   allowAttempt(req:IncomingMessage){
    prune();const now=Date.now();if(now-globalStart>=60000){globalStart=now;globalCount=0;}
    const key=req.socket.remoteAddress??'unknown';let item=attempts.get(key);
@@ -55,19 +64,15 @@ export async function ownerAuth(configDirectory:string,lifetimeSeconds:number){
    const before=fingerprint;inflight++;try{
     const actual=await scrypt(password,credential.salt,64) as Buffer;
     if(before!==fingerprint||changing||!timingSafeEqual(actual,Buffer.from(credential.hash,'hex')))return undefined;
-    prune();db.exec('BEGIN IMMEDIATE');try{
-     db.exec('DELETE FROM sessions WHERE hash IN (SELECT hash FROM sessions ORDER BY expires DESC LIMIT -1 OFFSET 31)');
-     const value=randomBytes(32).toString('base64url');db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(value),Date.now()+lifetimeSeconds*1000,fingerprint);db.exec('COMMIT');
-     return `augment_owner=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${lifetimeSeconds}`;
-    }catch(error){db.exec('ROLLBACK');throw error;}
+    return issueSession();
    }finally{inflight--;}
   },
-  async changePassword(req:IncomingMessage,current:string,next:string){
+  async changePassword(req:IncomingMessage,current:string,next:string,reset=false){
    if(changing||closed||!authenticated(req))throw Error('Sign in required or password change already pending');
    if(typeof current!=='string'||current.length>256||typeof next!=='string'||next.length<12||next.length>256||/[\u0000-\u001f\u007f]/.test(next))throw Error('New password must contain 12–256 characters without control characters');
    changing=true;try{
     const actual=await scrypt(current,credential.salt,64) as Buffer;
-    if(!timingSafeEqual(actual,Buffer.from(credential.hash,'hex'))||!authenticated(req))throw Error('Current password did not match');
+    if((!reset&&!timingSafeEqual(actual,Buffer.from(credential.hash,'hex')))||!authenticated(req))throw Error('Current password did not match');
     const salt=randomBytes(16).toString('hex'),hash=(await scrypt(next,salt,64) as Buffer).toString('hex');
     const nextCredential={version:1,salt,hash},nextBytes=JSON.stringify(nextCredential)+'\n',nextFingerprint=digest(hash),before=stored;
     await commitConfiguration([{path:credentialFile,before,content:nextBytes}],directory);

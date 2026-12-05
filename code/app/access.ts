@@ -109,10 +109,17 @@ export async function savePermission(root:string,level:number){
  if(!Number.isInteger(level)||level<1||level>5)throw Error("Select /permission 1–5.");
  return withAccessLock(root,false,()=>savePermissionUnlocked(root,level));
 }
-async function savePermissionUnlocked(root:string,level:number){
+/** Owner surfaces share the native policy transaction and admitted-operation lock. */
+export async function saveAccessSettings(root:string,value:unknown,expectedSource:string){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Expected native access settings');
+ const settings=parseAccess(value);
+ return withAccessLock(root,false,()=>savePermissionUnlocked(root,settings.level,settings,expectedSource));
+}
+async function savePermissionUnlocked(root:string,level:number,custom?:AccessSettings,expectedSource?:string){
  if(!Number.isInteger(level)||level<1||level>5)throw Error('Select /permission 1–5.');
  const config=join(root,'config','augment.toml'),file=join(root,'identity','augment.md');
- const before=await readFile(config,'utf8'),document=parse(before),settings=parseAccess(document.access);
+ const before=await readFile(config,'utf8');if(expectedSource!==undefined&&before!==expectedSource)throw Object.assign(Error('Configuration changed. Reload permissions before saving.'),{status:409});
+ const document=parse(before),settings=custom??parseAccess(document.access);
  document.access={...settings,level};const policy=new AccessPolicy(root,{...settings,level});
  const identity=await readFile(file,'utf8');
  await commitConfiguration([{path:config,before,content:configText(before,document)},{path:file,before:identity,content:accessBlock(identity,policy)}],join(root,'config'));

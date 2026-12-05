@@ -36,6 +36,18 @@ export function meteredProvider(provider: Provider, run: RunUsage, trace:Diagnos
   } };
 }
 
+/** Projection only: the native run/call ledger remains the sole token authority.
+ * Cached input is already included in input. Totals are not context occupancy. */
+export function conversationUsage(runs:RunUsage[],inFlight=false){
+ const total=(selected:RunUsage[]):TokenUsage=>{
+  const calls=selected.flatMap(run=>Array.isArray(run.calls)?run.calls:[]);
+  const sum=(key:keyof TokenUsage)=>{if(!calls.length||calls.some(call=>tokenCount(call[key])===null))return null;const n=calls.reduce((n,call)=>n+call[key]!,0);return Number.isSafeInteger(n)?n:null;};
+  return {input:sum('input'),cachedInput:sum('cachedInput'),output:sum('output')};
+ };
+ const completed=inFlight?runs.slice(0,-1):runs;
+ return {lastTurn:total(completed.slice(-1)),conversation:total(runs),inFlight};
+}
+
 export function usageSummary(runs: RunUsage[]): string {
   if (!runs.length) return "No runs yet.";
   const run = runs.at(-1)!;

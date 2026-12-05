@@ -15,10 +15,11 @@ export function validAuthority(value:string):boolean {
  if(/^[0-9.]+$/.test(host))return privateIPv4(host)||host==='127.0.0.1';
  return host.split('.').every(part=>part.length<=63&&!part.startsWith('-')&&!part.endsWith('-'));
 }
-export async function loadWebUIConfig(directory:string):Promise<{bind:string;allowedHosts:string[];sessionSeconds:number}> {
+export async function loadWebUIConfig(directory:string):Promise<{bind:string;allowedHosts:string[];sessionSeconds:number;passwordRequired:boolean}> {
  let value:Record<string,unknown>={};
  try{value=parse(await readFile(join(directory,'webui.toml'),'utf8')) as Record<string,unknown>;}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
- if(Object.keys(value).some(k=>!['bind','allowed_hosts','session_lifetime_seconds'].includes(k)))throw Error('Unknown webui.toml setting');
+ if(Object.keys(value).some(k=>!['bind','allowed_hosts','session_lifetime_seconds','require_password'].includes(k)))throw Error('Unknown webui.toml setting');
+ if(value.require_password!==undefined&&typeof value.require_password!=='boolean')throw Error('require_password must be true or false');
  const inputBind=value.bind??'auto',allowed=value.allowed_hosts??[],seconds=value.session_lifetime_seconds??28800;
  if(typeof inputBind!=='string'||!Array.isArray(allowed)||allowed.length>32||allowed.some(x=>typeof x!=='string'||!validAuthority(x))||typeof seconds!=='number'||!Number.isInteger(seconds)||seconds<1||seconds>43200)throw Error('Invalid webui.toml settings');
  let bind:string=inputBind;
@@ -30,5 +31,5 @@ export async function loadWebUIConfig(directory:string):Promise<{bind:string;all
   bind=candidates[0];
  }
  if(!privateIPv4(bind)&&bind!=='127.0.0.1')throw Error('Web UI bind must be RFC1918 IPv4 or explicit 127.0.0.1');
- return {bind,allowedHosts:allowed as string[],sessionSeconds:seconds};
+ return {bind,allowedHosts:allowed as string[],sessionSeconds:seconds,passwordRequired:value.require_password!==false};
 }

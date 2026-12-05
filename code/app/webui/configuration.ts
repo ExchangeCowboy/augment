@@ -8,6 +8,8 @@ import {loadConfig,parseConfig} from '../config.ts';
 import {parse} from '../dependencies/toml.ts';
 import {configText} from '../config-text.ts';
 import {commitConfiguration} from '../config-transaction.ts';
+import {loadWebUIConfig} from './config.ts';
+import {saveAccessSettings} from '../access.ts';
 const revision=(text:string)=>createHash('sha256').update(text).digest('hex');
 const invalid=(message:string,status=400)=>Object.assign(Error(message),{status});
 type Prompt={kind:'choice'|'text'|'private';title:string;choices?:{id:string;label:string}[]};
@@ -51,5 +53,21 @@ export function configuration(root:string,data:string,options:{runner?:Runner;co
  }
  function cancel(){abort?.abort();pending?.reject(new ConfigCancelled());pending=undefined;change({state:'cancelled',prompt:null,device:undefined,notice:'Configuration cancelled. Completed writes are not undone.'});return snapshot();}
  async function vision(value:Record<string,unknown>){if(Object.keys(value).sort().join(',')!=='revision,vision'||typeof value.vision!=='boolean')throw invalid('Expected HTTP image capability and configuration revision');const file=join(data,'config/augment.toml'),before=await readFile(file,'utf8');if(revision(before)!==value.revision)throw invalid('Configuration changed. Reload settings; your edit is retained.',409);const doc=parse(before);const config=parseConfig(doc);if(config.provider.type!=='openai-compatible')throw invalid('Codex image capability comes from its actual model catalog, not a manual override.');(doc.provider as Record<string,unknown>).vision=value.vision;parseConfig(doc);await commitConfiguration([{path:file,before,content:configText(before,doc,{refreshGuidance:false})}],join(data,'app/temp'));return get();}
- return {get,start,answer,cancel,vision,snapshot,busy:()=>settling,async close(){cancel();await finished;}};
+ async function security(){let text:string|null;try{text=await readFile(join(data,'config/webui.toml'),'utf8');}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;text=null;}return {revision:revision(text??'<absent>'),passwordRequired:(await loadWebUIConfig(join(data,'config'))).passwordRequired};}
+ let securityQueue:Promise<unknown>=Promise.resolve();
+ function saveSecurity(value:Record<string,unknown>){const snapshot=structuredClone(value);const next=securityQueue.catch(()=>{}).then(()=>saveSecurityUnlocked(snapshot));securityQueue=next;return next;}
+ async function saveSecurityUnlocked(value:Record<string,unknown>){
+  if(Object.keys(value).sort().join(',')!=='passwordRequired,revision'||typeof value.passwordRequired!=='boolean')throw invalid('Expected password requirement and revision');
+  const file=join(data,'config/webui.toml');let before:string|null;try{before=await readFile(file,'utf8');}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;before=null;}
+  if(revision(before??'<absent>')!==value.revision)throw invalid('Security settings changed. Reload before saving.',409);
+  const doc=parse(before??'');doc.require_password=value.passwordRequired;
+  await commitConfiguration([{path:file,before,content:configText(before??'',doc,{refreshGuidance:false})}],join(data,'config'));return security();
+ }
+ async function permissions(){const source=await readFile(join(data,'config/augment.toml'),'utf8');return {revision:revision(source),access:parseConfig(parse(source)).access};}
+ async function savePermissions(value:Record<string,unknown>){
+  if(Object.keys(value).sort().join(',')!=='access,revision')throw invalid('Expected native access settings and revision');
+  const before=await readFile(join(data,'config/augment.toml'),'utf8');if(revision(before)!==value.revision)throw invalid('Configuration changed. Reload before saving permissions.',409);
+  await saveAccessSettings(data,value.access,before);return permissions();
+ }
+ return {get,start,answer,cancel,vision,security,saveSecurity,permissions,savePermissions,snapshot,busy:()=>settling,async close(){cancel();await finished;}};
 }

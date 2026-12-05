@@ -29,12 +29,13 @@ import {widgetSettings,validateSettings} from './widget-settings.ts';
 import {effectSettings,validateEffects} from './effect-settings.ts';
 import {ModRegistry,VAULT_INTERFACE_CONFLICT} from '../mods.ts';
 import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
+import {conversationUsage,type RunUsage} from '../usage.ts';
 
 export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BODY=65536, MAX_SESSIONS=256, MAX_ACTIVE=4;
 type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;stateRevision?:number;ownerRequired?:boolean;recorded?:boolean;messageTimes?:MessageTime[];deleting?:boolean};
-type Live={controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
+type Live={controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];runs?:RunUsage[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
 export type WebUIOptions={root:string;dataRoot:string;config:Config;modelOverride?:string;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
 export type WebUI={url:string;passwordFile:string;drain:()=>Promise<void>;close:()=>Promise<void>};
 class HttpError extends Error { status:number;constructor(status:number,message:string){super(message);this.status=status;} }
@@ -47,6 +48,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  if(config.webui===false)throw new Error('Web UI disabled by configuration');
  const network=await loadWebUIConfig(join(dataRoot,'config'));
  const auth=await ownerAuth(join(dataRoot,'config'),network.sessionSeconds);
+ let passwordRequired=network.passwordRequired;
  const authorities=new Set(network.allowedHosts);
  let mods=options.mods??new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
  const directory=join(dataRoot,'memory','webui');await mkdir(directory,{recursive:true,mode:0o700});
@@ -56,13 +58,19 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  // Presentation and onboarding refresh independently; other saved settings must
  // never silently route a new turn through a stale provider or registry.
  const fingerprint=(value:Config)=>{const {terminal,agent_name,onboarding,...settings}=value;return JSON.stringify(settings,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b))):value);};
+ // Native ToolRegistry snapshots per-tool TOML at construction. Those settings
+ // must participate in Apply, not just augment.toml and mod enablement.
+ const toolConfiguration=async(tools:Tools)=>{
+  const files=[];for(const name of tools.registry.names().sort())files.push([name,createHash('sha256').update(await readFile(join(dataRoot,'config',name+'.toml'))).digest('hex')]);return JSON.stringify(files);
+ };
+ let appliedTools='',observedTools='';
  async function refreshRuntime(){
   if(runtime.state==='reloading'||runtime.state==='failed')return;
-  let pending=false,error:string|null=null;
-  try{pending=fingerprint(await loadConfig(join(dataRoot,'config/augment.toml')))!==fingerprint(appliedConfig)||mods.statuses().some(m=>m.pendingRestart);}
+  let pending=false,error:string|null=null,toolInputs=observedTools;
+  try{toolInputs=await toolConfiguration(lifecycleTools);pending=toolInputs!==appliedTools||fingerprint(await loadConfig(join(dataRoot,'config/augment.toml')))!==fingerprint(appliedConfig)||mods.statuses().some(m=>m.pendingRestart);}
   catch{pending=true;error='Saved settings are invalid or unavailable. Repair configuration and Apply before sending work.';}
   const state=pending?'pending':'ready';
-  if(runtime.state!==state||runtime.error!==error){runtime.state=state;runtime.error=error;runtime.revision++;}
+  if(runtime.state!==state||runtime.error!==error||toolInputs!==observedTools){runtime.state=state;runtime.error=error;observedTools=toolInputs;runtime.revision++;}
  }
 
  const modRevision=()=>createHash('sha256').update(JSON.stringify(mods.statuses().map(m=>[m.id,m.desired]))).digest('hex');
@@ -86,7 +94,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const assets=new Map<string,[string,string]>([
   ['/',['index.html','text/html; charset=utf-8']],['/admin',['admin.html','text/html; charset=utf-8']],
   ['/assets/ui.css',['ui.css','text/css; charset=utf-8']],['/assets/ui.js',['ui.js','text/javascript; charset=utf-8']],
-  ['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
+  ['/assets/security.js',['security.js','text/javascript; charset=utf-8']],['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
   ['/assets/logo.png',['logo.png','image/png']],
   ['/assets/plex.ttf',['plex.ttf','font/ttf']],['/assets/space.ttf',['space.ttf','font/ttf']],
@@ -113,13 +121,15 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const visibleMetadata=(m:Metadata)=>{const {messageTimes,draft,draftImages,draftRevision,deleting,...visible}=m;return {...visible,busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
  const details=async(m:Metadata)=>{
   const live=active.get(m.id),history=await loadHistory(m.id),projected=[];
+  let usage=conversationUsage([]);
+  try{if(live?.runs)usage=conversationUsage(live.runs,true);else{const ledger=JSON.parse(await readFile(join(dataRoot,'app','metrics',m.id+'.usage.json'),'utf8'));if(ledger.version!==1||!Array.isArray(ledger.runs))throw Error('Invalid usage ledger');usage=conversationUsage(ledger.runs);}}catch{/* Missing or unreadable counters are unavailable, never zero or estimates. */}
   for(const entry of timedHistory(history,live?live.messageTimes:m.messageTimes)){
    const images:MediaInfo[]=[],files:MediaInfo[]=[];let missingMedia=0;
    for(const ref of [...(entry.images??[]),...(entry.files??[])])try{const {bytes,...info}=await media.get(m.id,ref.id);(info.mime.startsWith('image/')?images:files).push(info);}catch{missingMedia++;}
    const directives=mediaDirectives(entry.content),delivered=[...images,...files].filter(f=>f.kind==='artifact').length;
    projected.push({...entry,images,files,missingMedia,...(entry.role==='assistant'?{content:directives.text+(directives.paths.length>delivered?'\n\n[Attachment unavailable: output must be a supported file in this conversation’s artifact directory.]':'')}: {})});
   }
-  return {...visibleMetadata(m),skillChanges:receipts(dataRoot,m.id),history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history),runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
+  return {...visibleMetadata(m),usage,skillChanges:receipts(dataRoot,m.id),history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history),runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
@@ -156,6 +166,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     if(usage.version!==1||!Array.isArray(usage.runs))throw new Error('Invalid session usage');
     agent.runs=usage.runs;
    }catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+   live.runs=agent.runs;
    const turnStart=agent.history.length;let deliveredSuccessfully=false;
    try {await agent.run(message,admittedInput);check();deliveredSuccessfully=true;successful=!agent.history.slice(turnStart).some(entry=>{if(entry.role!=='tool')return false;try{return JSON.parse(entry.content).ok===false;}catch{return true;}});}
    finally {
@@ -187,6 +198,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(req.headers.origin!==undefined&&req.headers.origin!==`http://${host}`)fail(403,'Invalid Origin');
    if(req.headers['sec-fetch-site']&& !['same-origin','none'].includes(String(req.headers['sec-fetch-site'])))fail(403,'Cross-origin request rejected');
    const path=req.url??'';
+   const required=(await loadWebUIConfig(join(dataRoot,'config'))).passwordRequired;
+   if(required!==passwordRequired){auth.revokeSessions();passwordRequired=required;}
    if(path==='/api/login'&&req.method==='POST'){
     if(!auth.allowAttempt(req)){res.setHeader('Retry-After','60');fail(429,'Too many sign-in attempts; try again later');}
     const value=await body(req);
@@ -194,7 +207,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     const cookie=await auth.login(value.password as string);if(!cookie)fail(401,'Sign-in failed');
     res.setHeader('Set-Cookie',cookie!);send(res,200,{ok:true});return;
    }
-   const authenticated=auth.authenticated(req);
+   const authenticated=!passwordRequired||auth.authenticated(req);
    if(!authenticated&&!['/login','/assets/login.js','/assets/ui.css','/assets/logo.png','/assets/plex.ttf','/assets/space.ttf'].includes(path)){
     if(req.method==='GET'&&(path==='/'||path==='/admin')){res.writeHead(302,{...headers,Location:'/login'});res.end();return;}
     fail(401,'Sign in required');
@@ -222,14 +235,14 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      if(draining||closing||runtime.state==='reloading')fail(409,'Runtime is already draining or reloading');
      if(settings.busy())fail(409,'Finish or cancel provider setup and wait for it to close before applying');
      runtime.state='reloading';runtime.revision++;runtime.error=null;
-     const admitted=[...requests],turns=[...active.values()].map(l=>l.promise);
+     const admitted=[...requests],turns=[...active.values()].map(l=>l.promise),expectedTools=observedTools;
      // Start on the next event-loop turn: the apply handler must finish before
      // awaiting admitted HTTP mutations. Never abort/replay an admitted tool.
      reload=new Promise<void>(resolve=>setImmediate(resolve)).then(async()=>{
       await Promise.allSettled(admitted);await sessionAdmission;await Promise.allSettled(turns);await Promise.allSettled([...active.values()].map(l=>l.promise));
       if(closing||draining)return;
       lease=gate!.enterOwner('web-runtime');
-      if(v.configRevision!==(await settings.get()).revision||v.modRevision!==modRevision())throw Error('Saved settings changed during drain');
+      if(v.configRevision!==(await settings.get()).revision||v.modRevision!==modRevision()||expectedTools!==await toolConfiguration(lifecycleTools))throw Error('Saved settings changed during drain');
       const next=await loadConfig(join(dataRoot,'config/augment.toml'));
       if(next.webui===false)throw Error('WebUI is disabled; normal service restart required');
       const registry=new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
@@ -241,6 +254,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
       // disabled; do not silently persist new history against the owner choice.
       if(!adapter&&sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length){m.recorded=true;await persist(m);}const old:import('../session-persistence.ts').SessionPersistence=sessions.adapter!;sessions.adapter=undefined;await sessions.save(m.id,history);sessions.adapter=old;}}
       if(adapter&&!sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length)await adapter.save(m.id,history,true);}}
+      if(expectedTools!==await toolConfiguration(lifecycleTools))throw Error('Native tool settings changed during Apply');
+      appliedTools=observedTools=await toolConfiguration(tools);
       appliedConfig=next;config=next;mods=registry;lifecycleTools=tools;sessions.adapter=adapter;
       communicationSync=await mods.extension<{close():Promise<void>}>('webSync',tools);
       startReviews();runtime.state='ready';runtime.revision++;
@@ -253,10 +268,19 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     if(req.method==='GET'){send(res,200,await appearance.get());return;}
     if(req.method==='POST'){try{send(res,200,await appearance.save(await body(req)));}catch(error){const status=(error as {status?:number}).status;if(status===400||status===409)fail(status,(error as Error).message);throw error;}return;}
    }
-   if(path==='/api/password'&&req.method==='POST'){
+   if(path==='/api/security'){
+    if(req.method==='GET'){send(res,200,await settings.security());return;}
+    if(req.method==='POST'){try{const saved=await settings.saveSecurity(await body(req));if(saved.passwordRequired!==passwordRequired){auth.revokeSessions();passwordRequired=saved.passwordRequired;if(passwordRequired)res.setHeader('Set-Cookie',auth.issueSession());}send(res,200,saved);}catch(error){fail((error as {status?:number}).status??400,'Security settings changed or are invalid. Reload before retrying.');}return;}
+   }
+   if(path==='/api/permissions'){
+    if(req.method==='GET'){send(res,200,await settings.permissions());return;}
+    if(req.method==='POST'){try{send(res,200,await settings.savePermissions(await body(req)));}catch(error){fail((error as {status?:number}).status??400,'Invalid or conflicting native access settings. Reload before retrying.');}return;}
+   }
+   if((path==='/api/password'||path==='/api/password/reset')&&req.method==='POST'){
+    if(!passwordRequired)fail(409,'Enable Require Login Password For WebUI before changing its password');
     if(!auth.allowAttempt(req))fail(429,'Too many attempts; try again later');
-    const v=await body(req);if(Object.keys(v).sort().join(',')!=='current,next'||typeof v.current!=='string'||typeof v.next!=='string')fail(400,'Current and new passwords required');
-    try{await auth.changePassword(req,v.current as string,v.next as string);}catch{fail(400,'Password change failed. Check current password and use 12–256 characters without control characters.');}
+    const reset=path.endsWith('/reset'),v=await body(req);if(Object.keys(v).sort().join(',')!==(reset?'next':'current,next')||(!reset&&typeof v.current!=='string')||typeof v.next!=='string')fail(400,'Expected new password and, for Change, current password');
+    try{await auth.changePassword(req,reset?'':v.current as string,v.next as string,reset);}catch{fail(400,'Password change failed. Check current password and use 12–256 characters without control characters.');}
     send(res,200,{ok:true,otherSessionsRevoked:true});return;
    }
    if(path==='/api/mods'){
@@ -418,6 +442,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   // No executable package state before bind, exclusive writer, recovery and
   // cooperative ownership all succeed. Hook failure uses the same cleanup.
   lifecycleTools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:config.onboarding?.first_run,mods});
+  appliedTools=observedTools=await toolConfiguration(lifecycleTools);
   await lifecycleTools.lifecycle('launch');
   sessions.adapter=await lifecycleTools.sessionPersistence();
   for(const m of metadata.values())if(m.deleting)await dispose(m);else {const history=await loadHistory(m.id);if(sessions.adapter&&history.length&&!m.recorded){m.recorded=true;await persist(m);}if(!m.recorded||sessions.adapter)await media.prune(m.id,new Set([...(m.draftImages??[]),...history.flatMap(e=>e.images?.map(i=>i.id)??[])]));}
