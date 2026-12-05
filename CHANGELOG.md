@@ -2,13 +2,17 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
-## Build 43 — Linux preview
+## Build 44 — Linux preview
 
 - Requires current-turn, current-content usage-guide loading before model-facing tools execute; descriptions advertise exact load-skill instructions. Catalog scans and historical receipts cannot unlock tools.
 - Adds shared registry/dispatch enforcement, explicit bundled/custom tool mappings and missing-guide/disabled-reader recovery. Related tools may share a guide; plain chat remains available.
 - Adds guides for backup, A2A and restricted task files, clock, Cortex, Dream and user-profile updates. Improves Remember examples and message/conversation ID, provenance and owner-maintenance boundaries.
 - Preserves additional configured command guidance and existing permission, revision, authority and secret-containment safeguards. Restricted peer discovery is read-only and honors canonical/legacy reader settings; internal lifecycle work does not fabricate guide loads.
 - Verified through focused native/offline Agent, WebUI, restored/compacted session, restricted A2A and synthetic SSH checks. Guide delivery does not establish live-model competence; existing release/installer authenticity and platform qualification limits remain.
+
+## Build 43 — withheld, not released
+
+- Extracted-package review found stale CLI help calling the command usage prerequisite optional. Build44 corrects that selected input; Build43's immutable reservation and archive are retained unchanged.
 
 ## Build 42 — Linux preview
 
