@@ -133,3 +133,21 @@ test('private-form credential -> two authenticated peers teach -> recipient actu
  }finally{for(const child of children)child.stdin.end();await Promise.all(children.map(c=>c.exitCode!==null?undefined:new Promise(r=>c.once('exit',r))));await s.close();}
 });
 test.after(()=>{for(const needle of [secret,rotated])assert.equal(JSON.stringify(evidence).includes(needle),false);if(process.env.AUGMENT_SSH_EVIDENCE)writeFileSync(process.env.AUGMENT_SSH_EVIDENCE,JSON.stringify(evidence,null,2)+'\n');});
+
+test('SSH configured extra skill is additional to vault usage and stale/next-turn blocks before authentication',async()=>{
+ const {writeSkill}=await import('./skill-fixture.ts');
+ const root=fixture(),tools=runtimeTools(root,product),vault=new Vault(root),server=await service();
+ try{
+  tools.requiredCommandSkill='fixture-ssh-extra';assert.match(tools.specs().find((t:any)=>t.name==='password-vault')!.description,/ssh-exec, ssh-trust, ssh-reset.*fixture-ssh-extra/);await writeSkill(tools.skills,'fixture-ssh-extra','SSH extra','Additional SSH procedure.');
+  const entry=vault.save(cred(server.target));const args={action:'ssh-exec',id:entry.id,command:'printf extra-verified'};
+  assert.match((await tools.execute('password-vault',args)).error!,/password-vault-use/);assert.equal(server.counts().authenticated,0);
+  await tools.execute('load-skill',{name:'password-vault-use'});
+  assert.match((await tools.execute('password-vault',args)).error!,/fixture-ssh-extra/);assert.equal(server.counts().authenticated,0);
+  await tools.execute('load-skill',{name:'fixture-ssh-extra'});
+  const result=await tools.execute('password-vault',args);assert.equal(result.ok,true,result.error);assert.equal(result.data.stdout,'extra-verified');assert.equal(server.counts().authenticated,1);
+  await writeSkill(tools.skills,'fixture-ssh-extra','SSH extra','Changed extra SSH procedure.');
+  assert.equal((await tools.execute('password-vault',args)).ok,false);assert.equal(server.counts().authenticated,1);
+  await tools.execute('load-skill',{name:'fixture-ssh-extra'});tools.beginTurn();
+  assert.match((await tools.execute('password-vault',args)).error!,/password-vault-use/);assert.equal(server.counts().authenticated,1);
+ }finally{await server.close();vault.close();}
+});

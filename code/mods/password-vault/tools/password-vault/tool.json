@@ -172,5 +172,10 @@
     "enabled": true,
     "managers": []
   },
-  "usageSkill": "password-vault-use"
+  "usageSkill": "password-vault-use",
+  "commandSkill": [
+    "ssh-exec",
+    "ssh-trust",
+    "ssh-reset"
+  ]
 }

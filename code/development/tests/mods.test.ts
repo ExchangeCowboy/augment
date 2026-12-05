@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile, cp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { ModRegistry } from "../../app/mods.ts";
 import { Skills } from "../../app/skills.ts";
@@ -15,7 +15,7 @@ async function packageFixture(mods:string,id:string,options:FixtureOptions={}){
  const version=options.version===undefined?'"1.0"':JSON.stringify(options.version);
  await writeFile(join(folder,"mod.toml"),`Id = "${id}"\nFriendlyName = "${id} package"\nFriendlyDescription = "External test package ${id}."\nAugmentVersion = ${version}\nVersion = "0.1.0"\nSkills = ${options.skills??true}\nTools = ${options.tools??true}\nWidgets = ${options.widgets??true}\n`);
  if(options.skills??true){await mkdir(join(folder,"skills",id+"-guide"),{recursive:true});await writeFile(join(folder,"skills",id+"-guide","SKILL.md"),`---\nname: ${id}-guide\ndescription: "Fixture guidance"\n---\n\nUse the ${id} fixture.\n`);}
- if(options.tools??true){const name=options.toolName??id+"_tool";await mkdir(join(folder,"tools",name),{recursive:true});await writeFile(join(folder,"tools",name,"tool.json"),JSON.stringify({name,description:`${id} fixture tool`,parameters:{type:"object",properties:{},additionalProperties:false},entry:`${name}.ts`,defaults:{enabled:true}}));await writeFile(join(folder,"tools",name,`${name}.ts`),`export async function execute(){return {ok:true,data:{package:${JSON.stringify(id)}}};}\n`);}
+ if(options.tools??true){const name=options.toolName??id+"_tool";await mkdir(join(folder,"tools",name),{recursive:true});await writeFile(join(folder,"tools",name,"tool.json"),JSON.stringify({name,description:`${id} fixture tool`,usageSkill:id+"-guide",parameters:{type:"object",properties:{},additionalProperties:false},entry:`${name}.ts`,defaults:{enabled:true}}));await writeFile(join(folder,"tools",name,`${name}.ts`),`export async function execute(){return {ok:true,data:{package:${JSON.stringify(id)}}};}\n`);}
  if(options.widgets??true){await mkdir(join(folder,"widgets"),{recursive:true});await writeFile(join(folder,"widgets",id+"-note.toml"),`Id = "${id}-note"\nFriendlyName = "${id} note"\nText = "Plain fixture text for ${id}."\n`);}
  if(options.hook!==undefined)await writeFile(join(folder,"mod.ts"),options.hook);
  return folder;
@@ -33,13 +33,16 @@ test("external 1.0 package registers real lazy tool, local skill, text widget an
   const tools=new Tools({skills,cwd:join(f.root,"workspace"),toolRoot:join(f.root,"core-tools"),mods});
   assert.equal(mods.statuses()[0].running,true);
   assert.ok(tools.specs().some(spec=>spec.name==="fixture_tool"));
-  assert.deepEqual((await tools.execute("fixture_tool",{})).data,{package:"fixture"});
+  await cp(resolve('mods/load-skill/tools/load-skill'),join(f.root,'core-tools/load-skill'),{recursive:true});
+  const readerTools=new Tools({skills,cwd:join(f.root,'workspace'),toolRoot:join(f.root,'core-tools'),mods});
+  assert.equal((await readerTools.execute('load-skill',{name:'fixture-guide'})).ok,true);
+  assert.deepEqual((await readerTools.execute("fixture_tool",{})).data,{package:"fixture"});
   assert.ok((await skills.catalog()).some(skill=>skill.name==="fixture-guide"));
   assert.match((await skills.load("fixture-guide")).content,/fixture/);
   assert.deepEqual(mods.widgets().map(widget=>[widget.id,widget.title,widget.text]),[["mod:fixture:fixture-note","fixture note","Plain fixture text for fixture."]]);
   await tools.lifecycle("launch");await tools.lifecycle("new");assert.equal(await readFile(join(f.root,"memory/hooks.txt"),"utf8"),"launch\nnew\n");
   await mods.setEnabled("fixture",false);const pending=mods.statuses()[0];assert.equal(pending.running,true);assert.equal(pending.desired,false);assert.equal(pending.pendingRestart,true);
-  assert.equal((await tools.execute("fixture_tool",{})).ok,true,"running registry must not hot-unload");
+  assert.equal((await readerTools.execute("fixture_tool",{})).ok,true,"running registry must not hot-unload");
   const replacement=(await readFile(join(f.mods,"fixture/mod.toml"),"utf8")).replace('Version = "0.1.0"','Version = "9.9.9"');await writeFile(join(f.mods,"fixture/mod.toml"),replacement);
   const restarted=new ModRegistry(f.mods,f.config);assert.equal(restarted.statuses()[0].desired,false,"manifest updates must not reset owner choice");assert.equal(restarted.statuses()[0].running,false);
   const disabledTools=new Tools({skills:new Skills(join(f.root,"skills"),join(f.root,"skills/.revisions")),cwd:join(f.root,"workspace"),toolRoot:join(f.root,"core-tools"),mods:restarted});assert.equal(disabledTools.registry.has("fixture_tool"),false);await disabledTools.lifecycle("launch");assert.equal(await readFile(join(f.root,"memory/hooks.txt"),"utf8"),"launch\nnew\n");

@@ -71,6 +71,12 @@ export class ToolRegistry {
   enabled(name: string): boolean { return this.entries.get(name)?.config.enabled === true; }
   settings(name: string): Record<string, unknown> { return { ...this.entries.get(name)?.config }; }
   usageSkill(name: string): string | undefined { return this.entries.get(name)?.manifest.usageSkill; }
+  commandSkill(name: string): true | string[] | undefined {
+    const rule=this.entries.get(name)?.manifest.commandSkill;
+    if(rule!==undefined&&rule!==true&&(!Array.isArray(rule)||!rule.length||rule.some(action=>typeof action!=='string'||!/^[a-z][a-z0-9_-]{0,62}$/.test(action))))throw Error(`Tool ${name} has invalid commandSkill metadata. Ask its author to use true or a nonempty array of exact action names; no operation was executed.`);
+    return rule;
+  }
+  requiresCommandSkill(name:string,args:Arguments):boolean { const rule=this.commandSkill(name);return rule===true||Array.isArray(rule)&&typeof args.action==='string'&&rule.includes(args.action); }
   specs(): ToolSpec[] {
     return [...this.entries.values()].filter(entry=>entry.config.enabled).map(({manifest})=>({name:manifest.name,description:manifest.description,parameters:manifest.parameters,usageSkill:manifest.usageSkill}));
   }
@@ -79,7 +85,7 @@ export class ToolRegistry {
     if (!entry) throw new Error(`Unknown tool: ${name}.`);
     if (!entry.config.enabled) throw new Error(`Tool ${name} is disabled in config/${name}.toml.`);
     // Gate before importing executable code or opening stores/connections.
-    await context.requireToolUsage(name);
+    await context.requireToolUsage(name,args);
     entry.module ??= import(pathToFileURL(resolve(entry.path)).href) as Promise<ToolModule>;
     const module=await entry.module;
     if (typeof module.execute !== "function") throw new Error(`Tool ${name} must export execute(context, args).`);

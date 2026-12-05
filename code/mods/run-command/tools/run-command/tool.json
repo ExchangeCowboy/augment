@@ -97,5 +97,6 @@
   "defaults": {
     "enabled": true
   },
-  "usageSkill": "command-runner-use"
+  "usageSkill": "command-runner-use",
+  "commandSkill": true
 }

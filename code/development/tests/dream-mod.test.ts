@@ -27,7 +27,7 @@ async function until(check:()=>boolean){for(let i=0;i<300;i++){if(check())return
 
 test("Dream uses established discovery, report dispatch and restart-only mod choices",async()=>{
  const root=await fixture();try{
-  let t=tools(root);const status=t.mods!.statuses().find(mod=>mod.id==="dream")!;
+  let t=tools(root);await t.mods!.setEnabled('load-skill',true);t=tools(root);assert.equal((await t.execute('load-skill',{name:'dream-use'})).ok,true);const status=t.mods!.statuses().find(mod=>mod.id==="dream")!;
   assert.equal(status.running,true);assert.equal(status.augmentVersion,"1.0");assert.equal((await t.execute("dream",{})).ok,true);
   const store=new RememberStore(root);await store.save("keep",[{role:"user",content:"Keep this pending experience."}]);const id=store.batch(store.pending());
   const config=await readFile(join(root,"config/dream.toml"),"utf8");

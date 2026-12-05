@@ -46,5 +46,6 @@
   "defaults": {
     "enabled": true
   },
-  "usageSkill": "vault-lite-use"
+  "usageSkill": "vault-lite-use",
+  "commandSkill": true
 }

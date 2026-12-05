@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 /** Known shipped guide names, including retired/edited stock guides. Such edits are
  * preserved in place, not reclassified as owner-created automatic-learning targets. */
-const STOCK=new Set(['augment-core-profiler','self-development','apply-patch-use','command-runner-use','web-research','personal-onboarding','onboarding-skill']);
+const STOCK=new Set(['backup-use','augment-core-profiler','self-development','apply-patch-use','command-runner-use','web-research','personal-onboarding','onboarding-skill']);
 export function migrateCustomSkills(library:string,provenanceFile=join(library,"..",".augment-shipped.json")):string {
  mkdirSync(library,{recursive:true});if(lstatSync(library).isSymbolicLink())throw Error('Skill library must not be a symlink.');
  const custom=join(library,'custom');mkdirSync(custom,{recursive:true});if(lstatSync(custom).isSymbolicLink())throw Error('Custom skill library must not be a symlink.');

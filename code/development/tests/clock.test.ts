@@ -72,8 +72,10 @@ async function fixture(run:(root:string,tools:Tools)=>Promise<void>, settings="e
   try {
     await initializeData(resolve("."),root);
     await writeFile(join(root,"config","clock.toml"),settings);
-    const tools=new Tools({skills:new Skills(join(root,"skills"),join(root,"skills",".revisions")),cwd:root});
-    await run(root,tools);
+    await writeFile(join(root,'config/mods.toml'),'[mods]\nload-skill=true\nclock=true\n');
+    const active=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills','.revisions')),cwd:root});
+    if(active.enabled('clock'))assert.equal((await active.execute('load-skill',{name:'clock-use'})).ok,true);
+    await run(root,active);
   } finally { await rm(root,{recursive:true,force:true}); }
 }
 
@@ -99,7 +101,7 @@ test("clock refresh lifecycle honors new-chat setting and disabled tools without
     const file=join(root,"identity","augment.md");
     const before=await readFile(file,"utf8");
     assert.equal(typeof (tools as any).lifecycle,"function","launch and /new need a generic mod lifecycle");
-    await tools.lifecycle("launch");
+    tools.beginTurn();await tools.lifecycle("launch");assert.equal(tools.loaded.size,0,"internal clock sampling must not fabricate a model guide load");
     const launched=await readFile(file,"utf8");
     assert.equal(launched!==before,enabled);
     await writeFile(file,before);
@@ -165,6 +167,7 @@ test("clock settings and confirmed user profile survive discovery, setup initial
 for (const avatar of [false, true]) test(`failed /new clock refresh preserves the existing session in ${avatar ? "avatar" : "console"}`,()=>fixture(async(root)=>{
   // Substitute only the provider factory: exercise the real CLI, sessions, clock,
   // memory capture and harmless DemoProvider turns, including the console loop.
+  await writeFile(join(root,"config/load-skill.toml"),"enabled=false\n"); // This CLI preservation case explicitly exercises plain chat without the reader.
   const preload=join(root,"offline-provider.mjs");
   await writeFile(preload,`import { registerHooks } from 'node:module';
 registerHooks({load(url, context, nextLoad) {

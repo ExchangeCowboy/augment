@@ -1,5 +1,5 @@
 import { AccessPolicy } from "../../../../app/access.ts";
-import { constants, lstatSync, mkdirSync, openSync, closeSync, fstatSync, readFileSync, writeFileSync } from "node:fs";
+import { constants, existsSync, lstatSync, mkdirSync, openSync, closeSync, fstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Entry, Provider, ToolSpec } from "../../../../app/types.ts";
 import type { State } from "./store.ts";
@@ -26,7 +26,7 @@ export async function runPeerTask(root:string,id:string,text:string,providerFact
  const mods=new ModRegistry(join(product,'mods'),join(root,'config'));
  const readSettings=(name:string)=>{try{return parse(readFileSync(join(root,'config',name+'.toml'),'utf8'));}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;return {};}};
  const main=readSettings('augment').tools as Record<string,unknown>|undefined;
- const readerEnabled=mods.allowsComponent('tools','load-skill')&&readSettings('load-skill').enabled!==false&&main?.['load-skill']!==false&&main?.load_skill!==false;
+ const readerEnabled=mods.toolRoots().some(root=>existsSync(join(root,'load-skill','tool.json')))&&mods.allowsComponent('tools','load-skill')&&readSettings('load-skill').enabled!==false&&main?.['load-skill']!==false&&main?.load_skill!==false;
  const load=async(name:string)=>{if(name!=='a2a-task-use')throw Error('Task guide only; owner skills are unavailable.');const skill=parseSkill(readFileSync(new URL('../../skills/a2a-task-use/SKILL.md',import.meta.url),'utf8'));if(skill.name!==name)throw Error('Task guide name mismatch.');return skill;};
  validateId(id);if(typeof text!=="string"||Buffer.byteLength(text)>64000)throw new Error("Invalid task text");
  let directory=root;
@@ -51,7 +51,7 @@ export async function runPeerTask(root:string,id:string,text:string,providerFact
     if(action.tool==='load-skill'){
      if(!readerEnabled)throw Error('Required capability load-skill is disabled; ask the owner to enable the reader and restart.');
      if(Object.keys(a).length!==1||a.name!=='a2a-task-use')throw Error('Only load-skill({"name":"a2a-task-use"}) is available; no owner skill access.');
-     const skill=await load(a.name);loaded.set(skill.name,skill.hash);append({role:'tool',content:JSON.stringify({ok:true,data:skill})});continue;
+     let skill;try{skill=await load(a.name);}catch{throw Error('Required usage guide a2a-task-use is missing or invalid. Ask the owner to restore the bundled guide, then call load-skill({"name":"a2a-task-use"}); no task file operation was executed.');}loaded.set(skill.name,skill.hash);append({role:'tool',content:JSON.stringify({ok:true,data:skill})});continue;
     }
     const spec=peerToolSpecs.find(tool=>tool.name===action.tool);if(!spec)throw Error('Unknown task tool.');
     await requireUsageSkills(usageSkills(spec),{readerEnabled,loaded,load});

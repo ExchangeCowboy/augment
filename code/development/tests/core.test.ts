@@ -154,7 +154,7 @@ test("Codex diagnostics preserve other causes, bound output and redact credentia
 });
 
 test("remember retrieves previous evidence independently of cwd and denies retired public tools",async()=>{
- const f=await fixture();try{const tools=new Tools({skills:f.skills,cwd:tmpdir()});const store=new RememberStore(f.root);await store.save('old',[{role:'assistant',content:'We chose local transcripts.'}]);const result=await tools.execute('remember',{action:'search',query:'transcripts'});assert.equal(result.ok,true);assert.match(JSON.stringify(result),/local transcripts/);for(const name of ['recall','memory_indexer','search_memories','search_history','update_memory']){assert.ok(!tools.specs().some(v=>v.name===name));assert.equal((await tools.execute(name,{})).ok,false);}}finally{await f.cleanup();}
+ const f=await fixture();try{const tools=new Tools({skills:f.skills,cwd:tmpdir()});const store=new RememberStore(f.root);await store.save('old',[{role:'assistant',content:'We chose local transcripts.'}]);await tools.execute('load-skill',{name:'remember-use'});const result=await tools.execute('remember',{action:'search',query:'transcripts'});assert.equal(result.ok,true);assert.match(JSON.stringify(result),/local transcripts/);for(const name of ['recall','memory_indexer','search_memories','search_history','update_memory']){assert.ok(!tools.specs().some(v=>v.name===name));assert.equal((await tools.execute(name,{})).ok,false);}}finally{await f.cleanup();}
 });
 
 test("page reading settings validate limits and preserve defaults", () => {
@@ -340,6 +340,7 @@ test("patches add, update multiple exact hunks, and delete files with compact re
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
+    assert.equal((await tools.execute("load-skill", {name:"apply-patch-use"})).ok,true);
     assert.ok(tools.specs().some(tool => tool.name === "edit-file"));
     assert.equal((await tools.execute("edit-file", { patch: patch("*** Add File: nested/example.txt\n+first\n+middle\n+last") })).ok, true);
     assert.equal((await tools.execute("edit-file", { patch: patch("*** Update File: nested/example.txt\n@@\n-first\n+FIRST\n middle\n@@\n-last\n+LAST\n*** End of File") })).ok, true);
@@ -395,6 +396,7 @@ test("patch dispatch validates arguments, disabled tools, and custom skills and 
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
+    assert.equal((await tools.execute("load-skill", {name:"apply-patch-use"})).ok,true);
     for (const args of [{}, { patch: "" }, { patch: 1 }, { patch: "test", other: true }]) assert.equal((await tools.execute("edit-file", args)).ok, false);
     for (const path of ["identity/soul.md", "memory/memory.md", "../escape.txt"]) {
       assert.equal((await tools.execute("edit-file", { patch: patch(`*** Add File: ${path}\n+new`) })).ok, false, path);
@@ -427,13 +429,14 @@ test("the agent edits through apply_patch and receives compact evidence without 
     const events: Event[] = [];
     const provider: Provider = { async next(input) {
       assert.ok(input.instructions.includes(`Node executable: ${process.execPath}`));
-      if (decisions++ === 0) return { kind: "tool", tool: "edit-file", arguments: { patch: patch("*** Add File: example.txt\n+done") } };
+      if (decisions++ === 0) return {kind:"tool",tool:"load-skill",arguments:{name:"apply-patch-use"}};
+      if (decisions === 2) return { kind: "tool", tool: "edit-file", arguments: { patch: patch("*** Add File: example.txt\n+done") } };
       assert.deepEqual(JSON.parse(input.history.at(-1)!.content), { name: "edit-file", ok: true, data: { files: [{ path: "example.txt", operation: "add" }] } });
       return { kind: "reply", message: "Edited." };
     } };
     assert.equal(await new Agent({ provider, tools: new Tools({ skills: f.skills, cwd: f.root }), personality: "Test.", onEvent: event => events.push(event) }).run("Edit"), "Edited.");
     assert.equal(await readFile(join(f.root, "example.txt"), "utf8"), "done\n");
-    assert.equal(events.filter(event => event.type === "tool_requested").length, 1);
+    assert.equal(events.filter(event => event.type === "tool_requested").length, 2);
     assert.ok(!events.some(event => "name" in event && event.name === "run-command"));
   } finally { await f.cleanup(); }
 });
@@ -771,14 +774,15 @@ test("missing Codex and invalid overrides return setup instructions", () => {
   assert.throws(() => findCodex({ env: { AUGMENT_CODEX_BIN: "missing-executable" }, platform: "win32", bundled: false }), /full path/);
 });
 
-test("direct tool use executes a harmless command without loading a skill", async () => {
+test("direct command use requires a real current usage load before shell dispatch", async () => {
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
+    assert.equal((await tools.execute("load-skill", {name:"command-runner-use"})).ok,true);
     const result = await tools.execute("run-command", { command: print });
-    assert.equal(result.ok, true);
+    assert.equal(result.ok, true,result.error);
     assert.match((result.data as { stdout: string }).stdout, /augment-test-ok/);
-    assert.equal(tools.loaded.size, 0);
+    assert.ok(tools.loaded.has("command-runner-use"));
   } finally { await f.cleanup(); }
 });
 
@@ -786,11 +790,12 @@ test("a magic prefix or remembered claim cannot bypass the skill prerequisite", 
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root, requiredCommandSkill: "fixture-command-runner" });
+    assert.equal((await tools.execute("load-skill", {name:"command-runner-use"})).ok,true);
     const blocked = await tools.execute("run-command", { command: `ggg ${print}` });
     assert.equal(blocked.ok, false);
-    assert.match(blocked.error!, /Load the current/);
+    assert.match(blocked.error!, /load-skill/);
     assert.equal((await tools.execute("load-skill", { name: "fixture-command-runner" })).ok, true);
-    assert.equal((await tools.execute("run-command", { command: print })).ok, true);
+    const allowed=await tools.execute("run-command", { command: print });assert.equal(allowed.ok,true,allowed.error);
     tools.beginTurn();
     assert.equal((await tools.execute("run-command", { command: print })).ok, false);
   } finally { await f.cleanup(); }
@@ -800,6 +805,7 @@ test("ordinary file edits invalidate a loaded skill version without automatic ba
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root, requiredCommandSkill: "fixture-command-runner" });
+    assert.equal((await tools.execute("load-skill", {name:"command-runner-use"})).ok,true);
     const before = await f.skills.load("fixture-command-runner");
     await tools.execute("load-skill", { name: before.name });
     await writeSkill(f.skills,before.name, before.description, "Updated instructions.");
@@ -863,6 +869,7 @@ test("command goals validate without changing legacy command execution", async (
   const f = await fixture();
   try {
     const tools = new Tools({ skills: f.skills, cwd: f.root });
+    assert.equal((await tools.execute("load-skill", {name:"command-runner-use"})).ok,true);
     for (const goal of ["", "   ", 42, null]) {
       assert.equal((await tools.execute("run-command", { command: "exit 0", goal })).ok, false);
     }

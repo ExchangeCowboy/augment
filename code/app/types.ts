@@ -4,7 +4,7 @@ export type Action =
   | { kind: "reply"; message: string; images?:{id:string;chat:string}[]; files?:{id:string;chat:string}[] }
   | { kind: "tool"; tool: string; arguments: Arguments };
 export type ToolResult = { ok: boolean; data?: unknown; error?: string };
-export type ToolSpec = { name: string; description: string; parameters: unknown; usageSkill?: string };
+export type ToolSpec = { name: string; description: string; parameters: unknown; usageSkill?: string; commandSkill?: true | string[] };
 export type TokenUsage = { input: number | null; cachedInput: number | null; output: number | null };
 export type ProviderTiming = { startupMs: number; setupMs: number; firstTextMs: number | null; generationMs: number; promptCharacters: number };
 export type ProviderDiagnostic = { emit(type: import("./diagnostics.ts").DiagnosticEventName, fields?: import("./diagnostics.ts").DiagnosticFields):void };

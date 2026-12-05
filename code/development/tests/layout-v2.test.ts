@@ -94,7 +94,7 @@ test("single-root installation keeps belongings inside the product", async () =>
 
 async function plugin(root: string, name = "example") {
   const dir=join(root,"tools",name); await mkdir(dir,{recursive:true});
-  await writeFile(join(dir,"tool.json"),JSON.stringify({name,description:"Test plugin",parameters:{type:"object",properties:{},additionalProperties:false},entry:`${name}.ts`,defaults:{enabled:true}}));
+  await writeFile(join(dir,"tool.json"),JSON.stringify({name,description:"Test plugin",usageSkill:"example-use",parameters:{type:"object",properties:{},additionalProperties:false},entry:`${name}.ts`,defaults:{enabled:true}}));
   await writeFile(join(dir,`${name}.ts`),`import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(join(root,"loaded.txt"))}, 'loaded'); export async function execute(context, args) { return {ok:true,data:'plugin result'}; }`);
 }
 
@@ -116,7 +116,13 @@ test("new tool folder is discovered and runs without central registration", asyn
   assert.equal(registry.specs()[0].name,"example");
   assert.match(await readFile(join(root,"config","example.toml"),"utf8"),/enabled = true/);
   await assert.rejects(access(join(root,"loaded.txt")));
-  assert.deepEqual(await registry.execute("example",{},{} as never),{ok:true,data:"plugin result"});
+  const {Tools}=await import('../../app/tools.ts');const {Skills}=await import('../../app/skills.ts');
+  const {cp}=await import('node:fs/promises');await cp(resolve('mods/load-skill/tools/load-skill'),join(root,'tools/load-skill'),{recursive:true});
+  const skills=new Skills(join(root,'skills'),'unused');await mkdir(join(skills.root,'example-use'),{recursive:true});await writeFile(join(skills.root,'example-use/SKILL.md'),'---\nname: example-use\ndescription: Exercise the custom fixture\n---\nRun only the fixture.\n');
+  const tools=new Tools({skills,cwd:root,toolRoot:join(root,'tools'),mods:false});
+  assert.equal((await tools.execute('example',{})).ok,false);await assert.rejects(access(join(root,'loaded.txt')));
+  assert.equal((await tools.execute('load-skill',{name:'example-use'})).ok,true);
+  assert.deepEqual(await tools.execute('example',{}),{ok:true,data:'plugin result'});
   await access(join(root,"loaded.txt"));
 }));
 

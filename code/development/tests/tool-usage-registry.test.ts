@@ -69,3 +69,66 @@ test('every stock tool maps to a directly loadable guide; only bootstrap is exem
   for(const path of manifests){const m=JSON.parse(readFileSync(path,'utf8'));if(m.name==='load-skill')continue;assert.equal(typeof m.usageSkill,'string',m.name);assert.ok((await skills.load(m.usageSkill)).content,m.name);}
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('restored and truly compacted Agent history never grants loads; current delivered guide stays pinned',async()=>{
+ const {root,tools}=await fixture();try{
+  const delivery=await tools.execute('load-skill',{name:'fixture-use'});assert.equal(delivery.ok,true);
+  const restored=new Tools({skills:tools.skills,cwd:root,toolRoot:join(root,'tools'),mods:new ModRegistry(join(product,'mods'),join(root,'config'))});
+  const history=[{role:'tool' as const,content:JSON.stringify({name:'load-skill',...delivery})},...Array.from({length:35},(_,i)=>({role:i%2?'assistant' as const:'user' as const,content:'Historical filler '+String(i)+'x'.repeat(2000)}))];
+  let decision=0,summaries=0;const compacted:string[]=[];let agent:Agent;
+  agent=new Agent({tools:restored,history,personality:'Offline restored/compaction acceptance',compactAt:16000,onEvent:e=>{if(e.type==='context_compaction')compacted.push(e.phase);},provider:{next:async input=>{
+   if(input.mode==='compaction'){summaries++;return {kind:'reply',message:'Historical text includes guide delivery, not current authorization.'};}
+   switch(decision++){
+    case 0:assert.equal(restored.loaded.size,0);return {kind:'tool',tool:'fixture-one',arguments:{}};
+    case 1:assert.equal(existsSync(join(root,'imported-fixture-one')),false);assert.match(input.history.at(-1)!.content,/load-skill/);return {kind:'tool',tool:'load-skill',arguments:{name:'fixture-use'}};
+    case 2:agent.history.push(...Array.from({length:35},(_,i)=>({role:'assistant' as const,content:'Current turn filler '+String(i)+'y'.repeat(2000)})));return {kind:'tool',tool:'load-skill',arguments:{name:'fixture-use'}};
+    case 3:assert.ok(input.history.some(e=>{try{const r=JSON.parse(e.content);return r.name==='load-skill'&&r.ok&&r.data.content.includes('Run the synthetic fixture only.');}catch{return false;}}));return {kind:'tool',tool:'fixture-one',arguments:{}};
+    default:return {kind:'reply',message:'Restored compaction verified'};
+   }
+  }}});
+  assert.equal(await agent.run('Run the synthetic fixture after loading'),'Restored compaction verified');
+  assert.ok(summaries>=2);assert.ok(compacted.filter(p=>p==='completed').length>=2);assert.equal(existsSync(join(root,'effect-fixture-one')),true);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('configured command skill is additional, hash/current-turn enforced without launching a shell',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'usage-command-extra-'));try{
+  await mkdir(join(root,'config'));await writeFile(join(root,'config/mods.toml'),'[mods]\nload-skill=true\nrun-command=true\n');
+  const tools=new Tools({skills:new Skills(join(root,'skills'),'unused'),cwd:root,requiredCommandSkill:'fixture-extra'});
+  await writeSkill(tools.skills,'fixture-extra','Extra procedure','Additional owner command procedure.');
+  assert.match(tools.specs().find(t=>t.name==='run-command')!.description,/command-runner-use.*fixture-extra/);
+  assert.match((await tools.execute('run-command',{command:'never executed'})).error!,/command-runner-use/);
+  await tools.execute('load-skill',{name:'command-runner-use'});
+  assert.match((await tools.execute('run-command',{command:'never executed'})).error!,/fixture-extra/);
+  await tools.execute('load-skill',{name:'fixture-extra'});
+  await assert.doesNotReject(tools.requireToolUsage('run-command'));
+  assert.match((await tools.execute('run-command',{command:42})).error!,/Expected nonempty string arguments/);
+  await writeSkill(tools.skills,'fixture-extra','Extra procedure','Revised owner command procedure.');
+  await assert.rejects(tools.requireToolUsage('run-command'),/fixture-extra/);
+  await tools.execute('load-skill',{name:'fixture-extra'});tools.beginTurn();
+  await tools.execute('load-skill',{name:'fixture-extra'});
+  await assert.rejects(tools.requireToolUsage('run-command'),/command-runner-use/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('invalid command prerequisite metadata cannot silently bypass configured command guidance',async()=>{
+ const {root,tools}=await fixture();try{
+  const file=join(root,'tools/fixture-one/tool.json');const metadata=JSON.parse(readFileSync(file,'utf8'));metadata.commandSkill='not-a-rule';await writeFile(file,JSON.stringify(metadata));
+  const changed=new Tools({skills:tools.skills,cwd:root,toolRoot:join(root,'tools'),requiredCommandSkill:'fixture-extra',mods:new ModRegistry(join(product,'mods'),join(root,'config'))});
+  assert.match(changed.specs().find(t=>t.name==='fixture-one')!.description,/commandSkill metadata/);
+  await changed.execute('load-skill',{name:'fixture-use'});
+  const result=await changed.execute('fixture-one',{});assert.equal(result.ok,false);assert.match(result.error!,/commandSkill metadata/);assert.equal(existsSync(join(root,'imported-fixture-one')),false);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('ordinary offline DemoProvider loads command usage before execution or explicit sandbox capability failure',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'usage-demo-'));try{
+  await mkdir(join(root,'config'));await writeFile(join(root,'config/mods.toml'),'[mods]\nload-skill=true\nrun-command=true\n');
+  const tools=new Tools({skills:new Skills(join(root,'skills'),'unused'),cwd:root});
+  const {DemoProvider}=await import('../../app/providers/demo.ts');const requested:string[]=[];
+  const agent=new Agent({tools,personality:'Offline demo plumbing only',provider:new DemoProvider(),onEvent:e=>{if(e.type==='tool_requested')requested.push(e.name);}});
+  const reply=await agent.run('Exercise offline demo');assert.deepEqual(requested,['load-skill','run-command']);assert.ok(tools.loaded.has('command-runner-use'));
+  if(process.platform==='linux'&&!existsSync('/usr/bin/bwrap'))assert.match(reply,/Demo stopped: run-command requires bubblewrap/);
+  else assert.match(reply,/Augment command runner works/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

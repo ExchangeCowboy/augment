@@ -86,12 +86,12 @@ export class Tools {
   async requireSkills(names: string[]): Promise<void> {
     await requireUsageSkills(names,{readerEnabled:this.enabled('load-skill'),loaded:this.loaded,load:name=>this.skills.load(name)});
   }
-  usageSkills(name: string): string[] {
-    return usageSkills({name,usageSkill:this.registry.usageSkill(name)},name==='run-command' && this.requiredCommandSkill ? [this.requiredCommandSkill] : []);
+  usageSkills(name: string, args:Arguments={}): string[] {
+    return usageSkills({name,usageSkill:this.registry.usageSkill(name)},this.registry.requiresCommandSkill(name,args) && this.requiredCommandSkill ? [this.requiredCommandSkill] : []);
   }
-  async requireToolUsage(name: string): Promise<void> {
+  async requireToolUsage(name: string, args:Arguments={}): Promise<void> {
     if (!this.enabled(name)) throw Error(`Tool ${name} is disabled by configuration; no operation was executed.`);
-    const names = this.usageSkills(name);
+    const names = this.usageSkills(name,args);
     if (names.length) await this.requireSkills(names);
   }
   specs(): ToolSpec[] {
@@ -99,8 +99,10 @@ export class Tools {
       if (tool.name === 'load-skill') return {...tool, description:tool.description+' '+bootstrapDescription+(this.mods?.statuses().some(mod=>mod.id==='skill-management' && mod.running)?' Load skill-management for creating, saving or updating skills, or guidance on custom-skill use.':'')};
       let guide: string;
       try { guide = usageInstructions(this.usageSkills(tool.name)); }
-      catch { return {...tool,description:tool.description+' Unavailable: author must supply valid usageSkill metadata in tool.json and a directly loadable guide.'}; }
-      return {...tool,description:tool.description+` Required before execution this owner turn: ${guide}. Reload after guide changes; enforced by dispatch.`};
+      catch(error) { return {...tool,description:tool.description+' Unavailable: '+(error instanceof Error?error.message:'Invalid prerequisite metadata; ask the tool author to repair tool.json.')}; }
+      const commandRule=this.registry.commandSkill(tool.name);
+      const extra=this.requiredCommandSkill&&Array.isArray(commandRule) ? ` Additionally required for actions ${commandRule.join(', ')}: ${usageInstructions([this.requiredCommandSkill])}.` : '';
+      return {...tool,description:tool.description+` Required before execution this owner turn: ${guide}. Reload after guide changes; enforced by dispatch.`+extra};
     });
   }
   async execute(name:string,args:Arguments): Promise<ToolResult> {
