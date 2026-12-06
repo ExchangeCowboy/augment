@@ -82,6 +82,10 @@ def build(workspace, output, ledger=None, build_id=None):
                 target = stage / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
+    # Rebuild immutable reset seeds from source, never generated owner identity.
+    defaults = stage / "app/identity-defaults"
+    if defaults.exists(): shutil.rmtree(defaults)
+    shutil.copytree(source / "identity", defaults)
     if metadata:
         (stage / 'app/build-info.json').write_text(json.dumps(metadata, indent=2) + '\n')
     # Ordinary packaging fails before an archive can be promoted. Include actual

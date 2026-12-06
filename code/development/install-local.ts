@@ -18,6 +18,8 @@ await mkdir(stage);
 for (const name of ["app","tools","mods","config","identity","skills"]) {
   await cp(join(source,name),join(stage,name),{recursive:true,filter:packageInputAllowed});
 }
+// Immutable reset seeds come from release source, never an occupied identity.
+await cp(join(source,"identity"),join(stage,"app/identity-defaults"),{recursive:true});
 for (const folder of ["app/logs","app/temp","workspace"]) await mkdir(join(stage,folder),{recursive:true});
 const manifest=JSON.parse(await readFile(join(source,"package.json"),"utf8"));
 manifest.scripts={start:"node cli.ts"};

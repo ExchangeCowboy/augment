@@ -48,11 +48,11 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: {
 } });
 const versionOnly = values.version || positionals[0] === "version" || ((positionals.length === 0 || positionals[0] === "chat") && values.prompt?.trim() === "/version");
 if(!values.help&&!versionOnly&&!process.env.AUGMENT_PREPARE_ONLY&&positionals[0]!=="backup"){
- try{updateAdmission(root);}catch(error){console.error(error instanceof Error?error.message:String(error));process.exit(1);}
+ try{updateAdmission(root);if(process.env.AUGMENT_DATA_DIR)updateAdmission(resolve(process.env.AUGMENT_DATA_DIR));}catch(error){console.error(error instanceof Error?error.message:String(error));process.exit(1);}
 }
 if (versionOnly) {
   console.log(versionIdentity().details);
-} else if (positionals.length > (positionals[0] === "a2a-reconcile" ? 6 : positionals[0] === "daemon" ? 3 : positionals[0] === "dream" ? 3 : ["diagnostics","backup","restore"].includes(positionals[0]) ? 2 : 1) || (positionals.length >= 1 && !["chat", "daemon", "webui", "config", "mods", "diagnostics", "setup", "dream", "voice", "avatar", "serve", "backchatter", "a2a-reconcile", "restart", "uninstall", "backup", "restore"].includes(positionals[0]))) {
+} else if (positionals.length > (positionals[0] === "a2a-reconcile" ? 6 : positionals[0] === "daemon" ? 3 : positionals[0] === "dream" ? 3 : ["diagnostics","backup","restore","reset"].includes(positionals[0]) ? 2 : 1) || (positionals.length >= 1 && !["chat", "daemon", "webui", "config", "mods", "diagnostics", "setup", "dream", "voice", "avatar", "serve", "backchatter", "a2a-reconcile", "restart", "uninstall", "backup", "restore", "reset"].includes(positionals[0]))) {
   console.error(`Unknown command: ${positionals.join(" ")}. Use augment chat or augment --help.`);
   process.exitCode = 1;
 } else if (values.help) {
@@ -68,6 +68,7 @@ augment diagnostics [status | report | recent]
 augment daemon [status | submit "message" | task id]
 augment setup (legacy editor)
 augment restart
+augment reset memory | identity | all
 augment backup [parent-directory]
 augment restore <backup-folder>
 augment uninstall
@@ -78,7 +79,10 @@ augment a2a-reconcile outbound peer messageId taskId "evidence"
 augment a2a-reconcile inbound taskId terminalState "evidence"
 augment backchatter [--follow] [--recent count] [--channel name] [--peer name]
 
-Commands: chat, daemon, webui, voice, config, mods, diagnostics, setup, restart, backup, restore, uninstall, dream, serve, backchatter. Running augment without a command also starts chat.
+Commands: chat, daemon, webui, voice, config, mods, diagnostics, setup, restart, reset, backup, restore, uninstall, dream, serve, backchatter. Running augment without a command also starts chat.
+reset memory clears mainmemory/custom skills/Cortex and learning reviews; WebUI state and metrics stay.
+reset identity restores identity/ only; reset all also clears owned workspace, WebUI state, metrics and A2A/teaching history.
+All resets require direct owner confirmation and idle runtimes; credentials, backups and ALL settings stay.
 backup captures this whole installation, including code/dependencies and all belongings, excluding backup/ and live coordination endpoints. Default parent: backup/.
 restore validates first, asks the owner once (default No), keeps rollback and the backup collection, stops services and requires a fresh chat.
 If Augment is lost, reinstall first, then restore. No OS, service or external provider authentication is backed up.
@@ -88,7 +92,7 @@ No automatic task submission, peer commissioning or model server is started. Con
 uninstall asks once (default No) before removing this recorded installation and its belongings.
 restart restarts running Augment systemd user services on this machine only.
 It does not start stopped services or restart interactive/unmanaged sessions; close and reopen those.
-webui serves native password-protected browser chat on the private LAN at port 9007.
+webui serves native browser chat on the private LAN at port 9007; login is configurable (off for new installs).
 config/webui.toml selects the private bind and exact allowed host authorities.
 Configured daemon/serve services and explicit webui start the browser listener; webui = false disables it.
 Terminal chat (including prompt and demo) never loads the WebUI listener.
@@ -109,6 +113,11 @@ Every model-facing tool requires its mapped usage guide this turn; load-skill is
 --require-command-skill is retained for compatibility; command-runner-use is always required.
 Every launch starts an empty conversation. --session labels a new transcript; it does not resume one.
 Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
+} else if(positionals[0]==="reset"){
+ try{
+  if(Object.entries(values).some(([key,value])=>key!=="help"&&value!==false&&value!==undefined))throw Error("augment reset accepts only memory, identity or all; no confirmation bypass.");
+  const {resetCommand}=await import("./reset.ts");await resetCommand(root,positionals[1]);
+ }catch(error){console.error(error instanceof Error?error.message:String(error));process.exitCode=1;}
 } else if (positionals[0] === "uninstall") {
   try {
     if (Object.entries(values).some(([key, value]) => key !== "help" && value !== false && value !== undefined)) throw new Error("augment uninstall does not accept options.");
