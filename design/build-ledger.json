@@ -352,6 +352,14 @@
       "stage": "",
       "sourceCommit": "7cfb8291c51ca72e01fbfb07dd1b274250e2479a",
       "sourceInputsSha256": "5a6446951720d94aae96b572760eb7c4fa938b6ea5be3410a9c9a61fe3bca883"
+    },
+    {
+      "schema": 1,
+      "build": 45,
+      "marketingVersion": "v1",
+      "stage": "",
+      "sourceCommit": "390ef1f2c4fe5d781e40fc9fb3a2ef40458dffb5",
+      "sourceInputsSha256": "32a3d90d4ddb634927b784734382e0f38535ed7aac5a08bdea046b542bf4c0d0"
     }
   ],
   "abandonedReservations": [
