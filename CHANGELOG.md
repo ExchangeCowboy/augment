@@ -2,7 +2,15 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
-## Build 46 — Linux preview
+## Build 47 — Linux preview
+
+- Carries forward the selected reset, fresh-default, Activity, review-diagnostic and vault changes prepared in withheld Build46.
+- Corrects remote result composition after teach/delete: a denied confirmation after a successful mutation reports typed uncertainty, never false no-effect certainty. Pre-effect denials remain not_applied; verified success and no-automatic-replay behavior remain.
+- Deterministic synthetic before/after-effect regressions and affected Original/Lite compatibility checks; unchanged reset/browser/default/private-form evidence reused. No permission changes or owner infrastructure tests.
+
+## Build 46 — withheld, not released
+
+- Withheld because a successful remote vault write followed by confirmation denial could falsely report not_applied. Its immutable reservation and candidate are retained unchanged; Build47 uses corrected inputs.
 
 - Adds confirmed memory/identity/all resets, idle admission, SQLite-companion cleanup and release-stock identity restoration. All retains credentials/backups/settings while clearing owned workspace, WebUI state/metrics and A2A/teaching history; memory keeps WebUI state/metrics. No symlink traversal or owner termination.
 - Defaults fresh WebUI login off and Load Skill on, preserving existing security and explicit reader choices on updates.

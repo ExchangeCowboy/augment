@@ -17,6 +17,9 @@ Existing SSH/HTTP status, revision, host-pin and private-process-input diagnosti
 remain available. Arbitrary exceptions are not copied into model-visible errors.
 `not_applied` is used only at known pre-effect boundaries; an uncertain save/remote
 operation remains `unknown`, requiring inspection rather than automatic replay.
+A management denial during confirmation after a successful remote write retains
+its typed reason but reports the aggregate outcome as `unknown`: denial of the
+readback does not prove the preceding change was not applied.
 No browser credential-entry feature or permission changes are added.
 
 ## Owner setup

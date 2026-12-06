@@ -30,7 +30,7 @@ export async function remote(tools:Tools,peer:string,action:'list'|'get'|'teach'
   const response=await fetch(new URL('password-vault',base),{method:'POST',headers:{authorization:'Bearer '+token,'a2a-version':'1.0','content-type':'application/json'},redirect:'error',signal:AbortSignal.timeout(10000),body:JSON.stringify({version:1,sealed:seal(k,{input,challenge},aad)})});
   const envelope=await boundedJSON(response),out=unseal(k,envelope.sealed,aad+':response');if(envelope.version!==1||out.request!==digest(input)||out.challenge!==challenge)throw vaultError();if(out.result?.ok===false&&out.result?.data?.code==='REMOTE_MANAGEMENT_NOT_AUTHORIZED'&&out.result?.data?.outcome==='not_applied')throw new VaultDiagnostic('REMOTE_MANAGEMENT_NOT_AUTHORIZED');return out.result;
  }
- const common={sender:c.agent_id,recipient:peer};const v=new Vault(tools.root);
+ const common={sender:c.agent_id,recipient:peer};const v=new Vault(tools.root);let confirmationStarted=false;
  try {
   const cardResponse=await fetch(new URL('.well-known/agent-card.json',base),{redirect:'error',signal:AbortSignal.timeout(10000)});
   const card=await boundedJSON(cardResponse);
@@ -49,8 +49,11 @@ export async function remote(tools:Tools,peer:string,action:'list'|'get'|'teach'
    if(source&&v.get(source.id)?.revision!==source.revision)throw vaultError();
    return {...common,action,id:target,operation,expected:action==='delete'?expected:current.revision,...(source?{source_id:source.id,source_revision:source.revision,credential:v.use(source.id,x=>x)}:{})};
   });
-  const result=await request(input),readback=await request(query);
+  const result=await request(input);
+  // A denial of the later readback says nothing about the preceding write's effects.
+  confirmationStarted=true;
+  const readback=await request(query);
   if(action==='delete'){if(readback.entry!==null)throw vaultError();return {id:target,deleted:true,verified:true};}
   if(!result.entry||JSON.stringify(result.entry)!==JSON.stringify(readback.entry))throw vaultError();return {entry:readback.entry,verified:true};
- }catch(error){if(error instanceof VaultDiagnostic)throw error;throw vaultError();}finally{v.close();k.fill(0);}
+ }catch(error){if(error instanceof VaultDiagnostic)throw confirmationStarted?new VaultDiagnostic(error.code,'unknown'):error;throw vaultError();}finally{v.close();k.fill(0);}
 }

@@ -5,9 +5,10 @@ const messages:Record<VaultReason,string>={
  CANCELLED:'Private password entry cancelled; nothing saved.',
  REMOTE_MANAGEMENT_NOT_AUTHORIZED:'The authenticated receiving agent does not authorize this remote-management operation. Ask its owner to review the existing management policy; do not change permissions or retry automatically.',
 };
-/** Only known pre-effect boundaries may construct this error. Never wrap arbitrary I/O. */
+/** Known classified boundary; preserve the aggregate operation outcome across later requests. */
 export class VaultDiagnostic extends Error{
  readonly code:VaultReason;
- constructor(code:VaultReason){super(messages[code]);this.code=code;}
+ readonly outcome:'not_applied'|'unknown';
+ constructor(code:VaultReason,outcome:'not_applied'|'unknown'='not_applied'){super(messages[code]+(outcome==='unknown'?' The change may have applied, but confirmation failed. Inspect recipient state before retrying; do not replay automatically.':''));this.code=code;this.outcome=outcome;}
 }
-export function diagnosticResult(error:unknown){return error instanceof VaultDiagnostic?{ok:false as const,data:{code:error.code,outcome:'not_applied'},error:error.message}:undefined;}
+export function diagnosticResult(error:unknown){return error instanceof VaultDiagnostic?{ok:false as const,data:{code:error.code,outcome:error.outcome},error:error.message}:undefined;}
