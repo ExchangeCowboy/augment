@@ -105,7 +105,9 @@ export class ModRegistry{
   }
   const main=join(configDirectory,"augment.toml");
   if(existsSync(main)){regular(main,"main settings");const value=parse(readFileSync(main,"utf8"));if(object(value.tools))for(const candidate of [name,legacyToolNames[name]])if(typeof value.tools[candidate]==="boolean"){known=true;if(value.tools[candidate]===false)enabled=false;}}
-  return known&&enabled;
+  // The bootstrap reader defaults on only when there is no saved choice.
+  // Legacy per-tool/main-config false still wins; other mods retain their defaults.
+  return known?enabled:id==="load-skill";
  }
  /** Running packages stay frozen; declarative component availability rereads durable owner state. */
  available(id:string):boolean{

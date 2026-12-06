@@ -15,10 +15,18 @@ export async function dataDirectory(productRoot: string, override = process.env.
 
 /** Create missing defaults only. Never reset identity, memories or workspace. */
 export async function initializeData(productRoot: string, root: string): Promise<void> {
+  // Absence used to mean login required. Do not turn an existing installation
+  // into a no-login one merely because its optional network file is missing.
+  const existing=await Promise.all(['config/augment.toml','config/webui-auth','.augment-installation.json'].map(async name=>{
+    try{await lstat(join(root,name));return true;}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return false;throw error;}
+  }));
   for (const name of ["app/logs","app/temp","identity","config","skills","workspace"]) {
     const target=join(root,name);
     await mkdir(target,{recursive:true});
     if ((await lstat(target)).isSymbolicLink()) throw new Error(`Installation directory must not be a symlink: ${name}.`);
+  }
+  if(existing.some(Boolean)&&resolve(productRoot)!==resolve(root)){
+    await writeFile(join(root,'config/webui.toml'),'# Retain historical login requirement on update.\nrequire_password = true\n',{flag:'wx',mode:0o600}).catch(error=>{if(error.code!=='EEXIST')throw error;});
   }
   for (const folder of ["identity","config"]) {
     let files;

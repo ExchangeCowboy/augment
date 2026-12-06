@@ -1,5 +1,8 @@
 # Private LAN interface selected from the default route. No wildcard/public bind.
 bind = "auto"
+# New installations do not require login. Existing installations retain their
+# saved choice; older files without this setting continue to require login.
+require_password = false
 # Exact lowercase authorities INCLUDING port; bound IP:port is always included.
 # Example: set ["peer-a:9007"] for a private host named peer-a.
 allowed_hosts = []

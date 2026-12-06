@@ -48,7 +48,9 @@ loop. Terminal launch does not start this listener.
 
 ## Authentication and shutdown
 
-Login is required by default. Admin's **Require Login Password For WebUI** switch
+Login is disabled by default for new installations. Updates preserve explicit
+choices and the historical login requirement when an old file or setting is
+absent. Admin's **Require Login Password For WebUI** switch
 writes the single `require_password` boolean in `config/webui.toml`; direct config
 edits use the same authority. When false, both conversation and Admin routes are
 available without sign-in to anyone who can reach the private listener. There is

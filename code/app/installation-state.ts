@@ -42,6 +42,12 @@ export async function preserveInstallation(installed:string,stage:string):Promis
     await mkdir(join(stage,"config"),{recursive:true});
     for (const file of await readdir(join(installed,"config"))) if (file.endsWith(".toml")) await cp(join(installed,"config",file),join(stage,"config",file));
   }
+  // A missing optional network file historically required authentication too.
+  // Preserve that effective setting rather than inheriting the new-install default.
+  if(!await exists(join(installed,'config/webui.toml'))){
+    await mkdir(join(stage,'config'),{recursive:true});
+    await writeFile(join(stage,'config/webui.toml'),'# Retain historical login requirement on update.\nrequire_password = true\n',{mode:0o600});
+  }
   // Keep custom tool folders and generated tool-owned state; new shipped code wins
   // when it already occupies a path. This does not override a refreshed manifest.
   if (await exists(join(installed,"tools"))) await cp(join(installed,"tools"),join(stage,"tools"),{recursive:true,force:false,errorOnExist:false});

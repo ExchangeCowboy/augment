@@ -351,6 +351,12 @@ def update(root, incoming):
                     if name not in guide_hashes or hashlib.sha256(target.read_bytes()).hexdigest() != guide_hashes[name]:
                         continue
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if name == 'config/webui.toml' and not target.exists():
+                    # Omission used to require login; only fresh installs get
+                    # the new no-login stock default. Existing files win above.
+                    target.write_text('# Retain historical login requirement on update.\nrequire_password = true\n')
+                    target.chmod(0o600)
+                    continue
                 shutil.copy2(incoming / name, target)
             shutil.copy2(incoming / SHIPPED, safe_target(stage, SHIPPED))
             env = dict(os.environ, AUGMENT_PREPARE_ONLY='1', AUGMENT_INSTALL_WORKER='1')

@@ -64,6 +64,17 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(list(self.home.glob('.augment-update-*')))
         u.ownership(self.root)
 
+    def test_absent_network_config_does_not_disable_login_on_update(self):
+        path = 'config/webui.toml'
+        content = b'require_password = false\n'
+        (self.incoming / path).write_bytes(content)
+        entries = json.loads((self.incoming / u.SHIPPED).read_text())
+        entries.append(dict(path=path, sha256=u.hashlib.sha256(content).hexdigest()))
+        (self.incoming / u.SHIPPED).write_text(json.dumps(entries))
+        u.update(self.root, self.incoming)
+        import tomllib
+        self.assertTrue(tomllib.loads((self.root / path).read_text())['require_password'])
+
     def test_dependency_failure_retains_old_root(self):
         self.runner.side_effect = OSError('dependency failure')
         with self.assertRaises(OSError): u.update(self.root, self.incoming)
