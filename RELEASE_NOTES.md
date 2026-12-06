@@ -1,12 +1,13 @@
-# Augment v1 · Build 45 — focused Cortex tools
+# Augment v1 · Build 46 — scoped resets and quieter chat
 
 Linux preview.
 
-- Replaces the combined Cortex action interface with cortex-create, cortex-search, cortex-read and cortex-update. Each advertises only its own operation fields and requires its individually mapped usage guide in the current owner turn.
-- Reuses the existing reference store, including revision-checked exact updates, hidden revision history, bounded search/read continuation, containment/access checks and create refusal on existing paths. Existing Cortex enablement and automatic-reference choices remain in force.
-- Retires the obsolete stock combined registration/guide through the existing install migrations. Edited combined guidance is retained as an inert adjacent document; custom neighboring files and owner configuration remain intact.
-- Clarifies that ordinary run-command calls omit private_input; saved-vault password stdin remains available when needed, with existing binding and security requirements unchanged.
+- Adds direct-owner `augment reset memory`, `augment reset identity` and `augment reset all`, with explicit scope confirmation and idle-runtime admission. Memory clears mainmemory, custom skills, Cortex and pending learning reviews; identity restores release defaults. All also removes owned workspace files, WebUI conversation/draft/media/activity, metrics and A2A/teaching history. Credentials, backups and all settings—including configured name/location/onboarding and UI preferences—remain. Memory deliberately retains WebUI state and metrics. Resets refuse external workspace roots/mounts and do not follow symlinks or terminate owners.
+- Disables WebUI login by default for new installations and enables Load Skill by default. Updates retain existing login security and explicit disabled reader choices.
+- Moves tool-use records and skill-created/updated notices into Activity instead of the main conversation. Activity-only updates do not rebuild chat or change its reading/follow position; notices remain inspectable across reconnect/restart without eviction replay.
+- Reports safe actionable background skill-review failures in Activity: failing stage, curated cause/status, recovery action and pending disposition. Verified partial saves remain visible; cancellation and normal idle deferral are not failures.
+- Gives both vault interfaces specific argument/private-terminal/cancellation diagnostics, and carries authenticated receiving-policy management denials through the encrypted channel. Existing SSH/HTTP/revision/private-input details and uncertain-outcome safeguards remain. No browser credential-entry feature or permission changes.
 
-Verification scope: focused Linux isolated offline dispatch, schema conversion, skill gates, access and installation-migration fixtures. This interface simplification is not a proven diagnosis of earlier model failures or live-model acceptance. No memory-counter repair, model-specific launch configuration or unrelated tool redesign. Existing installer/release authenticity and platform qualification limits are unchanged.
+Verification scope: focused Linux synthetic-root CLI/admission/SQLite-sidecar checks; actual private-entry PTYs and synthetic authenticated vault/SSH/HTTP flows; offline native WebUI desktop/mobile layout and event persistence. No owner guest reset, live-model reliability claim, skill-usage telemetry or unrelated backlog work. Existing installer/release authenticity and platform qualification limits remain.
 
 Apache License 2.0; see NOTICE for attribution.

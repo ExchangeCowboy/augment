@@ -2,6 +2,14 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 46 — Linux preview
+
+- Adds confirmed memory/identity/all resets, idle admission, SQLite-companion cleanup and release-stock identity restoration. All retains credentials/backups/settings while clearing owned workspace, WebUI state/metrics and A2A/teaching history; memory keeps WebUI state/metrics. No symlink traversal or owner termination.
+- Defaults fresh WebUI login off and Load Skill on, preserving existing security and explicit reader choices on updates.
+- Moves tool/skill notices to durable Activity without consuming chat space or disturbing reading/bottom-follow. Reports actionable safe review failures and preserves partial-save/pending evidence truth.
+- Classifies vault argument/private-entry/cancellation and authenticated receiving-policy denials at their actual boundaries; preserves existing consumer diagnostics and unknown outcomes. No telemetry, browser credential entry or permissions redesign.
+- Focused Linux isolated/offline CLI, SQLite, PTY, vault transport and real browser checks; no owner guest reset or live-model acceptance claim.
+
 ## Build 45 — Linux preview
 
 - Splits Cortex into four focused tools and four individually mapped usage guides, with operation-only schemas and no action selector.

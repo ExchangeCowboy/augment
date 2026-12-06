@@ -2,10 +2,11 @@
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
-import {initializeData} from '../../app/paths.ts';
-import {loadConfig} from '../../app/config.ts';
-import {startWebUI} from '../../app/webui/server.ts';
-const stock=resolve(import.meta.dirname,'../..');
+import {pathToFileURL} from 'node:url';
+const stock=resolve(process.env.AUGMENT_BROWSER_PRODUCT??resolve(import.meta.dirname,'../..'));
+const {initializeData}=await import(pathToFileURL(join(stock,'app/paths.ts')).href);
+const {loadConfig}=await import(pathToFileURL(join(stock,'app/config.ts')).href);
+const {startWebUI}=await import(pathToFileURL(join(stock,'app/webui/server.ts')).href);
 const root=await mkdtemp(join(tmpdir(),'augment-activity-browser-'));
 await initializeData(stock,root);
 await writeFile(join(root,'config/webui.toml'),'bind="127.0.0.1"\nrequire_password=false\n');
@@ -14,8 +15,8 @@ await writeFile(join(root,'config/augment.toml'),'webui=true\n[access]\nlevel=5\
 let round=0;
 const server=await startWebUI({root:stock,dataRoot:root,port:0,config:await loadConfig(join(root,'config/augment.toml')),providerFactory:()=>{
  let step=0;const serial=round++;
- return {async next(input){
-  const query=input.history.findLast(e=>e.role==='user')?.content??'';
+ return {async next(input:any){
+  const query=input.history.findLast((e:any)=>e.role==='user')?.content??'';
   if(!query.includes('events'))return {kind:'reply',message:Array.from({length:45},(_,i)=>`Paragraph ${i}: ordinary synthetic conversation content for reading-position acceptance. This is an offline fixture, not a model response.`).join('\n\n')};
   await new Promise(r=>setTimeout(r,180));
   const n=step++;
