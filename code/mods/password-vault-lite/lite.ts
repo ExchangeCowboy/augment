@@ -3,6 +3,7 @@ import {isIP} from 'node:net';
 import type {Tools} from '../../app/tools.ts';
 import type {Arguments,ToolSpec,ToolResult} from '../../app/types.ts';
 import {argumentIssues,argumentFeedback} from '../../app/tool-validation.ts';
+import {diagnosticResult} from '../password-vault/diagnostics.ts';
 import {Vault} from '../password-vault/store.ts';
 const reference=(e:{id:string;revision:number})=>({id:e.id,revision:e.revision});
 export async function executeLite(tools:Tools,name:string,args:Arguments):Promise<ToolResult>{
@@ -57,5 +58,5 @@ export async function executeLite(tools:Tools,name:string,args:Arguments):Promis
   const ok=data.status==='reset_completed'||data.status==='completed'&&data.exitCode===0;
   const outcome=data.status==='reset_completed'||data.status==='completed'?'applied':['host_mismatch','reset_stale','reset_cancelled','owner_confirmation_required'].includes(data.status)?'not_applied':'unknown';
   return {ok,data:{...data,outcome,...(data.status==='reset_completed'?{verified:true}:{})},...(!ok?{error:'SSH status: '+data.status+'. '+(outcome==='unknown'?'Effects uncertain; inspect remote state, do not replay. ':outcome==='not_applied'?'This call made no change. Inspect returned status and existing access/skill/host-pin settings before correcting. ':'The command ran; inspect its exit status and output before any new operation. ')+'Correct syntax: '+JSON.stringify(spec.parameters)+'. '+spec.description}:{})};
- }catch(error){if((error as any)?.code==='PRIVATE_INPUT_REJECTED')return fail('PRIVATE_INPUT_REJECTED','Private input reference, destination, revision or channel rejected before process launch.');return fail('VAULT_UNAVAILABLE','Vault or credential consumer rejected/unavailable; no secret was returned.',mutationStarted?'unknown':'not_applied');}finally{vault?.close();}
+ }catch(error){const known=diagnosticResult(error);if(known)return known;if((error as any)?.code==='PRIVATE_INPUT_REJECTED')return fail('PRIVATE_INPUT_REJECTED','Private input reference, destination, revision or channel rejected before process launch.');return fail('VAULT_UNAVAILABLE','Vault or credential consumer rejected/unavailable; no secret was returned.',mutationStarted?'unknown':'not_applied');}finally{vault?.close();}
 }

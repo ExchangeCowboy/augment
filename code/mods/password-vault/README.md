@@ -2,6 +2,23 @@
 
 Optional per-agent credential wallet. New installations and existing installations with no saved choice leave this mod **off**. It is not a personal password manager or a Vaultwarden client. Nothing enables or configures actual peers automatically.
 
+## Safe failure diagnostics
+
+Both vault interfaces return stable reason codes with a safe next action:
+`INVALID_ARGUMENTS` names the malformed field without echoing its value;
+`PRIVATE_ENTRY_UNAVAILABLE` means the local session cannot open/setup a usable
+controlling-terminal private form; `CANCELLED` means private entry was cancelled
+before saving. `REMOTE_MANAGEMENT_NOT_AUTHORIZED` comes only from the authenticated
+receiving policy, is carried in the bound encrypted response, and is not inferred
+from HTTP authentication/network errors or an empty local managers list. An empty
+managers list does not disable local private entry.
+
+Existing SSH/HTTP status, revision, host-pin and private-process-input diagnostics
+remain available. Arbitrary exceptions are not copied into model-visible errors.
+`not_applied` is used only at known pre-effect boundaries; an uncertain save/remote
+operation remains `unknown`, requiring inspection rather than automatic replay.
+No browser credential-entry feature or permission changes are added.
+
 ## Owner setup
 
 Enable `password-vault` in `augment mods`, save, and reopen Augment. Tool settings seed only when the enabled package is registered. `config/password-vault.toml` contains:

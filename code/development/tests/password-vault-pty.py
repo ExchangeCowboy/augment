@@ -14,8 +14,17 @@ class Provider(http.server.BaseHTTPRequestHandler):
   body=json.loads(self.rfile.read(int(self.headers['Content-Length'])));calls.append(body)
   messages=json.loads(body['messages'][0]['content'].rsplit('## Current conversation\n\n',1)[1])
   # Actions are scripted plumbing, not live-model independent behavior.
-  if len(calls)%2:
-   n=(len(calls)+1)//2
+  last=max(i for i,m in enumerate(messages) if m['role']=='user');current=messages[last+1:]
+  loaded=any(m['role']=='tool' and '"name":"load-skill"' in m['content'].replace(' ','') for m in current)
+  outcome=None
+  for m in reversed(current):
+   try:
+    value=json.loads(m['content'])
+    if m['role']=='tool' and value.get('name')=='password-vault':outcome=value;break
+   except (ValueError,TypeError,AttributeError):pass
+  if not loaded:action={'kind':'tool','tool':'load-skill','arguments':{'name':'password-vault-use'}}
+  elif outcome is None:
+   n=sum(m['role']=='user' for m in messages)
    args={'action':'add','title':'Local synthetic account','target':'https://example.invalid/login'}
    if n==2:args={'action':'update','id':entry['id'],'revision':entry['revision']}
    branches=body['response_format']['json_schema']['schema']['properties']['action']['anyOf']
@@ -23,22 +32,16 @@ class Provider(http.server.BaseHTTPRequestHandler):
    args={k:args.get(k) for k in branch['properties']['arguments']['properties']}
    action={'kind':'tool','tool':'password-vault','arguments':args}
   else:
-   # Last result is wrapped by the real Agent, and is also visible in provider input.
-   for m in reversed(messages):
-    try:
-     parsed=json.loads(m['content'])
-     if parsed.get('name')=='password-vault':
-      if parsed.get('ok'):entry=parsed['data']['entry']
-      states.append(parsed);break
-    except (ValueError,TypeError,AttributeError):pass
-   action={'kind':'reply','message':'PRIVATE-FLOW-COMPLETE-'+str(len(calls)//2)}
+   if outcome.get('ok'):entry=outcome['data']['entry']
+   states.append(outcome)
+   action={'kind':'reply','message':'PRIVATE-FLOW-COMPLETE-'+str(len(states))}
   payload=json.dumps({'choices':[{'finish_reason':'stop','message':{'content':json.dumps({'action':action})}}]}).encode()
   self.send_response(200);self.send_header('Content-Length',str(len(payload)));self.end_headers();self.wfile.write(payload)
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Provider);threading.Thread(target=server.serve_forever,daemon=True).start()
-(ROOT/'config/augment.toml').write_text(f'[onboarding]\nfirst_run=false\n[provider]\ntype="openai-compatible"\nbase_url="http://127.0.0.1:{server.server_port}/v1"\nmodel="offline-vault-fixture"\n[access]\nlevel=3\n')
+(ROOT/'config/augment.toml').write_text(f'[skill_learning]\nbackground=false\nforeground=false\n[onboarding]\nfirst_run=false\n[provider]\ntype="openai-compatible"\nbase_url="http://127.0.0.1:{server.server_port}/v1"\nmodel="offline-vault-fixture"\n[access]\nlevel=3\n')
 import re
 ids=[re.search(r'^Id\s*=\s*"([^"]+)"',p.read_text(),re.M)[1] for p in (PRODUCT/'mods').glob('*/mod.toml')]
-(ROOT/'config/mods.toml').write_text('[mods]\n'+''.join(f'{i}={str(i in ["password-vault","remember","diagnostics"]).lower()}\n' for i in ids))
+(ROOT/'config/mods.toml').write_text('[mods]\n'+''.join(f'{i}={str(i in ["password-vault","remember","diagnostics","load-skill"]).lower()}\n' for i in ids))
 master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,90,0,0));before=termios.tcgetattr(slave)
 def controlling():
  os.setsid();fcntl.ioctl(slave,termios.TIOCSCTTY,0)
@@ -100,7 +103,7 @@ try:
    if p.is_file():assert value.encode() not in p.read_bytes(),str(p)
  checks.append('passwords absent from actual provider input, chat SQLite, diagnostics and terminal capture')
  assert (ROOT/'memory/mainmemory.db').exists();assert list((ROOT/'data/diagnostics/runs').glob('*.jsonl'))
- assert len(calls)==6 and len(states)==3;checks.append('six real offline provider calls; three durable tool outcomes')
+ assert len(calls)==9 and len(states)==3;checks.append('nine real offline provider calls including three required usage loads; three durable vault outcomes')
  (RESULTS/'provider-requests.json').write_text(json.dumps(calls,indent=2)+'\n')
  (RESULTS/'result.json').write_text(json.dumps({'product':str(PRODUCT),'root':str(ROOT),'passed':len(checks),'checks':checks,'provider_calls':len(calls),'final_entry':entry,'outcomes':states,'synthetic':True},indent=2)+'\n')
  print(json.dumps({'passed':len(checks),'checks':checks}))

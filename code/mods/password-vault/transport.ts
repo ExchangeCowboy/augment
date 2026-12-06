@@ -3,6 +3,7 @@ import type {Tools} from '../../app/tools.ts';
 import {Vault,seal,unseal,vaultError,digest,copiedID} from './store.ts';
 import {parseA2AConfig,approvedUrl} from '../a2a/tools/a2a/config.ts';
 import {stringify} from '../../app/dependencies/toml.ts';
+import {VaultDiagnostic,diagnosticResult} from './diagnostics.ts';
 export const EXTENSION='urn:augment:password-vault:1';
 function key(token:string){if(!token||token.length<12)throw vaultError();return Buffer.from(hkdfSync('sha256',token,'augment-password-vault-v1','authenticated-runtime-transfer',32));}
 function binding(sender:string,recipient:string){return JSON.stringify([EXTENSION,sender,recipient]);}
@@ -19,7 +20,7 @@ export async function receive(tools:Tools,peer:string,body:string,environment:No
  const aad=binding(peer,c.agent_id);const envelope=JSON.parse(body);if(envelope.version!==1||typeof envelope.sealed!=='string')throw vaultError();
  const decoded=unseal(k,envelope.sealed,aad),input=decoded.input,settings=tools.toolConfig('password-vault'),managers=settings.managers;
  if(!Array.isArray(managers)||!managers.every(x=>typeof x==='string'&&Object.hasOwn(c.peers,x)))throw vaultError();
- const v=new Vault(tools.root);try{const result=v.receive(peer,c.agent_id,input,managers.includes(peer));return {version:1,sealed:seal(k,{request:digest(input),challenge:decoded.challenge,result},aad+':response')};}finally{v.close();k.fill(0);}
+ const v=new Vault(tools.root);try{let result:unknown;try{result=v.receive(peer,c.agent_id,input,managers.includes(peer));}catch(error){const denied=diagnosticResult(error);if(!denied||denied.data.code!=='REMOTE_MANAGEMENT_NOT_AUTHORIZED')throw error;result=denied;}return {version:1,sealed:seal(k,{request:digest(input),challenge:decoded.challenge,result},aad+':response')};}finally{v.close();k.fill(0);}
 }
 /** Authenticated encrypted side channel. Never sends credential material via tasks or observers. */
 export async function remote(tools:Tools,peer:string,action:'list'|'get'|'teach'|'delete',id?:string,sourceID?:string,environment:NodeJS.ProcessEnv=process.env,expected?:number){
@@ -27,7 +28,7 @@ export async function remote(tools:Tools,peer:string,action:'list'|'get'|'teach'
  async function request(input:any){
   const challenge=randomUUID();
   const response=await fetch(new URL('password-vault',base),{method:'POST',headers:{authorization:'Bearer '+token,'a2a-version':'1.0','content-type':'application/json'},redirect:'error',signal:AbortSignal.timeout(10000),body:JSON.stringify({version:1,sealed:seal(k,{input,challenge},aad)})});
-  const envelope=await boundedJSON(response),out=unseal(k,envelope.sealed,aad+':response');if(envelope.version!==1||out.request!==digest(input)||out.challenge!==challenge)throw vaultError();return out.result;
+  const envelope=await boundedJSON(response),out=unseal(k,envelope.sealed,aad+':response');if(envelope.version!==1||out.request!==digest(input)||out.challenge!==challenge)throw vaultError();if(out.result?.ok===false&&out.result?.data?.code==='REMOTE_MANAGEMENT_NOT_AUTHORIZED'&&out.result?.data?.outcome==='not_applied')throw new VaultDiagnostic('REMOTE_MANAGEMENT_NOT_AUTHORIZED');return out.result;
  }
  const common={sender:c.agent_id,recipient:peer};const v=new Vault(tools.root);
  try {
@@ -51,5 +52,5 @@ export async function remote(tools:Tools,peer:string,action:'list'|'get'|'teach'
   const result=await request(input),readback=await request(query);
   if(action==='delete'){if(readback.entry!==null)throw vaultError();return {id:target,deleted:true,verified:true};}
   if(!result.entry||JSON.stringify(result.entry)!==JSON.stringify(readback.entry))throw vaultError();return {entry:readback.entry,verified:true};
- }catch{throw vaultError();}finally{v.close();k.fill(0);}
+ }catch(error){if(error instanceof VaultDiagnostic)throw error;throw vaultError();}finally{v.close();k.fill(0);}
 }

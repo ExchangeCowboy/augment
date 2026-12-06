@@ -26,7 +26,7 @@ const peerResults:any[]=[];
 function fixture(id='Teacher',peer='Student',managers:string[]=[],enabled=true){
  const root=mkdtempSync(join(process.env.TMPDIR!,'augment-password-vault-'));roots.push(root);
  for(const d of ['config','skills','workspace','memory','identity'])mkdirSync(join(root,d),{recursive:true});
- writeFileSync(join(root,'config/mods.toml'),stringify({mods:{a2a:enabled,'password-vault':enabled}}));
+ writeFileSync(join(root,'config/mods.toml'),stringify({mods:{a2a:enabled,'password-vault':enabled,'load-skill':true}}));
  writeFileSync(join(root,'config/augment.toml'),'[access]\nlevel = 3\n');
  writeFileSync(join(root,'config/password-vault.toml'),stringify({enabled:true,managers}));
  const config={enabled:true,inbound_enabled:true,backchatter_enabled:true,agent_id:id,bind_host:'127.0.0.1',bind_port:9900,incoming_policy:'isolated_while_interactive',max_workers:1,peers:{[peer]:{agent_id:peer,url:'http://127.0.0.1:9999/',protocol_version:'1.0',credential_env:id==='Teacher'?'AUGMENT_A2A_T_S':'AUGMENT_A2A_S_T',inbound_credential_env:id==='Teacher'?'AUGMENT_A2A_S_T':'AUGMENT_A2A_T_S',channels:['vault-test-channel']}},channels:{'vault-test-channel':{members:[id,peer]}}};
@@ -55,7 +55,7 @@ test('encrypted persistence, masked public metadata, local CRUD revisions and to
 });
 
 test('ordinary tool path: list/query/get/delete, private entry unavailable, injected password refused',async()=>{
- const f=fixture(),v=new Vault(f.root),e=v.save(cred());v.close();const t=runtimeTools(f.root,product);
+ const f=fixture(),v=new Vault(f.root),e=v.save(cred());v.close();const t=runtimeTools(f.root,product);await t.execute('load-skill',{name:'password-vault-use'});
  for(const args of [{action:'list'},{action:'get',id:e.id},{action:'query',query:'Synthetic'}]){const r=await t.execute('password-vault',args);assert.equal(r.ok,true);assert.equal(JSON.stringify(r).includes(secret),false);}
  assert.equal((await t.execute('password-vault',{action:'add',title:'test',target:'test'})).ok,false);
  assert.equal((await t.execute('password-vault',{action:'update',id:e.id,revision:1,password:secret})).ok,false);
@@ -69,7 +69,7 @@ test('actual HTTP Basic and form login; reflected/encoded passwords, headers and
  await new Promise<void>(r=>service.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+(service.address() as any).port;
  try{
   const a=v.save({...cred(),target:url+'/basic'}),b=v.save({...cred(),target:url+'/form'});
-  const tools=runtimeTools(f.root,product);const first=await tools.execute('password-vault',{action:'http-basic',id:a.id}),second=await tools.execute('password-vault',{action:'http-form',id:b.id});
+  const tools=runtimeTools(f.root,product);await tools.execute('load-skill',{name:'password-vault-use'});const first=await tools.execute('password-vault',{action:'http-basic',id:a.id}),second=await tools.execute('password-vault',{action:'http-form',id:b.id});
   assert.equal((first.data as any).status,200);assert.equal((second.data as any).status,302);assert.equal(basic,1);assert.equal(form,1);
   for(const n of [secret,Buffer.from(secret).toString('base64')])assert.equal(JSON.stringify([first,second]).includes(n),false);
   const bad=v.save({...cred(),target:'http://example.invalid/'+secret});await assert.rejects(httpUse(v,bad.id,'basic'),(e:any)=>!e.message.includes(secret));
@@ -113,7 +113,7 @@ test('two isolated runtime processes: negotiated teach/update, metadata manageme
  for(const f of [teacher,student])writeFileSync(join(f.root,'config/a2a.toml'),stringify(f.config));
  const t=runtimeTools(teacher.root,product),s=runtimeTools(student.root,product),v=new Vault(teacher.root),source=v.save({... (privateCredential??cred()),target:loginURL});v.close();
  const receipts:any[]=[];
- async function native(tools:any,args:any){const keys=['AUGMENT_A2A_T_S','AUGMENT_A2A_S_T'],before=keys.map(k=>process.env[k]);keys.forEach(k=>process.env[k]=(env as any)[k]);try{const r=await tools.execute('password-vault',args);assert.equal(r.ok,true,JSON.stringify(r));receipts.push(r);return r.data;}finally{keys.forEach((k,i)=>before[i]===undefined?delete process.env[k]:process.env[k]=before[i]);}}
+ async function native(tools:any,args:any){const keys=['AUGMENT_A2A_T_S','AUGMENT_A2A_S_T'],before=keys.map(k=>process.env[k]);keys.forEach(k=>process.env[k]=(env as any)[k]);try{await tools.execute('load-skill',{name:'password-vault-use'});const r=await tools.execute('password-vault',args);assert.equal(r.ok,true,JSON.stringify(r));receipts.push(r);return r.data;}finally{keys.forEach((k,i)=>before[i]===undefined?delete process.env[k]:process.env[k]=before[i]);}}
  try{
   const noAuth=await fetch(b.url+'password-vault',{method:'POST',body:'{}'});assert.equal(noAuth.status,401);
   const wrongAuth=await fetch(b.url+'password-vault',{method:'POST',headers:{authorization:'Bearer wrong-synthetic-token'},body:'{}'});assert.equal(wrongAuth.status,401);
@@ -127,7 +127,7 @@ test('two isolated runtime processes: negotiated teach/update, metadata manageme
   const op=await native(s,{action:'http-request',id:dest.id,path:'/api2/json/nodes/synthetic/config',method:'POST',body:'description=updated',fields:['/data/operations']});assert.equal(op.selected['/data/operations'],1);
   scan(student.root,[ticket,csrf,secret,newSecret]);
   const check=await native(runtimeTools(student.root,product),{action:'http-request',id:dest.id,path:'/api2/json/nodes',fields:['/data/node','/data/operations']});assert.equal(check.selected['/data/node'],'synthetic-proxmox');assert.equal(check.selected['/data/operations'],1);
-  const childCode=`import {runtimeTools} from ${JSON.stringify(pathToFileURL(join(product,'mods/a2a/context.ts')).href)};console.log(JSON.stringify(await runtimeTools(${JSON.stringify(student.root)},${JSON.stringify(product)}).execute('password-vault',${JSON.stringify({action:'http-request',id:dest.id,path:'/api2/json/nodes',fields:['/data/operations']})})));`;
+  const childCode=`import {runtimeTools} from ${JSON.stringify(pathToFileURL(join(product,'mods/a2a/context.ts')).href)};const tools=runtimeTools(${JSON.stringify(student.root)},${JSON.stringify(product)});await tools.execute('load-skill',{name:'password-vault-use'});console.log(JSON.stringify(await tools.execute('password-vault',${JSON.stringify({action:'http-request',id:dest.id,path:'/api2/json/nodes',fields:['/data/operations']})})));`;
   const continued=await new Promise<any>((resolve,reject)=>{const p=spawn(process.execPath,['--input-type=module','-e',childCode],{stdio:['ignore','pipe','pipe']});let output='',errors='';p.stdout.on('data',c=>output+=c);p.stderr.on('data',c=>errors+=c);p.on('exit',code=>{if(code!==0)reject(Error('session child failed'));else{try{resolve(JSON.parse(output));}catch{reject(Error('invalid session child result'));}}});p.on('error',reject);});assert.equal(continued.ok,true);assert.equal(continued.data.selected['/data/operations'],1);receipts.push(continued);
   for(const args of [{path:'//example.invalid/api2/json/x'},{path:'/api2/json/access/ticket'},{path:'/api2/json/nodes',fields:['/data/ticket']},{path:'/api2/json/nodes',fields:['/data/reflected']}])assert.equal((await s.execute('password-vault',{action:'http-request',id:dest.id,...args})).ok,false);
   receipts.push(await remote(t,'Student','teach',undefined,source.id,env));assert.equal(receipts.at(-1).entry.revision,1);
@@ -144,8 +144,8 @@ test('two isolated runtime processes: negotiated teach/update, metadata manageme
   assert.equal((await native(s,{action:'http-request',id:dest.id,path:'/api2/json/nodes',fields:['/data/operations']})).selected['/data/operations'],2);
   await native(s,{action:'http-logout',id:dest.id});assert.equal((await s.execute('password-vault',{action:'http-request',id:dest.id,path:'/api2/json/nodes'})).ok,false);
   receipts.push(await remote(t,'Student','list',undefined,undefined,env));assert.equal(receipts.at(-1).entries.length,1);
-  await assert.rejects(remote(s,'Teacher','list',undefined,undefined,env));
-  await assert.rejects(remote(s,'Teacher','delete',source.id,undefined,env,2));
+  await assert.rejects(remote(s,'Teacher','list',undefined,undefined,env),(e:any)=>e.code==='REMOTE_MANAGEMENT_NOT_AUTHORIZED');
+  await assert.rejects(remote(s,'Teacher','delete',source.id,undefined,env,2),(e:any)=>e.code==='REMOTE_MANAGEMENT_NOT_AUTHORIZED');
   // Normal approved peers can teach back without acquiring management authority.
   const subordinate=new Vault(student.root),subentry=subordinate.save(cred());subordinate.close();
   receipts.push(await remote(s,'Teacher','teach',undefined,subentry.id,env));assert.equal(receipts.at(-1).verified,true);
@@ -162,7 +162,7 @@ test('two isolated runtime processes: negotiated teach/update, metadata manageme
   const newVersion=new Vault(teacher.root);newVersion.save(cred(),source.id,2);newVersion.close();
   receipts.push(await remote(t,'Student','teach',undefined,source.id,env));assert.equal(receipts.at(-1).entry.id,dest.id);assert.equal(receipts.at(-1).entry.revision,4);
   b.child.stdin.end();await new Promise(r=>b.child.once('exit',r));
-  await assert.rejects(remote(t,'Student','list',undefined,undefined,env));
+  await assert.rejects(remote(t,'Student','list',undefined,undefined,env),(e:any)=>e.code!=='REMOTE_MANAGEMENT_NOT_AUTHORIZED');
   for(const n of [secret,newSecret,ticket,csrf])assert.equal(JSON.stringify(receipts).includes(n),false);
   scan(student.root,[ticket,csrf,secret,newSecret]);assert.equal(operations,2);
   peerResults.push({teacher_root:teacher.root,student_root:student.root,teacher_pid:a.child.pid,student_pid:b.child.pid,receipts,successful_recipient_http_logins:logins,encrypted_wire_requests:wire});

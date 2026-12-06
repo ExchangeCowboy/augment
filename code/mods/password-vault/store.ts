@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {modDataDirectory} from '../../app/mod-data.ts';
 
+import {VaultDiagnostic} from './diagnostics.ts';
 export const vaultError=()=>Error('Password vault operation rejected or unavailable; no password was returned.');
 export type Metadata={id:string;title:string;target:string;username:string;has_password:boolean;revision:number;source:string|null;source_revision:number|null};
 export type Credential={title:string;target:string;username:string;password:string};
@@ -52,17 +53,17 @@ export class Vault {
  outgoing(id:string,build:()=>unknown):any{return this.transaction(()=>{const row=this.db.prepare('SELECT body FROM outgoing WHERE id=?').get(id) as any;if(row)return unseal(this.key,row.body,id);const v=build();this.db.prepare('INSERT INTO outgoing VALUES (?,?)').run(id,seal(this.key,v,id));return v;});}
  receive(peer:string,local:string,input:any,manager:boolean):unknown{
   if(!input||input.recipient!==local||input.sender!==peer||!['list','get','teach','delete'].includes(input.action))throw vaultError();
-  if(input.action==='list'){if(!manager)throw vaultError();return {entries:this.list()};}
-  if(input.action==='get'){if(!manager&&input.id!==copiedID(peer,input.source_id))throw vaultError();return {entry:this.get(input.id)??null,revision:this.revision(input.id)};}
+  if(input.action==='list'){if(!manager)throw new VaultDiagnostic('REMOTE_MANAGEMENT_NOT_AUTHORIZED');return {entries:this.list()};}
+  if(input.action==='get'){if(!manager&&(typeof input.source_id!=='string'||input.id!==copiedID(peer,input.source_id)))throw new VaultDiagnostic('REMOTE_MANAGEMENT_NOT_AUTHORIZED');return {entry:this.get(input.id)??null,revision:this.revision(input.id)};}
   text(input.operation,256);const hash=createHmac('sha256',this.key).update('password-vault-operation-v1\0').update(JSON.stringify(input)).digest('hex'),op=peer+':'+input.operation;
   return this.transaction(()=>{
    const previous=this.db.prepare('SELECT * FROM operations WHERE id=?').get(op) as any;
    if(previous){if(previous.hash!==hash)throw vaultError();return JSON.parse(previous.receipt);}
    let result:unknown;
-   if(input.action==='delete'){if(!manager)throw vaultError();result=this.erase(input.id,input.expected);}
+   if(input.action==='delete'){if(!manager)throw new VaultDiagnostic('REMOTE_MANAGEMENT_NOT_AUTHORIZED');result=this.erase(input.id,input.expected);}
    else {
     text(input.source_id,256);if(!Number.isSafeInteger(input.source_revision)||input.source_revision<1)throw vaultError();
-    const id=copiedID(peer,input.source_id);if(input.id!==id&&!manager)throw vaultError();
+    const id=copiedID(peer,input.source_id);if(input.id!==id&&!manager)throw new VaultDiagnostic('REMOTE_MANAGEMENT_NOT_AUTHORIZED');
     const source=peer+':'+input.source_id,old=this.get(input.id);
     if(old?.source===source&&input.source_revision<=(old.source_revision??0))throw vaultError();
     result={entry:this.put(text(input.id,256),credential(input.credential),input.expected,source,input.source_revision)};
