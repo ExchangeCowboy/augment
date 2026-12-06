@@ -22,6 +22,51 @@ const {iteration,reviewDue,publishSkill,startReview,receipts,receiptContext,live
 const {migrateCustomSkills}=await load('custom-skills.ts');
 const skill=(name='repeatable-check',body='Run the verified check before proceeding.')=>`---\nname: ${name}\ndescription: Use when checking repeatable work\n---\n\n${body}\n`;
 async function fixture(work:(tools:Tools)=>Promise<void>){const root=await mkdtemp(join(tmpdir(),'augment-learning-'));try{for(const d of ['config','skills','workspace','identity'])await mkdir(join(root,d));await writeFile(join(root,'config/augment.toml'),'# OWNER COMMENT\n[access]\nlevel=3\n');await writeFile(join(root,'config/mods.toml'),'[mods]\nedit-file=true\nload-skill=true\nskill-management=false\nrun-command=false\nremember=false\n');for(const f of ['soul','user'])await writeFile(join(root,`identity/${f}.md`),'# '+f+'\n');const t=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace')});t.sessionId='origin';await work(t);}finally{await closeReviews(root);await rm(root,{recursive:true,force:true});}}
+test('background provider failure reports safe cause, pending disposition and no invented saves',()=>fixture(async t=>{
+ let failure:any;
+ await startReview({tools:t,session:'origin',history:[{role:'user',content:'Synthetic pending evidence'}],factory:()=>({async next(){throw Error('HTTP 429 token=PRIVATE_SENTINEL payload=PRIVATE_PAYLOAD');}}),notice:()=>assert.fail(),failure:(value:any)=>{failure=value;}}).done;
+ assert.ok(failure,'failure must carry actionable diagnostics rather than an empty callback');
+ assert.equal(failure.stage,'provider');assert.equal(failure.code,'rate_limit');assert.equal(failure.pending,true);assert.equal(failure.saved,0);
+ assert.match(failure.message,/429/);assert.match(failure.message,/later activity or launch/);
+ assert.doesNotMatch(JSON.stringify(failure),/PRIVATE_SENTINEL|PRIVATE_PAYLOAD/);
+}));
+test('review proposal and skill failures explain the exact validation boundary without private payloads',()=>fixture(async t=>{
+ const cases=[['not json PRIVATE_PAYLOAD','proposal','malformed JSON'],[JSON.stringify({changes:'bad PRIVATE_PAYLOAD'}),'proposal','Invalid review proposal'],[JSON.stringify({changes:[{name:'../PRIVATE_PAYLOAD',content:'x'}]}),'validation','lowercase skill name'],[JSON.stringify({changes:[{name:'empty',content:'PRIVATE_PAYLOAD'}]}),'validation','YAML frontmatter'],[JSON.stringify({changes:[{name:'one',content:skill('two')}]}),'validation','Skill name mismatch']];
+ for(const [message,stage,cause]of cases){let failure:any;await startReview({tools:t,session:'origin',history:[{role:'user',content:'Pending synthetic evidence'}],factory:()=>({async next(){return {kind:'reply',message};}}),notice:()=>assert.fail(),failure:(f:any)=>failure=f}).done;assert.equal(failure.stage,stage);assert.ok(failure.message.includes(cause));assert.doesNotMatch(JSON.stringify(failure),/PRIVATE_PAYLOAD/);}
+}));
+test('partial successful save stays true and observable when the next proposal cannot be published',()=>fixture(async t=>{
+ let failure:any;const notices:any[]=[];
+ await startReview({tools:t,session:'origin',history:[{role:'user',content:'Pending synthetic evidence'}],factory:()=>({async next(){return {kind:'reply',message:JSON.stringify({changes:[{name:'first',content:skill('first')},{name:'second',content:skill('second','[missing](references/no-file.md)')}]})};}}),notice:(r:any)=>notices.push(r),failure:(f:any)=>failure=f}).done;
+ assert.equal(failure.stage,'save');assert.equal(failure.saved,1);assert.equal(notices.length,1);assert.equal(receipts(t.root,'origin').length,1);assert.ok(failure.message.includes('missing/outside supporting files'));assert.match(failure.message,/1 verified skill save/);
+ const {DatabaseSync}=await import('node:sqlite');const db=new DatabaseSync(join(t.root,'memory/skill-learning.db'),{readOnly:true});try{const state=db.prepare('SELECT reviewed,plan FROM coverage WHERE session=?').get('origin')!;assert.equal(state.reviewed,0);assert.ok(state.plan);assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence').get()!.n,1);}finally{db.close();}
+}));
+test('save access and storage failures retain pending evidence and omit private exception text',()=>fixture(async t=>{
+ for(const code of ['EACCES','ENOSPC']){
+  let failure:any;const original=t.checkAccess.bind(t);t.checkAccess=(file:string,write=false)=>{if(write&&file.endsWith('/blocked/SKILL.md'))throw Object.assign(Error('PRIVATE_PATH PRIVATE_PAYLOAD'),{code});return original(file,write);};
+  await startReview({tools:t,session:'origin',history:[{role:'user',content:'Pending synthetic evidence'}],factory:()=>({async next(){return {kind:'reply',message:JSON.stringify({changes:[{name:'blocked',content:skill('blocked')}]})};}}),notice:()=>assert.fail(),failure:(f:any)=>failure=f}).done;
+  t.checkAccess=original;assert.equal(failure.stage,'save');assert.equal(failure.code,code);assert.equal(failure.pending,true);assert.equal(failure.saved,0);assert.doesNotMatch(failure.message,/PRIVATE_PATH|PRIVATE_PAYLOAD/);assert.match(failure.message,code==='EACCES'?/Filesystem access denied/:/Storage has no free space/);
+ }
+}));
+test('newer owner edits during review produce a conflict failure without overwriting owner bytes',()=>fixture(async t=>{
+ await mkdir(join(t.skills.root,'edited'));await writeFile(join(t.skills.root,'edited/SKILL.md'),skill('edited','Before'));
+ let failure:any;await startReview({tools:t,session:'origin',history:[{role:'user',content:'Pending synthetic evidence'}],factory:()=>({async next(){await writeFile(join(t.skills.root,'edited/SKILL.md'),skill('edited','Owner changed this'));return {kind:'reply',message:JSON.stringify({changes:[{name:'edited',content:skill('edited','Reviewer changed this')}]})};}}),notice:()=>assert.fail(),failure:(f:any)=>failure=f}).done;
+ assert.equal(failure.stage,'save');assert.match(failure.message,/superseded/);assert.equal(await readFile(join(t.skills.root,'edited/SKILL.md'),'utf8'),skill('edited','Owner changed this'));assert.equal(receipts(t.root,'origin').length,0);
+}));
+test('another active review lock is a normal deferral with no provider call or failure notice',()=>fixture(async t=>{
+ const {ServiceLock}=await load('a2a-session-gate.ts');const lock=new ServiceLock(t.root,'skill-review-lock.db');
+ try{await startReview({tools:t,session:'origin',history:[],factory:()=>({async next(){assert.fail('busy reviewer must defer');}}),notice:()=>assert.fail(),failure:()=>assert.fail('normal contention is not failure')}).done;}finally{lock.close();}
+}));
+test('invalid review lock storage is reported rather than misclassified as ordinary idle deferral',()=>fixture(async t=>{
+ const {symlink}=await import('node:fs/promises');await mkdir(join(t.root,'app/temp'),{recursive:true});await writeFile(join(t.root,'lock-target'),'fixture');await symlink(join(t.root,'lock-target'),join(t.root,'app/temp/skill-review-lock.db'));
+ let failure:any;await startReview({tools:t,session:'origin',history:[],factory:()=>({async next(){assert.fail('unsafe lock must not invoke provider');}}),notice:()=>assert.fail(),failure:(f:any)=>failure=f}).done;
+ assert.ok(failure,'invalid storage is not an ordinary lock conflict');assert.equal(failure.stage,'storage');
+}));
+test('real 60-second reviewer deadline is a failure, not normal cancellation',()=>fixture(async t=>{
+ let failure:any;const keepAlive=setInterval(()=>{},1000),start=Date.now();
+ try{await startReview({tools:t,session:'origin',history:[{role:'user',content:'Pending timeout evidence'}],factory:()=>({async next(input:any){assert.equal(input.timeoutMs,60000);return await new Promise<never>(()=>{});}}),notice:()=>assert.fail(),failure:(f:any)=>failure=f}).done;
+ assert.equal(failure.code,'timeout');assert.equal(failure.stage,'provider');assert.match(failure.message,/60-second deadline/);assert.ok(Date.now()-start>=60000);assert.equal(failure.pending,true);
+ }finally{clearInterval(keepAlive);}
+}));
 test('strict independent switches default true; invalid values rejected',()=>{assert.deepEqual(skillLearning(undefined),{foreground:true,background:true});for(const foreground of [true,false])for(const background of [true,false])assert.deepEqual(parseConfig({skill_learning:{foreground,background}}).skill_learning,{foreground,background});for(const v of [false,[],{foreground:'false'},{background:0},{other:true}])assert.throws(()=>parseConfig({skill_learning:v}),/skill_learning/);});
 test('lossless real setup/skin writers preserve quoted keys, comments and independent false',()=>{const before='# owner custom comment\nwebui=true\n ["skill_learning"] # section\n "foreground" = false # deliberate\n background = true\n["provider"]\ntype="codex" # route\n[terminal]\naccent="#169CAC"\n';let after=setupText(before,parseConfig({ ...parse(before),provider:{type:'codex',model:'offline'}}));after=skinConfigText(after,'#FF6666');assert.match(after,/# owner custom comment/);assert.match(after,/# deliberate/);assert.match(after,/# route/);assert.match(after,/# Automatic reusable/);assert.deepEqual(skillLearning(parse(after).skill_learning),{foreground:false,background:true});});
 test('Hermes prep counts each decision including final reply; due remains until successful review',()=>fixture(async t=>{for(let n=0;n<9;n++)iteration(t);assert.equal(reviewDue(t),false);iteration(t);assert.equal(reviewDue(t),true);assert.equal(reviewDue(t),true);}));

@@ -1,3 +1,4 @@
+import {reviewFailure as describeReviewFailure,type ReviewFailure} from './review-diagnostics.ts';
 import type { Entry, Event, Provider } from "./types.ts";
 import { liveTurn, foregroundPriority, iteration, reviewDue, canReview, captureReview, scheduleReviews, receiptContext, acknowledgeReceipts, ownerSkills, observeSkills } from "./skill-learning.ts";
 import { loadConfig, skillLearning } from "./config.ts";
@@ -36,13 +37,13 @@ export class Agent {
     this.refreshPersonality = options.refreshPersonality;
     this.context = new WorkingContext(options.compactAt, options.promptOverhead, options.runtimeGuidance?.compacted);
     this.exhaustedGuidance = options.runtimeGuidance?.exhausted ?? "";
-    this.tools.reviewCapture=async history=>{try{if(this.reviewFactory&&skillLearning((await loadConfig(join(this.tools.root,"config/augment.toml"))).skill_learning).background)captureReview(this.tools,history);}catch{this.reviewFailure();}};
+    this.tools.reviewCapture=async history=>{try{if(this.reviewFactory&&skillLearning((await loadConfig(join(this.tools.root,"config/augment.toml"))).skill_learning).background)captureReview(this.tools,history);}catch(error){this.reviewFailure(describeReviewFailure(error,this.tools.sessionId,'capture'));}};
     if(this.reviewFactory)this.scheduleReview();
   }
-  private reviewFailure():void {this.onEvent({type:'skill_change',text:'Skill review failed; outstanding material remains pending for a later activity or launch. No successful save is claimed.'});}
+  private reviewFailure(failure:ReviewFailure):void {this.onEvent({type:'skill_change',failure:true,session:failure.session,text:failure.message});}
   private scheduleReview(immediate=false):void {
     if(!this.reviewFactory)return;
-    scheduleReviews({tools:this.tools,session:this.tools.sessionId,history:[],factory:this.reviewFactory,notice:r=>{if(this.tools.sessionId===r.session)this.onEvent({type:'skill_change',receipt:r,text:`${r.action} skill: ${r.name}. ${r.summary}`});},failure:()=>this.reviewFailure()},immediate);
+    scheduleReviews({tools:this.tools,session:this.tools.sessionId,history:[],factory:this.reviewFactory,notice:r=>{if(this.tools.sessionId===r.session)this.onEvent({type:'skill_change',receipt:r,text:`${r.action} skill: ${r.name}. ${r.summary}`});},failure:failure=>this.reviewFailure(failure)},immediate);
   }
   resetConversation(history: Entry[] = []): void {
     this.onboarding.cancel();

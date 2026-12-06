@@ -8,8 +8,20 @@ import {loadConfig} from '../../app/config.ts';
 import {startWebUI} from '../../app/webui/server.ts';
 import {Tools} from '../../app/tools.ts';
 import {Skills} from '../../app/skills.ts';
-import {publishSkill} from '../../app/skill-learning.ts';
+import {publishSkill,captureReview} from '../../app/skill-learning.ts';
 const stock=resolve('.');
+test('quiet background failures persist safely in Activity, not chat, across reconnect and restart',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'augment-review-activity-'));let server:Awaited<ReturnType<typeof startWebUI>>|undefined;let calls=0;
+ try{
+  await initializeData(stock,root);await writeFile(join(root,'config/webui.toml'),'bind="127.0.0.1"\nrequire_password=false\n');await writeFile(join(root,'config/mods.toml'),'[mods]\nload-skill=true\nedit-file=true\nremember=false\n');
+  const start=async()=>startWebUI({root:stock,dataRoot:root,port:0,config:await loadConfig(join(root,'config/augment.toml')),providerFactory:()=>({async next(){calls++;throw Error('HTTP 401 token=PRIVATE_SENTINEL payload=PRIVATE_PAYLOAD');}})});
+  server=await start();const response=await fetch(server.url+'/api/sessions',{method:'POST',headers:{Origin:server.url,'Content-Type':'application/json'},body:JSON.stringify({title:'Synthetic failure Activity'})});const {id}=await response.json() as {id:string};
+  const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace')});tools.sessionId=id;captureReview(tools,[{role:'user',content:'Synthetic pending evidence'}]);
+  let data:any;for(let n=0;n<85;n++){data=await(await fetch(server.url+'/api/sessions/'+id)).json();if(data.activity.some((r:any)=>r.name==='Background skill review'))break;await new Promise(r=>setTimeout(r,250));}
+  assert.equal(calls,1);const row=data.activity.find((r:any)=>r.name==='Background skill review');assert.ok(row);assert.equal(row.status,'failed');assert.match(row.output,/HTTP 401/);assert.match(row.output,/later activity or launch/);assert.deepEqual(data.history,[]);assert.equal(data.error,null);assert.doesNotMatch(JSON.stringify(data),/PRIVATE_SENTINEL|PRIVATE_PAYLOAD/);
+  await server.close();server=await start();const again=await(await fetch(server.url+'/api/sessions/'+id)).json() as any;assert.deepEqual(again.activity,data.activity);assert.equal(calls,1,'reconnect must not replay a review');
+ }finally{await server?.close();await rm(root,{recursive:true,force:true});}
+});
 test('seven real skill receipts are inspectable in Activity and survive reconnect/restart without duplicates',async()=>{
  const root=await mkdtemp(join(tmpdir(),'augment-skill-activity-'));let server:Awaited<ReturnType<typeof startWebUI>>|undefined;
  try{

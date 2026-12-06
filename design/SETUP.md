@@ -88,7 +88,7 @@ Edit `config/augment.toml`:
 ```toml
 [tools]
 run-command = true  # Run terminal commands.
-load-skill = true   # Optional for plain chat; required for mapped tool usage. Enable its mod first.
+load-skill = true   # Fresh default on; required for mapped tool usage. Explicit disabled choices survive updates.
 # Custom skills are ordinary skills/<name>/SKILL.md files; no saving tool.
 
 [provider]

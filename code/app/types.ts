@@ -14,4 +14,4 @@ export interface Provider { imageCapability?():Promise<{supported:boolean;reason
 export type Event = { type: "tool_requested" | "tool_result"; name: string; skillName?: string; goal?: string; result?: ToolResult }
   | { type: "context_compaction"; phase: "started" | "retrying" | "completed"; before: number; after?: number; detail?: string }
   | { type: "reply_preview"; text: string }
-  | { type: "skill_change"; text:string; receipt?:{id:string;name:string;action:string;summary:string} };
+  | { type: "skill_change"; text:string; failure?:boolean;session?:string; receipt?:{id:string;name:string;action:string;summary:string} };

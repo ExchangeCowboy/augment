@@ -1,3 +1,4 @@
+import {reviewFailure,type ReviewFailure} from './review-diagnostics.ts';
 import { skillLearningDatabase } from './mod-data.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, lstatSync, readFileSync, readdirSync, existsSync, writeFileSync, renameSync, rmSync, openSync, fsyncSync, closeSync } from 'node:fs';
@@ -81,16 +82,16 @@ export function captureReview(tools:Tools,history:Entry[],session=tools.sessionI
 }
 export async function removeConversationReviews(root:string,session:string){await closeReviews(root);const db=store(root);try{db.exec('BEGIN IMMEDIATE');for(const table of ['changes','counters','evidence','coverage'])db.prepare(`DELETE FROM ${table} WHERE session=?`).run(session);for(const row of db.prepare('SELECT id,receipt FROM prepared').all())if((JSON.parse(String(row.receipt)) as SkillReceipt).session===session)db.prepare('DELETE FROM prepared WHERE id=?').run(row.id);db.exec('COMMIT');}finally{db.close();}}
 export function pendingReviews(root:string):string[]{const db=store(root);try{return (db.prepare('SELECT DISTINCT e.session FROM evidence e JOIN coverage c ON c.session=e.session WHERE e.seq>c.reviewed ORDER BY e.seq').all() as {session:string}[]).map(r=>r.session);}finally{db.close();}}
-type ReviewOptions={tools:Tools;session:string;history:Entry[];factory:()=>Provider;notice:(receipt:SkillReceipt)=>void;failure:()=>void};
+type ReviewOptions={tools:Tools;session:string;history:Entry[];factory:()=>Provider;notice:(receipt:SkillReceipt)=>void;failure:(failure:ReviewFailure)=>void};
 const quiet=new Map<string,NodeJS.Timeout>(),epochs=new Map<string,number>();
 /** One quiet opportunity per owner activity/launch; successful chunks drain, failures do not idle-retry. */
 export function scheduleReviews(options:ReviewOptions,immediate=false):void {
  const root=options.tools.root;clearTimeout(quiet.get(root));const epoch=(epochs.get(root)??0)+1;epochs.set(root,epoch);
- const timer=setTimeout(async()=>{quiet.delete(root);try{
-  for(const session of pendingReviews(root)){
+ const timer=setTimeout(async()=>{quiet.delete(root);let session=options.session;try{
+  for(const pending of pendingReviews(root)){session=pending;
    for(;epochs.get(root)===epoch;){const job=startReview({...options,session,history:[]});await job.done;if(!job.progress||!pendingReviews(root).includes(session))break;}
   }
- }catch{options.failure();}},immediate?0:REVIEW_QUIET_MS);timer.unref();quiet.set(root,timer);
+ }catch(error){options.failure(reviewFailure(error,session,'scheduling'));}},immediate?0:REVIEW_QUIET_MS);timer.unref();quiet.set(root,timer);
 }
 function anyLive(db:DatabaseSync):boolean{for(const row of db.prepare('SELECT id,pid,start FROM live').all() as {id:string;pid:number;start:string}[]){if(row.start&&processStart(row.pid)===row.start)return true;db.prepare('DELETE FROM live WHERE id=?').run(row.id);}return false;}
 export function liveTurn(root:string):()=>void{const db=store(root),id=randomUUID();db.prepare('INSERT INTO live VALUES (?,?,?)').run(id,process.pid,processStart(process.pid));for(const job of jobs.get(root)??[])job.cancel.abort();return ()=>{db.prepare('DELETE FROM live WHERE id=?').run(id);db.close();};}
@@ -100,17 +101,21 @@ const jobs=new Map<string,Set<ReviewJob>>();
 export async function closeReviews(root:string){epochs.set(root,(epochs.get(root)??0)+1);clearTimeout(quiet.get(root));quiet.delete(root);const set=jobs.get(root);if(!set)return;for(const job of set)job.cancel.abort();await Promise.allSettled([...set].map(j=>j.done));}
 export const REVIEW_SCHEMA={type:'object',additionalProperties:false,properties:{changes:{type:'array',maxItems:3,items:{type:'object',additionalProperties:false,properties:{name:{type:'string'},content:{type:'string'}},required:['name','content']}}},required:['changes']};
 /** Single bounded read-only inference, then narrow internal authoring. No task tools. */
-export function startReview(options:{tools:Tools;session:string;history:Entry[];factory:()=>Provider;notice:(receipt:SkillReceipt)=>void;failure:()=>void}):ReviewJob {
+export function startReview(options:{tools:Tools;session:string;history:Entry[];factory:()=>Provider;notice:(receipt:SkillReceipt)=>void;failure:(failure:ReviewFailure)=>void}):ReviewJob {
  const cancel=new AbortController();const job:ReviewJob={cancel,done:Promise.resolve()};
  let set=jobs.get(options.tools.root);if(!set){set=new Set();jobs.set(options.tools.root,set);}set.add(job);
  job.done=(async()=>{
-  const {tools,session}=options;let lock:ServiceLock|undefined,provider:Provider|undefined;let db:DatabaseSync|undefined;let poll:NodeJS.Timeout|undefined,timedOut=false;
+  const {tools,session}=options;let lock:ServiceLock|undefined,provider:Provider|undefined;let db:DatabaseSync|undefined;let poll:NodeJS.Timeout|undefined,timedOut=false,stage='storage',saved=0;
   try{
    db=store(tools.root);
+   stage='configuration';
    if(!canReview(tools)||!skillLearning((await loadConfig(join(tools.root,'config/augment.toml'))).skill_learning).background)return;
-   try{lock=new ServiceLock(tools.root,'skill-review-lock.db');}catch{return;}
+   stage='storage';
+   try{lock=new ServiceLock(tools.root,'skill-review-lock.db');}catch(error){if((error as {code?:string}).code==='SERVICE_LOCK_BUSY')return;throw error;}
    if(anyLive(db)||cancel.signal.aborted)return;
+   stage='capture';
    if(options.history.length)captureReview(tools,options.history,session);
+   stage='storage';
    const state=db.prepare('SELECT reviewed,plan FROM coverage WHERE session=?').get(session) as {reviewed:number;plan:string|null}|undefined;
    // Explicit empty-harness passes remain useful for validation; scheduled passes always have evidence.
    const rows=db.prepare('SELECT seq,entry FROM evidence WHERE session=? AND seq>? ORDER BY seq LIMIT 80').all(session,state?.reviewed??0) as {seq:number;entry:string}[];
@@ -128,38 +133,37 @@ export function startReview(options:{tools:Tools;session:string;history:Entry[];
    type Plan={watermark:number;iterations:number;changes:{name:string;content:string;before?:string}[]};
    let plan:Plan|undefined=state?.plan?JSON.parse(state.plan):undefined;
    if(!plan){
-   provider=options.factory();
+   stage='provider';provider=options.factory();
    cancel.signal.addEventListener('abort',()=>{void provider?.close?.().catch(()=>{});},{once:true});
    poll=setInterval(()=>{if(anyLive(db!))cancel.abort();},100);poll.unref();
    const guidance=await readFile(new URL('./prompts/skill-review.md',import.meta.url),'utf8');
    const usages:unknown[]=[];
    const result=await Promise.race([provider.next({instructions:guidance,history:[{role:'user',content:JSON.stringify({transcript:history,taskContext:context,catalog,ownerSkills:selected})}],tools:[],mode:'dream',responseSchema:REVIEW_SCHEMA,timeoutMs:60000,signal:cancel.signal,onUsage:u=>usages.push(u)}),new Promise<never>((_,reject)=>{const timeout=setTimeout(()=>{timedOut=true;cancel.abort();reject(Error("Skill review timed out."));},60000);timeout.unref();cancel.signal.addEventListener("abort",()=>{clearTimeout(timeout);reject(Error("Review cancelled."));},{once:true});})]);
-   db.prepare('CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY,session TEXT,at TEXT,usage TEXT)').run();
+   stage='storage';db.prepare('CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY,session TEXT,at TEXT,usage TEXT)').run();
    db.prepare('INSERT INTO reviews VALUES (?,?,?,?)').run(randomUUID(),session,new Date().toISOString(),JSON.stringify(usages));
-   if(cancel.signal.aborted)return;if(result.kind!=='reply')throw Error('Reviewer attempted tool execution.');
+   if(cancel.signal.aborted)return;stage='proposal';if(result.kind!=='reply')throw Error('Reviewer attempted tool execution.');
    const proposal=JSON.parse(result.message);if(!proposal||Object.keys(proposal).length!==1||!Array.isArray(proposal.changes)||proposal.changes.length>3)throw Error('Invalid review proposal.');
-   const names=new Set<string>();for(const c of proposal.changes){if(!c||Object.keys(c).some(k=>!['name','content'].includes(k))||typeof c.name!=='string'||typeof c.content!=='string'||names.has(c.name))throw Error('Invalid review change.');names.add(c.name);checkName(c.name);if(parseSkill(c.content).name!==c.name)throw Error('Skill name mismatch.');if(before.has(c.name)&&!selected.some(s=>s.name===c.name))throw Error('Existing skill not supplied to reviewer.');}
+   stage='validation';const names=new Set<string>();for(const c of proposal.changes){if(!c||Object.keys(c).some(k=>!['name','content'].includes(k))||typeof c.name!=='string'||typeof c.content!=='string'||names.has(c.name))throw Error('Invalid review change.');names.add(c.name);checkName(c.name);if(parseSkill(c.content).name!==c.name)throw Error('Skill name mismatch.');if(before.has(c.name)&&!selected.some(s=>s.name===c.name))throw Error('Existing skill not supplied to reviewer.');}
    plan={watermark,iterations:snapshotIterations,changes:proposal.changes.map((c:{name:string;content:string})=>({...c,before:before.get(c.name)}))};
-   db.prepare('INSERT INTO coverage(session,plan) VALUES (?,?) ON CONFLICT(session) DO UPDATE SET plan=excluded.plan').run(session,JSON.stringify(plan));
+   stage='storage';db.prepare('INSERT INTO coverage(session,plan) VALUES (?,?) ON CONFLICT(session) DO UPDATE SET plan=excluded.plan').run(session,JSON.stringify(plan));
    }
+   stage='save';
    // Durable proposal replay skips exact committed bytes, preserving original receipt identity.
-   const notices:SkillReceipt[]=[];
    for(const c of plan.changes){
     if(cancel.signal.aborted||anyLive(db))return;
     const actual=ownerSkills(tools).get(c.name);if(actual===c.content)continue;
     if(actual!==c.before){db.prepare('UPDATE coverage SET plan=NULL WHERE session=?').run(session);throw Error('Saved review superseded; pending evidence retained.');}
     const receipt=await publishSkill(tools,session,c.name,c.before,c.content,cancel.signal);
-    if(receipt)notices.push(receipt);
+    if(receipt){saved++;options.notice(receipt);}
     if(ownerSkills(tools).get(c.name)!==c.content)return;
    }
    if(cancel.signal.aborted||anyLive(db))return;
-   db.exec('BEGIN IMMEDIATE');try{
+   stage='commit';db.exec('BEGIN IMMEDIATE');try{
     db.prepare('UPDATE coverage SET reviewed=?,plan=NULL WHERE session=?').run(plan.watermark,session);
     db.prepare('UPDATE counters SET iterations=MAX(0,iterations-?) WHERE session=?').run(plan.iterations,session);
     db.exec('COMMIT');job.progress=plan.watermark>(state?.reviewed??0);
    }catch(e){db.exec('ROLLBACK');throw e;}
-   for(const receipt of notices)options.notice(receipt);
-  }catch{if(timedOut||!cancel.signal.aborted){try{db?.prepare('UPDATE coverage SET plan=NULL WHERE session=?').run(options.session);}catch{/* Storage failure cannot acknowledge coverage. */}options.failure();}}
+  }catch(error){if(timedOut||!cancel.signal.aborted)options.failure(reviewFailure(error,session,stage,saved,timedOut));}
   finally{clearInterval(poll);cancel.abort();await Promise.race([provider?.close?.().catch(()=>{}),new Promise(r=>{const t=setTimeout(r,1000);t.unref();})]);lock?.close();db?.close();set!.delete(job);}
  })();return job;
 }

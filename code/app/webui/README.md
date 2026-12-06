@@ -202,6 +202,22 @@ conversation cannot be deleted with its native store disabled: reenable it and
 Apply so source memory is disposed, rather than just hiding browser metadata.
 Disabled Remember still does not promise history across a complete process exit.
 
+Tool-use records and verified skill-created/updated notices appear only in
+Activity, not in conversation messages or tool-progress banners. Activity-only
+updates do not rebuild the chat DOM or change its reading/follow position. Skill
+notice IDs remain durably deduplicated after the visible ring evicts them; these
+IDs are delivery bookkeeping, not skill-usage tracking.
+
+Background review failures also appear in Activity, including quiet/restart
+reviews. They identify the failing stage, allowlisted validation cause or curated
+provider/OS category/status, evidence fingerprint, recovery action and pending
+retry disposition. Arbitrary exception text, provider responses, proposed skill
+contents and private paths are not retained as diagnostics. Verified saves are
+reported as they commit, even if a later change fails; remaining proposals and
+review evidence stay pending. Cancellation/foreground admission/another active
+review are normal deferrals, not failures. A later activity or launch can retry;
+there is no idle failure loop or owner-task replay.
+
 Actual curated tool evidence lives independently in private
 `memory/webui/activity.db`: at most 100 records/32 KiB per conversation. Only the
 existing input/result/error allowlists are retained, with bounded recursive

@@ -18,7 +18,7 @@ export class ServiceLock {
  constructor(root:string,name="a2a-service-lock.db") {
   const db=database(root,name);
   try { db.exec("BEGIN IMMEDIATE");this.db=db; }
-  catch { db.close();throw new Error(`${name}: service already running or locked`); }
+  catch(error) { db.close();if([5,6].includes(Number((error as {errcode?:number}).errcode)))throw Object.assign(new Error(`${name}: service already running or locked`),{code:"SERVICE_LOCK_BUSY"});throw error; }
  }
  close():void { if(this.db){this.db.exec("ROLLBACK");this.db.close();this.db=undefined;} }
 }
