@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { TeachStore, exportTopic } from "../../mods/teach-agent/tools/teach-agent/store.ts";
-import { createDocument, readDocument, updateDocument } from "../../mods/cortex/tools/cortex/store.ts";
+import { createDocument, readDocument, updateDocument } from "../../mods/cortex/store.ts";
 
 const fixture=()=>{const root=mkdtempSync(join(tmpdir(),"augment-teach-"));mkdirSync(join(root,"memory"));return root;};
 const doc="# Lantern\nPrerequisites: task_write.\nWrite Amber Finch to result.txt.\nVerify with task_read.\nTroubleshooting: do not overwrite existing files.\n";

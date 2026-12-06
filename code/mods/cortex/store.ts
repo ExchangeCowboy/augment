@@ -1,5 +1,5 @@
-import {modDataDirectory} from "../../../../app/mod-data.ts";
-import { AccessPolicy } from "../../../../app/access.ts";
+import {modDataDirectory} from "../../app/mod-data.ts";
+import { AccessPolicy } from "../../app/access.ts";
 import { existsSync, constants, lstatSync, mkdirSync, openSync, closeSync, readSync, writeFileSync, renameSync, linkSync, unlinkSync, opendirSync, fstatSync } from "node:fs";
 import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";

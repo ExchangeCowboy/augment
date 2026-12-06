@@ -19,7 +19,7 @@ const CORE_TOOL_NAMES = readdirSync(new URL("../tools/", import.meta.url), { wit
   })
   .map(entry => entry.name);
 // Converted shipped tools retain their legacy main-config switches, including explicit disables.
-export const TOOL_NAMES = [...new Set([...CORE_TOOL_NAMES,"clock","cortex","web_read","web_search","dream","remember","load-skill","load_skill","save_skill","a2a","teach","teach-agent","run_command","run-command","apply_patch","edit-file","update_soul","update-soul","update_user","update-user","complete_onboarding","onboarding-tool"])].sort();
+export const TOOL_NAMES = [...new Set([...CORE_TOOL_NAMES,"clock","cortex","cortex-create","cortex-search","cortex-read","cortex-update","web_read","web_search","dream","remember","load-skill","load_skill","save_skill","a2a","teach","teach-agent","run_command","run-command","apply_patch","edit-file","update_soul","update-soul","update_user","update-user","complete_onboarding","onboarding-tool"])].sort();
 export type ToolName = typeof TOOL_NAMES[number];
 export type ToolSettings = Partial<Record<string, boolean>>;
 export type ProviderSettings = { type?: "codex" | "openai-compatible"; model?: string; base_url?: string; api_key_env?: string; api_key_file?: string; vision?:boolean };

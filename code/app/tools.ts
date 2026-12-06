@@ -71,7 +71,7 @@ export class Tools {
     this.searchFetch=options.searchFetch; this.webReadFetch=options.webReadFetch;
   }
   beginTurn(): void { this.loaded.clear(); this.currentOwnerMessage=undefined; }
-  enabled(name: string): boolean { return !["onboarding-tool","complete_onboarding"].includes(name) && this.settings[name] !== false && this.settings[legacyToolNames[name]] !== false && (this.mods?.allowsComponent("tools",name)??true) && this.registry.enabled(name); }
+  enabled(name: string): boolean { return !["onboarding-tool","complete_onboarding"].includes(name) && this.settings[name] !== false && (!["cortex-create","cortex-search","cortex-read","cortex-update"].includes(name) || this.settings.cortex !== false) && this.settings[legacyToolNames[name]] !== false && (this.mods?.allowsComponent("tools",name)??true) && this.registry.enabled(name); }
   toolConfig(name: string): Record<string, unknown> { return this.registry.settings(name); }
   /** Disposable owner-only mod evidence. Never used by the restricted peer runner. */
   async beforeTurnSnapshots(query: string): Promise<Entry[]> {

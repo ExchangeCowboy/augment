@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TeachStore, exportTopic } from "../../mods/teach-agent/tools/teach-agent/store.ts";
-import { createDocument, readDocument } from "../../mods/cortex/tools/cortex/store.ts";
+import { createDocument, readDocument } from "../../mods/cortex/store.ts";
 import { A2AClient } from "../../mods/a2a/tools/a2a/client.ts";
 import { A2AService } from "../../mods/a2a/service.ts";
 import type { A2AConfig } from "../../mods/a2a/tools/a2a/config.ts";

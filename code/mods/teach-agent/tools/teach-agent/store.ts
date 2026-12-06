@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, lstatSync, openSync, closeSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { readDocument, createDocument, updateDocument } from "../../../cortex/tools/cortex/store.ts";
+import { readDocument, createDocument, updateDocument } from "../../../cortex/store.ts";
 import { validateAgentId, validateId } from "../../../a2a/tools/a2a/events.ts";
 
 export interface TopicBundle { documents:{path:string;content:string;revision:string}[]; requirements:{platforms:string[];tools:string[]} }

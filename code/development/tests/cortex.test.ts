@@ -19,7 +19,7 @@ function fixture(config = "enabled=true\nautomatic=true\n", disabled = false) {
   const tools = new Tools({ skills: new Skills(join(root, "skills"), join(root, "skills/.revisions")), cwd: root, settings: {  ...(disabled ? { cortex: false } : {}) } });
   return { root, tools, close: () => rmSync(root, { recursive: true, force: true }) };
 }
-const invoke=async(tools:Tools,args:Record<string,unknown>)=>{assert.equal((await tools.execute('load-skill',{name:'cortex-use'})).ok,true);return tools.execute('cortex',args);};
+const invoke=async(tools:Tools,{action,...args}:Record<string,unknown>)=>{assert.equal((await tools.execute('load-skill',{name:`cortex-${action}-use`})).ok,true);return tools.execute(`cortex-${action}`,args);};
 const data = (r: any) => { assert.equal(r.ok, true, r.error); return r.data; };
 const snapshot = (i: ProviderInput) => i.history.filter(e => e.role === "tool" && e.content.includes('"name":"cortex_reference"'));
 
@@ -75,7 +75,7 @@ test("Cortex config and tool disables suppress automatic and direct access",asyn
  const f=fixture(config,disabled);try{
   mkdirSync(join(f.root,"data/cortex"),{recursive:true});writeFileSync(join(f.root,"data/cortex/Private.md"),"# Lantern\nPRIVATE_MARKER\n");
   assert.deepEqual(await f.tools.beforeTurnSnapshots("Lantern marker"),[]);
-  if(disabled || config.includes("enabled=false")){assert.equal(f.tools.specs().some(s=>s.name==="cortex"),false);assert.equal((await invoke(f.tools,{action:"read",path:"Private.md"})).ok,false);}
+  if(disabled || config.includes("enabled=false")){assert.equal(f.tools.specs().some(s=>s.name.startsWith("cortex-")),false);assert.equal((await invoke(f.tools,{action:"read",path:"Private.md"})).ok,false);}
  }finally{f.close();}}
 });
 

@@ -98,9 +98,9 @@ test('bookkeeping remains separate while model memory/reference/maintenance is s
  const {root,tools}=await fixture(1);const agent=new Agent({tools,provider:{next:async()=>({kind:'reply',message:'recorded'})},personality:'test'});
  assert.equal(await agent.run('a synthetic owner message'),'recorded');assert.ok(existsSync(join(root,'memory/mainmemory.db')));
  assert.equal((await tools.execute('remember',{action:'search',query:'synthetic'})).ok,false);
- assert.equal((await tools.execute('cortex',{action:'create',path:'denied.md',content:'denied'})).ok,false);
+ assert.equal((await tools.execute('cortex-create',{path:'denied.md',content:'denied'})).ok,false);
  const {dreamMemory}=await load('mods/dream/tools/dream/dream.ts');await assert.rejects(()=>dreamMemory({tools,provider:{next:async()=>{throw Error('must not call');}},guidance:'test'}));
- const {createDocument}=await load('mods/cortex/tools/cortex/store.ts');assert.throws(()=>createDocument(root,'teaching-import.md','denied'));
+ const {createDocument}=await load('mods/cortex/store.ts');assert.throws(()=>createDocument(root,'teaching-import.md','denied'));
  const {TeachStore}=await load('mods/teach-agent/tools/teach-agent/store.ts');const store=new TeachStore(root);try{assert.throws(()=>store.permit('Teacher','contract',['test.md'],'denied'));}finally{store.close();}
 });
 test('Dream rechecks a narrowed policy after the provider returns, before model-directed commit',async()=>{

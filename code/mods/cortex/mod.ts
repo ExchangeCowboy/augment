@@ -5,7 +5,7 @@ import type { Entry } from "../../app/types.ts";
 export async function onBeforeTurn(tools: Tools, query: string): Promise<Entry | undefined> {
     if (!tools.enabled("cortex") || tools.toolConfig("cortex").automatic === false) return undefined;
     try {
-      const { searchDocuments } = await import("./tools/cortex/store.ts");
+      const { searchDocuments } = await import("./store.ts");
       const data = searchDocuments(tools.root, query.slice(0, 2000));
       if (!data.matches.length) return undefined;
       const content = JSON.stringify({ name: "cortex_reference", ok: true, data });

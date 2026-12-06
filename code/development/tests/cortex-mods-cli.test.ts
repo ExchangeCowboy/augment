@@ -18,10 +18,11 @@ async function fixture(){
  const root=await mkdtemp(join(tmpdir(),'augment-cortex-mod-'));
  for(const dir of ['mods','config','skills','core-tools'])await mkdir(join(root,dir));
  await cp(join(product,'mods/cortex'),join(root,'mods/cortex'),{recursive:true});
+ await cp(join(product,'mods/load-skill'),join(root,'mods/load-skill'),{recursive:true});
  await cp(join(product,'app'),join(root,'app'),{recursive:true,filter:p=>!/[\\/](logs|temp|runtime)([\\/]|$)/.test(p)});
  await symlink(join(product,'node_modules'),join(root,'node_modules'),'dir');
  await writeFile(join(root,'config/augment.toml'),'[access]\nlevel=5\n');
- await writeFile(join(root,'config/mods.toml'),'[mods]\ncortex=true\n');
+ await writeFile(join(root,'config/mods.toml'),'[mods]\ncortex=true\nload-skill=true\n');
  const registry=(readOnly=false)=>new ModRegistry(join(root,'mods'),join(root,'config'),{readOnly});
  const tools=(mods:ModRegistry,settings={})=>new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:root,toolRoot:join(root,'core-tools'),mods,settings});
  return {root,registry,tools,close:()=>rm(root,{recursive:true,force:true})};
@@ -31,19 +32,20 @@ test('Cortex package default, disable/restart, frozen active state and reenable 
  const f=await fixture();try{
   await writeFile(join(f.root,'config/cortex.toml'),'enabled=true\nautomatic=true\n');
   const mods=f.registry(),tools=f.tools(mods);
-  assert.equal(mods.statuses()[0].desired,true);assert.equal(tools.registry.has('cortex'),true);
+  assert.equal(mods.statuses()[0].desired,true);assert.equal(tools.registry.has('cortex-read'),true);
   assert.equal(existsSync(join(product,'tools/cortex')),false);
   const config=await readFile(join(f.root,'config/cortex.toml'),'utf8');
-  assert.equal((await tools.execute('cortex',{action:'create',path:'Fixture.md',content:'# Lantern\nLantern fixture value: Amber Finch.\n'})).ok,true);
+  assert.equal((await tools.execute('load-skill',{name:'cortex-create-use'})).ok,true);
+  assert.equal((await tools.execute('cortex-create',{path:'Fixture.md',content:'# Lantern\nLantern fixture value: Amber Finch.\n'})).ok,true);
   const bytes=await readFile(join(f.root,'data/cortex/Fixture.md'));
   assert.match(JSON.stringify(await tools.beforeTurnSnapshots('Lantern fixture')),/Amber Finch/);
   await mods.setEnabled('cortex',false);assert.equal(mods.statuses()[0].pendingRestart,true);
-  assert.equal(tools.registry.has('cortex'),true);assert.equal((await tools.beforeTurnSnapshots('Lantern fixture')).length,1);
+  assert.equal(tools.registry.has('cortex-read'),true);assert.equal((await tools.beforeTurnSnapshots('Lantern fixture')).length,1);
   const stopped=f.registry(),disabled=f.tools(stopped);assert.equal(stopped.statuses()[0].pendingRestart,false);
-  assert.equal(disabled.registry.has('cortex'),false);assert.deepEqual(await disabled.beforeTurnSnapshots('Lantern fixture'),[]);
-  assert.equal((await disabled.execute('cortex',{action:'read',path:'Fixture.md'})).ok,false);
-  await stopped.setEnabled('cortex',true);assert.equal(disabled.registry.has('cortex'),false);
-  const resumed=f.tools(f.registry());assert.equal((await resumed.execute('cortex',{action:'read',path:'Fixture.md'})).ok,true);
+  assert.equal(disabled.registry.has('cortex-read'),false);assert.deepEqual(await disabled.beforeTurnSnapshots('Lantern fixture'),[]);
+  assert.equal((await disabled.execute('cortex-read',{path:'Fixture.md'})).ok,false);
+  await stopped.setEnabled('cortex',true);assert.equal(disabled.registry.has('cortex-read'),false);
+  const resumed=f.tools(f.registry());assert.equal((await resumed.execute('load-skill',{name:'cortex-read-use'})).ok,true);assert.equal((await resumed.execute('cortex-read',{path:'Fixture.md'})).ok,true);
   assert.equal((await resumed.beforeTurnSnapshots('Lantern fixture')).length,1);
   assert.deepEqual(await readFile(join(f.root,'data/cortex/Fixture.md')),bytes);
   assert.equal(await readFile(join(f.root,'config/cortex.toml'),'utf8'),config);
@@ -75,10 +77,10 @@ test('legacy main/tool disabled choices survive migration, fresh setup uses Cort
   const file=join(f.root,'config/augment.toml');await writeFile(file,'[provider]\n');
   const prompts:string[]=[];
   await runSetup(file,async q=>{prompts.push(q);return q.startsWith('Save these')?'no':'';},()=>{},{fresh:true});
-  assert.ok(prompts.some(q=>q==='Enable cortex? (yes/no) [no]: '));
+  assert.ok(prompts.some(q=>q==='Enable cortex-read? (yes/no) [no]: '));
   await writeFile(join(f.root,'config/cortex.toml'),'enabled=true\nautomatic=true\n');prompts.length=0;
   await runSetup(file,async q=>{prompts.push(q);return q.startsWith('Save these')?'no':'';},()=>{},{fresh:true});
-  assert.ok(prompts.some(q=>q==='Enable cortex? (yes/no) [yes]: '));
+  assert.ok(prompts.some(q=>q==='Enable cortex-read? (yes/no) [yes]: '));
   assert.ok(!prompts.some(q=>q.startsWith('Enable a2a?')), 'unchosen A2A mod remains absent');
  }finally{await f.close();}
 });

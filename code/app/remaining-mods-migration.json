@@ -1,5 +1,6 @@
 {
   "tools": {
+    "cortex": ["mods/cortex/tools/cortex/tool.json", "mods/cortex/tools/cortex/cortex.ts", "mods/cortex/tools/cortex/store.ts"],
     "a2a": [
       "tools/a2a/passive-sync.ts",
       "tools/a2a/runner.ts",
@@ -53,6 +54,8 @@
     ]
   },
   "guides": {
+    "mods/cortex/skills/cortex-use/SKILL.md": {"mod":"cortex","sha256":"a04349b70c31a402e30ee6bd9b0268a250d0663493f9ce773aff420d67953aba"},
+    "skills/cortex-use/SKILL.md": {"mod":"cortex","sha256":"a04349b70c31a402e30ee6bd9b0268a250d0663493f9ce773aff420d67953aba"},
     "skills/command-runner-use/SKILL.md": {
       "mod": "run-command",
       "sha256": "d969be193a9ca04732f36c6e6f40672984d4f6dc278ae38597e5e0aaca3b5b38"

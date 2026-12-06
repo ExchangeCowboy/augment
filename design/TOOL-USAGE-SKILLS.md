@@ -17,7 +17,10 @@ TUI and WebUI ordinary agent execution both reach `Tools.execute` → `ToolRegis
 | a2a | a2a-use |
 | task_read, task_write (restricted A2A) | a2a-task-use |
 | clock | clock-use |
-| cortex | cortex-use |
+| cortex-create | cortex-create-use |
+| cortex-search | cortex-search-use |
+| cortex-read | cortex-read-use |
+| cortex-update | cortex-update-use |
 | dream | dream-use |
 | edit-file | apply-patch-use |
 | password-vault | password-vault-use |

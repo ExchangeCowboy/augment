@@ -2,6 +2,14 @@
 
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
+## Build 45 — Linux preview
+
+- Splits Cortex into four focused tools and four individually mapped usage guides, with operation-only schemas and no action selector.
+- Retains the shared store's revisions, history, containment, access, pagination and create-only behavior; preserves existing Cortex switches.
+- Retires the stock combined interface through install migration, retaining customized old guidance as inert text and preserving custom neighbors/configuration.
+- Clarifies ordinary run-command omission of private_input without weakening vault stdin binding or limiting it to sudo.
+- Verified with isolated offline Linux fixtures; live-model reliability remains the owner's acceptance boundary. No counter repair or model-specific launch files.
+
 ## Build 44 — Linux preview
 
 - Requires current-turn, current-content usage-guide loading before model-facing tools execute; descriptions advertise exact load-skill instructions. Catalog scans and historical receipts cannot unlock tools.
