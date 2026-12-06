@@ -89,27 +89,28 @@ if(document.body.dataset.page==='admin'){
   renderUsage(data.usage);
   $('conversation-title').textContent=data.title;
   $('conversation-created').dateTime=data.created;$('conversation-created').textContent='Created '+new Date(data.created).toLocaleString();
-  $('current-tool').hidden=!data.busy||!data.currentTool;$('current-tool').textContent=data.busy&&data.currentTool?'Using '+data.currentTool+'…':'';
+  $('current-tool').hidden=true; // Tool progress belongs to Activity, not conversation chrome.
   $('send').disabled=(data.runtime&&data.runtime.state!=='ready')||data.busy||pending||uploading>0||$('message').disabled;$('attach-image').disabled=pending||uploading>0||$('message').disabled;$('send').hidden=data.busy;$('interrupt').hidden=!data.busy;
   if(!data.busy)stopping.delete(selected);$('interrupt').disabled=stopping.has(selected);$('turn-status').textContent=data.runtime?.state==='reloading'?'Reloading · waiting for admitted work':data.runtime?.state==='failed'?'Reload failed':data.runtime?.state==='pending'?'Saved settings changed · Apply in Admin':data.busy?(stopping.has(selected)?'Stopping…':'Working'):data.state==='waiting-owner'?'Waiting for owner · terminal action required':data.error?'Failed':' ';
   error(submissionErrors.get(selected)||data.ownerAction||data.runtime?.error||data.error);
 
   const entries=[...data.history];if(typeof data.preview==='string'&&data.preview)entries.push({role:'assistant',content:data.preview,preview:true});
-  const stamp=JSON.stringify([entries,data.skillChanges]);
+  const stamp=JSON.stringify(entries.filter(entry=>{
+   if(entry.role==='tool'||entry.content==='[Structured tool invocation omitted for privacy.]'||entry.content==='[Tool payload omitted for privacy.]')return false;
+   if(entry.role==='assistant')try{if(JSON.parse(entry.content)?.kind==='tool')return false;}catch{}
+   return true;
+  }));
   if(stamp!==revision){const box=$('messages'),anchor=positions.get(selected),atBottom=anchor?anchor.following:box.scrollHeight-box.scrollTop-box.clientHeight<100,top=anchor?.top??box.scrollTop;box.replaceChildren();
    if(!data.history.length){const empty=document.createElement('div');empty.className='empty';const logo=document.createElement('img');logo.src='/assets/logo.png';logo.alt='Augment';logo.className='pendant large';empty.append(logo);box.append(empty);}
    const reveals=[];
    for(const entry of entries){
     let decision=null;if(entry.role==='assistant'){try{decision=JSON.parse(entry.content);}catch{}}
-    if(entry.role==='tool'){
-     const index=entries.indexOf(entry),prior=entries[index-1];let call,result;try{call=JSON.parse(prior?.content||'null');result=JSON.parse(entry.content);}catch{}
-     if(call?.kind==='tool'&&call.tool==='a2a'&&call.arguments?.action==='send'&&result?.ok&&result.data?.delivery==='received'&&typeof result.data.taskId==='string'&&dock){const link=document.createElement('button');link.className='a2a-exchange-link';link.dataset.taskId=result.data.taskId;link.append(dock.badge(dock.identity()),document.createTextNode(dock.identity()+' → '),dock.badge(call.arguments.peer),document.createTextNode(call.arguments.peer));link.setAttribute('aria-label','Open Backchatter exchange from '+dock.identity()+' to '+call.arguments.peer);link.onclick=()=>dock.openExchange(result.data.taskId);box.append(link);}continue;
-    }
+    if(entry.role==='tool')continue;
     if(decision?.kind==='tool'||entry.content==='[Structured tool invocation omitted for privacy.]'||entry.content==='[Tool payload omitted for privacy.]')continue;
     const key=selected+':'+entries.indexOf(entry)+':'+entry.role;let article=messageNodes.get(key);if(optimistic?.id===selected&&optimistic.index===entries.indexOf(entry)&&entry.role==='user'&&entry.content===optimistic.text){article=optimistic.article;article.dataset.revealKey=key;messageNodes.set(key,article);}const existed=!!article;if(!article){article=document.createElement('article');article.className='message '+entry.role;article.dataset.revealKey=key;messageNodes.set(key,article);}const label=document.createElement('span');label.className='message-label';label.textContent=entry.role==='user'?'You':(dock?.displayName()||dock?.identity()||'Augment');if(entry.role==='assistant'&&dock){const holder=document.createElement('span');holder.dataset.agentBadge=dock.identity();holder.append(dock.badge(dock.identity()));label.prepend(holder);}
     if(typeof entry.recordedAt==='string'&&Number.isFinite(Date.parse(entry.recordedAt))){const date=new Date(entry.recordedAt),time=document.createElement('time');time.dateTime=entry.recordedAt;time.textContent=date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});time.title=date.toLocaleString();time.setAttribute('aria-label',time.title);label.append(time);}
     let text=article.querySelector('.message-text');if(!text){text=document.createElement('div');text.className='message-text';}const priorRaw=text.dataset.content||'',changed=priorRaw!==entry.content;let from=0;if(changed){if(entry.role==='assistant'){if(existed)from=window.AugmentMarkdown.appendBoundary(priorRaw,entry.content);window.AugmentMarkdown.render(text,entry.content);}else text.textContent=entry.content;text.dataset.content=entry.content;}article.replaceChildren(label,text);if(entry.missingMedia){const note=document.createElement('p');note.className='media-unavailable';note.textContent='Stored attachment unavailable.';article.append(note);}for(const file of [...(entry.images||[]),...(entry.files||[])])article.append(mediaCard(file,selected));box.append(article);if(!existed)reveals.push({text:article,key:'history:'+key,baseline:!firstHistory&&!observedSessions.has(selected)});else if(changed&&from<text.textContent.length)reveals.push({text,key:'batch:'+key+':'+entry.content.length,from});
-   }for(const receipt of data.skillChanges||[]){const notice=document.createElement('p');notice.className='skill-change';notice.dataset.changeId=receipt.id;notice.textContent=receipt.action+' skill: '+receipt.name+'. '+receipt.summary;box.append(notice);}
+   }
    if(optimistic?.id===selected&&!optimistic.article.isConnected)box.append(optimistic.article);observedSessions.add(selected);revision=stamp;positions.set(selected,{top,following:atBottom});restorePosition();for(const item of reveals)window.AugmentReveal.reveal(item.text,{key:item.key,baseline:item.baseline,from:item.from||0});firstHistory=false;for(const [key,node]of messageNodes)if(!node.isConnected&&node!==optimistic?.article)messageNodes.delete(key);
   }
   window.AugmentWidgets.activity($('activity'),data.activity||[],selected);

@@ -20,6 +20,20 @@ async function fixture(){
  for(const script of [...d.querySelectorAll('script[src]')])w.eval(await readFile(new URL(script.getAttribute('src')!.split('/').at(-1)!,assets),'utf8'));
  await wait();return {a,b,w,d,dom,tick:async()=>{await (w as any).tick();await wait();}};
 }
+test('seven skill notices and repeated tool events stay out of conversation DOM and do not rebuild ordinary messages',async()=>{
+ const f=await fixture();try{
+  f.a.history=[{role:'user',content:'Ordinary question'},{role:'assistant',content:'Ordinary answer'}];await f.tick();
+  const message=f.d.querySelector('#messages .assistant');
+  (f.a as any).skillChanges=Array.from({length:7},(_,i)=>({id:'skill-'+i,action:'Created',name:'skill-'+i,summary:'Saved skill fixture'}));
+  f.a.activity=[...(f.a as any).skillChanges.map((r:any)=>({id:r.id,name:r.action+' skill: '+r.name,input:'',output:r.summary,status:'completed'})),...Array.from({length:12},(_,i)=>({id:'tool-'+i,name:'clock',input:'',output:'fixture result',status:'completed'}))];
+  await f.tick();
+  assert.equal(f.d.querySelectorAll('#messages .skill-change').length,0);
+  assert.equal(f.d.querySelector('#messages .assistant'),message);
+  assert.equal(f.d.querySelectorAll('#messages .message').length,2);
+  assert.equal(f.d.querySelectorAll('#activity details').length,19);
+  assert.equal(f.d.querySelector('#messages')?.textContent?.includes('Created skill'),false);
+ }finally{f.dom.window.close();}
+});
 test('assistant Markdown yields safe semantic DOM while user text stays literal',async()=>{
  const f=await fixture();try{f.a.history=[{role:'user',content:'**literal**'},{role:'assistant',content:'# Heading\n\n**bold** and *emphasis* with `code` [safe](https://example.test/path).\n\n> quoted\n\n- first\n  - nested\n\n```js\n<script>window.XSS=1</script>\n```\n\n| A | B |\n| --- | --- |\n| x | y |\n\n[bad](javascript:alert(1)) [data](data:text/html,evil) [encoded](java&#x73;cript:alert(1)) <img src=x onerror="window.XSS=1">'}];await f.tick();
  assert.equal(f.d.querySelector('.assistant h1')?.textContent,'Heading');assert.equal(f.d.querySelector('.assistant strong')?.textContent,'bold');assert.equal(f.d.querySelector('.assistant em')?.textContent,'emphasis');assert.equal(f.d.querySelectorAll('.assistant ul ul').length,1);assert.ok(f.d.querySelector('.assistant blockquote'));assert.ok(f.d.querySelector('.assistant pre code'));assert.ok(f.d.querySelector('.assistant table'));assert.equal(f.d.querySelector('.user .message-text')?.textContent,'**literal**');

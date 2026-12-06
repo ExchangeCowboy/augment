@@ -42,7 +42,7 @@ export class Agent {
   private reviewFailure():void {this.onEvent({type:'skill_change',text:'Skill review failed; outstanding material remains pending for a later activity or launch. No successful save is claimed.'});}
   private scheduleReview(immediate=false):void {
     if(!this.reviewFactory)return;
-    scheduleReviews({tools:this.tools,session:this.tools.sessionId,history:[],factory:this.reviewFactory,notice:r=>{if(this.tools.sessionId===r.session)this.onEvent({type:'skill_change',text:`${r.action} skill: ${r.name}. ${r.summary}`});},failure:()=>this.reviewFailure()},immediate);
+    scheduleReviews({tools:this.tools,session:this.tools.sessionId,history:[],factory:this.reviewFactory,notice:r=>{if(this.tools.sessionId===r.session)this.onEvent({type:'skill_change',receipt:r,text:`${r.action} skill: ${r.name}. ${r.summary}`});},failure:()=>this.reviewFailure()},immediate);
   }
   resetConversation(history: Entry[] = []): void {
     this.onboarding.cancel();
@@ -187,7 +187,7 @@ export class Agent {
       let beforeSkills:Map<string,string>|undefined;
       if(['edit-file','run-command'].includes(action.tool))try{beforeSkills=ownerSkills(this.tools);}catch{/* No read scope: no observation. */}
       const result = setupIdentityWrite?{ok:false,error:"Onboarding identity writes require the reviewed proposal and explicit owner /onboarding confirm; nothing saved."}:await this.tools.execute(action.tool, action.arguments);
-      if(result.ok&&beforeSkills)try{const changes=await observeSkills(this.tools,beforeSkills,this.tools.sessionId);for(const r of changes)this.onEvent({type:'skill_change',text:`${r.action} skill: ${r.name}. ${r.summary}`});}catch{/* Never turn an unverified file claim into a receipt. */}
+      if(result.ok&&beforeSkills)try{const changes=await observeSkills(this.tools,beforeSkills,this.tools.sessionId);for(const r of changes)this.onEvent({type:'skill_change',receipt:r,text:`${r.action} skill: ${r.name}. ${r.summary}`});}catch{/* Never turn an unverified file claim into a receipt. */}
       this.history.push({ role: "tool", content: JSON.stringify({ name: action.tool, ...result }) });
       await this.tools.record(this.history);
       this.onEvent({ type: "tool_result", name: action.tool, skillName, goal, result });

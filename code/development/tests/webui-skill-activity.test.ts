@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {initializeData} from '../../app/paths.ts';
+import {loadConfig} from '../../app/config.ts';
+import {startWebUI} from '../../app/webui/server.ts';
+import {Tools} from '../../app/tools.ts';
+import {Skills} from '../../app/skills.ts';
+import {publishSkill} from '../../app/skill-learning.ts';
+const stock=resolve('.');
+test('seven real skill receipts are inspectable in Activity and survive reconnect/restart without duplicates',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'augment-skill-activity-'));let server:Awaited<ReturnType<typeof startWebUI>>|undefined;
+ try{
+  await initializeData(stock,root);await writeFile(join(root,'config/webui.toml'),'bind="127.0.0.1"\nrequire_password=false\n');await writeFile(join(root,'config/mods.toml'),'[mods]\nload-skill=true\nedit-file=true\nremember=false\n');
+  const start=async()=>startWebUI({root:stock,dataRoot:root,port:0,config:await loadConfig(join(root,'config/augment.toml'))});
+  server=await start();const response=await fetch(server.url+'/api/sessions',{method:'POST',headers:{Origin:server.url,'Content-Type':'application/json'},body:JSON.stringify({title:'Synthetic Activity'})});assert.equal(response.status,201);const {id}=await response.json() as {id:string};
+  const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace')});
+  for(let i=0;i<7;i++)assert.ok(await publishSkill(tools,id,'synthetic-'+i,undefined,`---\nname: synthetic-${i}\ndescription: Synthetic fixture\n---\nTest-only instruction ${i}.\n`,new AbortController().signal));
+  const get=async()=>{const r=await fetch(server!.url+'/api/sessions/'+id);assert.equal(r.status,200);return await r.json() as any;};
+  const first=await get();assert.equal(first.activity.filter((r:any)=>r.name.startsWith('Created skill:')).length,7);assert.equal(new Set(first.activity.map((r:any)=>r.id)).size,7);assert.deepEqual(first.history,[]);
+  assert.deepEqual((await get()).activity,first.activity);
+  const {ActivityStore,skillActivity}=await import('../../app/webui/activity.ts');
+  const store=new ActivityStore(join(root,'memory/webui/activity.db'));
+  const receipt={id:'stable-receipt',action:'Created',name:'stable',summary:'Saved fixture'};
+  store.appendOnce(id,skillActivity(receipt));
+  store.save(id,Array.from({length:100},(_,i)=>({id:'later-'+i,name:'clock',input:'',output:'fixture',status:'completed' as const})));
+  store.appendOnce(id,skillActivity(receipt));assert.equal(store.get(id).some(r=>r.id==='skill:stable-receipt'),false,'evicted notices must not resurface on reconnect');store.close();
+  await server.close();server=await start();assert.deepEqual((await get()).activity.map((r:any)=>r.id),Array.from({length:100},(_,i)=>'later-'+i));
+ }finally{await server?.close();await rm(root,{recursive:true,force:true});}
+});

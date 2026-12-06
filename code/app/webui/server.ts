@@ -21,7 +21,7 @@ import {presentation} from './presentation.ts';
 import {loadPersonalName} from '../personal-name.ts';
 import type { Provider, Event } from '../types.ts';
 import type { Entry } from '../types.ts';
-import { projectActivity,ActivityStore } from './activity.ts';
+import { projectActivity,skillActivity,ActivityStore } from './activity.ts';
 import {configuration} from './configuration.ts';
 import { messageTime, timedHistory, type MessageTime } from './message-times.ts';
 import { parse as parseToml } from '../dependencies/toml.ts';
@@ -53,6 +53,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  let mods=options.mods??new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
  const directory=join(dataRoot,'memory','webui');await mkdir(directory,{recursive:true,mode:0o700});
  const activityStore=new ActivityStore(join(directory,'activity.db'));
+ const saveSkillActivity=(session:string,receipt:Parameters<typeof skillActivity>[0])=>activityStore.appendOnce(session,skillActivity(receipt));
  const settings=configuration(root,dataRoot);
  const runtime={revision:0,state:'ready',error:null as string|null};let reload:Promise<void>|undefined;
  // Presentation and onboarding refresh independently; other saved settings must
@@ -129,7 +130,10 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    const directives=mediaDirectives(entry.content),delivered=[...images,...files].filter(f=>f.kind==='artifact').length;
    projected.push({...entry,images,files,missingMedia,...(entry.role==='assistant'?{content:directives.text+(directives.paths.length>delivered?'\n\n[Attachment unavailable: output must be a supported file in this conversation’s artifact directory.]':'')}: {})});
   }
-  return {...visibleMetadata(m),usage,skillChanges:receipts(dataRoot,m.id),history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history),runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
+  if(!activityStore.get(m.id).length){const reconstructed=projectActivity(live?.history??history);if(reconstructed.length)activityStore.save(m.id,reconstructed);}
+  const skillChanges=receipts(dataRoot,m.id);
+  for(const receipt of skillChanges)saveSkillActivity(m.id,receipt);
+  return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history),runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
@@ -145,7 +149,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:onboarding?.first_run,mods});
    tools.sessionId=m.id;sessions.adapter=await tools.sessionPersistence();
    const originalExecute=tools.execute.bind(tools);
-   tools.execute=async(name,args)=>{check();const call={role:'assistant' as const,content:JSON.stringify({kind:'tool',tool:name,arguments:args})};const prior=activityStore.get(m.id),row=projectActivity([call])[0];row.id=randomUUID();activityStore.save(m.id,[...prior,row]);try{const result=await originalExecute(name,args);if(!result.ok&&result.error?.startsWith('Private entry requires'))m.ownerRequired=true;const evidence=projectActivity([call,{role:'tool',content:JSON.stringify({name,...result})}])[0];activityStore.save(m.id,[...prior,{...evidence,id:row.id}]);return result;}catch(error){activityStore.save(m.id,[...prior,{...row,status:'failed',output:'Operation failed. Inspect state before retrying.'}]);throw error;}};
+   tools.execute=async(name,args)=>{check();const call={role:'assistant' as const,content:JSON.stringify({kind:'tool',tool:name,arguments:args})};const prior=activityStore.get(m.id),row=projectActivity([call])[0];row.id=randomUUID();activityStore.save(m.id,[...prior,row]);try{const result=await originalExecute(name,args);if(!result.ok&&result.error?.startsWith('Private entry requires'))m.ownerRequired=true;const evidence=projectActivity([call,{role:'tool',content:JSON.stringify({name,...result})}])[0];activityStore.save(m.id,activityStore.get(m.id).map(r=>r.id===row.id?{...evidence,id:row.id}:r));return result;}catch(error){activityStore.save(m.id,activityStore.get(m.id).map(r=>r.id===row.id?{...row,status:'failed',output:'Operation failed. Inspect state before retrying.'}:r));throw error;}};
    const personality=()=>loadPersonality(join(dataRoot,'identity'));
    const history=await loadHistory(m.id);
    if(history.at(-1)?.role!=='user'||history.at(-1)?.content!==message)throw new Error('Admitted input changed; refusing execution');
@@ -157,7 +161,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     reviewFactory:()=>options.providerFactory?.()??createProvider(config.provider,{harness,compactionHarness,dreamHarness:reviewHarness}),
     maxSteps:config.agent?.max_decisions,compactAt:config.context?.compact_at_characters,promptOverhead:Math.max(harness.length,compactionHarness.length),
     runtimeGuidance:{compacted:await loadGuidance(join(root,'app','prompts','runtime','compacted.md')),exhausted:await loadGuidance(join(root,'app','prompts','runtime','decision-limit.md'))},
-    onEvent:(event:Event)=>{live.history=agent.history;if(event.type==='reply_preview'){live.preview=event.text.slice(0,64000);return;}live.preview=undefined;if(event.type==='tool_requested')live.currentTool=event.name;if(event.type==='tool_result')live.currentTool=undefined;live.events.push({type:event.type,...('name'in event?{name:event.name}:{}),...('phase'in event?{phase:event.phase}:{})});if(live.events.length>100)live.events.shift();},
+    onEvent:(event:Event)=>{live.history=agent.history;if(event.type==='skill_change'&&event.receipt)saveSkillActivity(m.id,event.receipt);if(event.type==='reply_preview'){live.preview=event.text.slice(0,64000);return;}live.preview=undefined;if(event.type==='tool_requested')live.currentTool=event.name;if(event.type==='tool_result')live.currentTool=undefined;live.events.push({type:event.type,...('name'in event?{name:event.name}:{}),...('phase'in event?{phase:event.phase}:{})});if(live.events.length>100)live.events.shift();},
    });
    live.history=agent.history;
    // Each admitted input is durable before inference. No automatic replay after restart.
@@ -465,7 +469,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(input.signal?.aborted)throw Error('Review cancelled.');
    provider=createProvider(config.provider,{harness,compactionHarness,dreamHarness});return provider.next(input);
   },async close(){await provider?.close?.();}};
- },notice:()=>{},failure:()=>{}});startReviews();
+ },notice:r=>saveSkillActivity(r.session,r),failure:()=>{}});startReviews();
  let communicationSync=await mods.extension<{close():Promise<void>}>("webSync",lifecycleTools);
  const web:WebUI={url,passwordFile:auth.passwordFile,async drain(){draining=true;await Promise.allSettled([...active.values()].map(l=>l.promise));await web.close();},close(){return closePromise??=(async()=>{
   closing=true;for(const live of active.values())live.controller.abort();await settings.close();await Promise.allSettled([...active.values()].map(l=>l.provider?.close?.()));await reload;await communicationSync?.close();const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));

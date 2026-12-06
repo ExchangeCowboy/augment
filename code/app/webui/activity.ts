@@ -51,13 +51,19 @@ export function projectActivity(history:readonly Entry[]):Activity[]{
  let size=0;return rows.reverse().filter(row=>{size+=JSON.stringify(row).length;return size<=32000;}).reverse();
 }
 
+export function skillActivity(receipt:{id:string;action:string;name:string;summary:string}):Activity {
+ return {id:'skill:'+receipt.id,name:clean(receipt.action+' skill: '+receipt.name).slice(0,140),input:'',output:clean(receipt.summary).slice(0,3000),status:'completed'};
+}
+
 /** Durable, already-curated evidence independent of Remember's private transcript.
  * Per-conversation newest 100 / 32 KiB bound; no raw tool payload is stored here. */
 export class ActivityStore {
  private db:DatabaseSync;
- constructor(file:string){this.db=new DatabaseSync(file);chmodSync(file,0o600);this.db.exec('PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS activity(chat TEXT PRIMARY KEY, evidence TEXT NOT NULL)');}
+ constructor(file:string){this.db=new DatabaseSync(file);chmodSync(file,0o600);this.db.exec('PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS activity(chat TEXT PRIMARY KEY, evidence TEXT NOT NULL); CREATE TABLE IF NOT EXISTS notice_ids(chat TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(chat,id))');}
  get(chat:string):Activity[]{const row=this.db.prepare('SELECT evidence FROM activity WHERE chat=?').get(chat) as {evidence:string}|undefined;return row?JSON.parse(row.evidence):[];}
  save(chat:string,rows:Activity[]){let size=0;const bounded=rows.slice(-100).reverse().filter(row=>{size+=JSON.stringify(row).length;return size<=32000;}).reverse();this.db.prepare('INSERT INTO activity VALUES (?,?) ON CONFLICT(chat) DO UPDATE SET evidence=excluded.evidence').run(chat,JSON.stringify(bounded));}
- remove(chat:string){this.db.prepare('DELETE FROM activity WHERE chat=?').run(chat);}
+ // Stable notice identity outlives the bounded visible ring, so eviction is not replay.
+ appendOnce(chat:string,row:Activity){this.db.exec('BEGIN IMMEDIATE');try{if(this.db.prepare('INSERT OR IGNORE INTO notice_ids VALUES (?,?)').run(chat,row.id).changes)this.save(chat,[...this.get(chat),row]);this.db.exec('COMMIT');}catch(error){this.db.exec('ROLLBACK');throw error;}}
+ remove(chat:string){this.db.prepare('DELETE FROM activity WHERE chat=?').run(chat);this.db.prepare('DELETE FROM notice_ids WHERE chat=?').run(chat);}
  close(){this.db.close();}
 }
