@@ -132,8 +132,15 @@ c=sqlite3.connect(sys.argv[1]);c.executescript('pragma journal_mode=wal; pragma 
         outside=self.work/'outside';outside.write_text('outside content');(self.root/'workspace/link').symlink_to(outside)
         (self.root/'app/temp/skill-review-lock.db').write_text('active runtime coordination')
         import socket
-        sock=socket.socket(socket.AF_UNIX);sock.bind(str(self.root/'app/temp/control.sock'))
-        try:folder=self.save()
+        sock=socket.socket(socket.AF_UNIX)
+        try:
+            # AF_UNIX limits the address string, not the fixture's filesystem path.
+            # Bind relative to its owned directory, then restore cwd before the backup.
+            cwd=os.open('.',os.O_RDONLY)
+            try:
+                os.chdir(self.root/'app/temp');sock.bind('control.sock')
+            finally:os.fchdir(cwd);os.close(cwd)
+            folder=self.save()
         finally:sock.close()
         self.assertTrue((folder/'workspace/link').is_symlink());self.assertEqual(os.readlink(folder/'workspace/link'),str(outside))
         self.assertEqual(b.validate(folder)['externalLinks'],['workspace/link'])
