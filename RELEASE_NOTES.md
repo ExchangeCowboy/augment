@@ -1,6 +1,6 @@
 # Augment v1 — test discovery and fixture maintenance
 
-Linux preview.
+Linux preview. Build48 was withheld before publication. This replacement removes a machine-specific operational reference from unpublished source history; runtime and test behavior are unchanged. Earlier qualification evidence remains applicable.
 
 - Makes test discovery explicit across TypeScript and Python, with quick, integration, slow, packaging, full and list selections. Owned helper probes are accounted for without duplicate execution; package exercises require their real inputs.
 - Splits broad installer, configuration, migration and update exercises into focused selections while retaining ownership, rollback, process, preservation, privacy and admission checks.
