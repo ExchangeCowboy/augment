@@ -82,7 +82,9 @@ async function fixture(run: (root: string) => Promise<void>) {
 }
 
 test("single-root installation keeps belongings inside the product", async () => fixture(async root => {
-  assert.equal(await dataDirectory(root), root);
+  const inherited=process.env.AUGMENT_DATA_DIR;delete process.env.AUGMENT_DATA_DIR;
+  try { assert.equal(await dataDirectory(root), root); }
+  finally { if(inherited===undefined)delete process.env.AUGMENT_DATA_DIR;else process.env.AUGMENT_DATA_DIR=inherited; }
   await initializeData(resolve("."), root);
   for (const name of ["identity/soul.md", "identity/user.md", "identity/souloverride.md",     "app/logs", "app/temp", "workspace", "skills", "config/augment.toml"]) await access(join(root, name));
   await writeFile(join(root,"workspace","owner.txt"),"keep");

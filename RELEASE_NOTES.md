@@ -1,14 +1,16 @@
-# Augment v1 · Build 47 — scoped resets and truthful vault outcomes
+# Augment v1 — test discovery and fixture maintenance
 
-Linux preview. Build 46 was withheld, not released; its reservation and candidate remain unchanged.
+Linux preview.
 
-- Adds direct-owner `augment reset memory`, `augment reset identity` and `augment reset all`, with explicit scope confirmation and idle-runtime admission. Memory clears mainmemory, custom skills, Cortex and pending learning reviews; identity restores release defaults. All also removes owned workspace files, WebUI conversation/draft/media/activity, metrics and A2A/teaching history. Credentials, backups and all settings—including configured name/location/onboarding and UI preferences—remain. Memory deliberately retains WebUI state and metrics. Resets refuse external workspace roots/mounts and do not follow symlinks or terminate owners.
-- Disables WebUI login by default for new installations and enables Load Skill by default. Updates retain existing login security and explicit disabled reader choices.
-- Moves tool-use records and skill-created/updated notices into Activity instead of the main conversation. Activity-only updates do not rebuild chat or change its reading/follow position; notices remain inspectable across reconnect/restart without eviction replay.
-- Reports safe actionable background skill-review failures in Activity: failing stage, curated cause/status, recovery action and pending disposition. Verified partial saves remain visible; cancellation and normal idle deferral are not failures.
-- Corrects remote vault result composition: a successful mutation followed by a denied confirmation retains its typed reason with outcome `unknown`, not a false `not_applied`. Known pre-effect denials remain `not_applied`; successful confirmation remains verified. Uncertain writes are not automatically replayed.
-- Gives both vault interfaces specific argument/private-terminal/cancellation diagnostics, and carries authenticated receiving-policy management denials through the encrypted channel. Existing SSH/HTTP/revision/private-input details and uncertain-outcome safeguards remain. No browser credential-entry feature or permission changes.
+- Makes test discovery explicit across TypeScript and Python, with quick, integration, slow, packaging, full and list selections. Owned helper probes are accounted for without duplicate execution; package exercises require their real inputs.
+- Splits broad installer, configuration, migration and update exercises into focused selections while retaining ownership, rollback, process, preservation, privacy and admission checks.
+- Replaces routine quiet-period and diagnostic-retention sleeps with controlled scheduler checks, retaining real scheduler, process, crash and SQLite boundaries. Improves bounded fixture readiness and owned-child cleanup.
+- Repairs stale fixtures to load current usage guides through the enabled reader, preserves disabled-reader refusals, verifies immutable historical migration guides and aligns tests with current defaults and Activity presentation.
+- Reuses guarded source hashes during packaging and bounded verified upstream indexes during package-content audits. Full privacy scanning, source/archive parity, manifest identity and publication checks remain enforced.
+- Fixes the explicitly offline A2A demo fixture provider to load its restricted task guide before writing its task-owned evidence file. It still performs no model inference or external action.
 
-Verification scope: focused Linux synthetic-root CLI/admission/SQLite-sidecar checks; actual private-entry PTYs and synthetic authenticated vault/HTTP flows, with unchanged SSH evidence reused; offline native WebUI desktop/mobile layout and event persistence. No owner guest reset, live-model reliability claim, skill-usage telemetry or unrelated backlog work. Existing installer/release authenticity and platform qualification limits remain.
+Verification: the complete 149-entry ordinary inventory was qualified cumulatively from the original campaign, pending entries and affected-only repairs. Voice unit tests used an isolated NumPy environment. Three Windows-only installer cases were skipped on Linux; Windows execution is not qualified. Applicable unchanged Node24, installer and source evidence was reused. These are not identical-workload performance comparisons or claims about live-model quality, untested platforms, service boot/logout behavior or owner acceptance.
+
+Build47 reset scopes, preserved settings/provider/authentication, reader/login defaults, Activity placement, diagnostic reporting and truthful vault outcomes remain unchanged. No permission-policy or runtime-feature redesign.
 
 Apache License 2.0; see NOTICE for attribution.

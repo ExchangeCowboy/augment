@@ -22,10 +22,11 @@ test("HTTP authenticated teaching imports exact scope, executes real restricted 
  const receiver:A2AConfig={enabled:true,inbound_enabled:true,backchatter_enabled:false,agent_id:"Recipient",bind_host:"127.0.0.1",bind_port:9945,incoming_policy:"isolated_while_interactive",max_workers:1,peers:{Teacher:{agent_id:"Teacher",url:"http://127.0.0.1:9946/",protocol_version:"1.0",credential_env:"AUGMENT_A2A_OUT",inbound_credential_env:"AUGMENT_A2A_IN",channels:[]}},channels:{}};
  const env={AUGMENT_A2A_IN:"synthetic-inbound-token",AUGMENT_A2A_OUT:"synthetic-outbound-token"};let decisions=0;
  const factory=()=>({async next(input:any){
-  decisions++;assert.ok(!JSON.stringify(input).includes("PRIVATE-UNRELATED-SENTINEL"));assert.deepEqual(input.tools.map((x:any)=>x.name),["task_read","task_write"]);
+  decisions++;assert.ok(!JSON.stringify(input).includes("PRIVATE-UNRELATED-SENTINEL"));assert.deepEqual(input.tools.map((x:any)=>x.name),["task_read","task_write","load-skill"]);
   const doc=JSON.parse(input.history[0].content).documents[0];assert.equal(doc.content,lesson);
-  const tools=input.history.filter((e:any)=>e.role==="tool");if(!tools.length)return {kind:"tool" as const,tool:"task_write",arguments:{name:"result.txt",text:"Amber Finch"}};
-  if(tools.length===1)return {kind:"tool" as const,tool:"task_read",arguments:{name:"result.txt"}};
+  const tools=input.history.filter((e:any)=>e.role==="tool");if(!tools.length)return {kind:"tool" as const,tool:"load-skill",arguments:{name:"a2a-task-use"}};
+  if(tools.length===1)return {kind:"tool" as const,tool:"task_write",arguments:{name:"result.txt",text:"Amber Finch"}};
+  if(tools.length===2)return {kind:"tool" as const,tool:"task_read",arguments:{name:"result.txt"}};
   assert.equal(JSON.parse(tools.at(-1).content).text,"Amber Finch");return {kind:"reply" as const,message:"Demonstrated exact write/readback Amber Finch."};
  }});
  let service=new A2AService(r,receiver,factory,env);let url=await service.server.listen(0);

@@ -19,6 +19,7 @@ async function fixture(level=3,paths='',exclude=''){
  await writeFile(join(root,'config/mods.toml'),'[mods]\nrun-command=true\nedit-file=true\nupdate-soul=true\nupdate-user=true\nload-skill=true\nremember=true\ndream=true\ncortex=true\n');
  await cp(join(product,'skills/augment-core-profiler'),join(root,'skills/augment-core-profiler'),{recursive:true});
  const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace')});
+ for(const name of ['command-runner-use','apply-patch-use','augment-core-profiler','update-user-use']){const loaded=await tools.execute('load-skill',{name});assert.equal(loaded.ok,true,loaded.error);}
  return {root,tools};
 }
 async function shell(root:string,command:string){const p=new AccessPolicy(root).shell(command,join(root,'workspace'));return runProcess(p.executable,p.args,{cwd:join(root,'workspace'),env:p.env,timeoutMs:10000});}
@@ -39,7 +40,7 @@ for(const level of [1,2,3,4])test(`real arbitrary shell level ${level}: child, i
  assert.equal(await readFile(join(root,'identity/augment.md'),'utf8'),'Owner prose.\n');
  const dispatched=await tools.execute('run-command',{command:'echo dispatcher > dispatched'});assert.equal(dispatched.ok,true,JSON.stringify(dispatched));
  assert.equal(await readFile(join(work,'dispatched'),'utf8'),'dispatcher\n');
- const node=await shell(root,quote(process.execPath)+" -p 'process.version'");assert.equal(node.exitCode,0,node.stderr);assert.match(node.stdout,/v24/);
+ const node=await shell(root,quote(process.execPath)+" -p 'process.version'");assert.equal(node.exitCode,0,node.stderr);assert.equal(node.stdout.trim(),process.version);
 });
 
 test('shell retains loopback network and kills timed-out descendant processes',async()=>{
@@ -132,8 +133,8 @@ test('onboarding proposals require separate owner confirmation; cancel/failure, 
  const snapshotSoul=await readFile(join(root,'identity/soul.md'),'utf8'),snapshotUser=await readFile(join(root,'identity/user.md'),'utf8');
  await assert.rejects(()=>setup.confirm(async(from:string,to:string)=>{if(to.endsWith('/augment.toml'))throw Error('Injected final config save failure');await rename(from,to);}));
  assert.equal(await readFile(join(root,'identity/soul.md'),'utf8'),snapshotSoul);assert.equal(await readFile(join(root,'identity/user.md'),'utf8'),snapshotUser);assert.match(await readFile(join(root,'config/augment.toml'),'utf8'),/first_run=true/);
- assert.match(await setup.confirm(),/durably complete/);assert.equal(other.onboardingPending,false);assert.equal(tools.onboardingPending,false);assert.match(await readFile(join(root,'config/augment.toml'),'utf8'),/first_run = false/);
+ assert.match(await setup.confirm(),/durably complete/);assert.equal(other.onboardingPending,false);assert.equal(tools.onboardingPending,false);assert.match(await readFile(join(root,'config/augment.toml'),'utf8'),/first_run\s*=\s*false/);
  assert.equal(await readFile(join(root,'identity/augment.md'),'utf8'),'Owner prose.\n');assert.equal(await readFile(join(root,'identity/souloverride.md'),'utf8'),'Owner override.\n');
- await setup.start();setup.cancel();assert.match(await readFile(join(root,'config/augment.toml'),'utf8'),/first_run = false/);
+ await setup.start();setup.cancel();assert.match(await readFile(join(root,'config/augment.toml'),'utf8'),/first_run\s*=\s*false/);
  const agent=new Agent({tools,provider:{next:async()=>({kind:'reply',message:proposal})},personality:'test'});await agent.onboarding.start();await agent.run('propose');assert.ok(agent.onboarding.proposal);agent.resetConversation();assert.equal(agent.onboarding.active,false);assert.deepEqual(await tools.automaticSkills(),[]);
 });

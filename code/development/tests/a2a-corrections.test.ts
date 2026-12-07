@@ -71,7 +71,7 @@ test("inbound owner reconciliation is exclusive, evidence-required and terminal-
 test("continuation after restart sees its prior response and completed file evidence; owned wire history retains agent roles",async()=>{
  const f=a2aFixture();let actions=0,resumed=0;
  const env={AUGMENT_A2A_FIXTURE_IN:"fixture-inbound-token",AUGMENT_A2A_FIXTURE_OUT:"fixture-outbound-token"};
- let service=new A2AService(f.roots[0],config,()=>({async next(){return actions++===0?{kind:"tool",tool:"task_write",arguments:{name:"created-once.txt",text:"Harmless durable evidence"}}:{kind:"tool",tool:"denied",arguments:{}};}}),env);
+ let service=new A2AService(f.roots[0],config,()=>({async next(){return actions++===0?{kind:"tool",tool:"load-skill",arguments:{name:"a2a-task-use"}}:actions===2?{kind:"tool",tool:"task_write",arguments:{name:"created-once.txt",text:"Harmless durable evidence"}}:{kind:"tool",tool:"denied",arguments:{}};}}),env);
  let url=await service.server.listen(0);
  const c:A2AConfig={...config,agent_id:"Trip",peers:{Augment:{...config.peers.Trip,agent_id:"Augment",url,credential_env:"AUGMENT_A2A_FIXTURE_IN",inbound_credential_env:"AUGMENT_A2A_FIXTURE_OUT"}}};
  const client=new A2AClient(f.roots[1],c,env);

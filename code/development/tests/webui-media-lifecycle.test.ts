@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
 import sharp from 'sharp';
 import {initializeData} from '../../app/paths.ts';
-import {parseConfig} from '../../app/config.ts';
+import {parseConfig,loadConfig} from '../../app/config.ts';
 import {startWebUI} from '../../app/webui/server.ts';
 import {MediaStore} from '../../app/webui/media.ts';
 import {RememberStore} from '../../mods/remember/store.ts';
@@ -14,7 +14,7 @@ import {receipts,removeConversationReviews} from '../../app/skill-learning.ts';
 
 test('unsupported authenticated image admission retains draft; durable deletion intent recovers exact native ownership after handled cleanup failure',{timeout:10000},async()=>{
  const root=resolve(import.meta.dirname,'../..'),dataRoot=await mkdtemp(join(tmpdir(),'augment-media-lifecycle-'));let web:Awaited<ReturnType<typeof startWebUI>>|undefined,calls=0;const remove=MediaStore.prototype.remove;
- try{await initializeData(root,dataRoot);await writeFile(join(dataRoot,'config/augment.toml'),'[onboarding]\nfirst_run=false\n[skill_learning]\nforeground=false\nbackground=false\n');await writeFile(join(dataRoot,'config/mods.toml'),'[mods]\nremember=true\n');await writeFile(join(dataRoot,'config/webui.toml'),'bind="127.0.0.1"\n');const options={root,dataRoot,port:0,config:parseConfig({}),providerFactory:()=>({async next(){calls++;return {kind:'reply' as const,message:'text fixture'};}})};web=await startWebUI(options);
+ try{await initializeData(root,dataRoot);await writeFile(join(dataRoot,'config/augment.toml'),'[onboarding]\nfirst_run=false\n[skill_learning]\nforeground=false\nbackground=false\n');await writeFile(join(dataRoot,'config/mods.toml'),'[mods]\nremember=true\n');await writeFile(join(dataRoot,'config/webui.toml'),'bind="127.0.0.1"\n');const options={root,dataRoot,port:0,config:await loadConfig(join(dataRoot,'config/augment.toml')),providerFactory:()=>({async next(){calls++;return {kind:'reply' as const,message:'text fixture'};}})};web=await startWebUI(options);
  const req=(path:string,value?:unknown,method='POST',cookie='')=>fetch(web!.url+path,{method:value===undefined?'GET':method,headers:{Cookie:cookie,Origin:web!.url,'Content-Type':'application/json'},...(value===undefined?{}:{body:JSON.stringify(value)})});
  const password=(await readFile(web.passwordFile,'utf8')).trim(),login=await req('/api/login',{password}),cookie=login.headers.get('set-cookie')!.split(';')[0];const chat=await (await req('/api/sessions',{title:'Lifecycle'},'POST',cookie)).json() as any,path='/api/sessions/'+chat.id;const image=await sharp({create:{width:4,height:4,channels:3,background:'red'}}).png().toBuffer();const response=await fetch(web.url+path+'/uploads',{method:'POST',headers:{Cookie:cookie,Origin:web.url,'Content-Type':'image/png'},body:image});assert.equal(response.status,201);const upload=await response.json() as any;
  assert.equal((await req(path+'/draft',{revision:0,text:'unsent',images:[upload.id]},'POST',cookie)).status,200);assert.equal((await req(path+'/turn',{message:'',images:[upload.id],draftRevision:1},'POST',cookie)).status,422);assert.equal(calls,0);assert.deepEqual(await new RememberStore(dataRoot).load(chat.id),[]);assert.equal((await (await req(path+'/draft',undefined,'GET',cookie)).json() as any).text,'unsent');

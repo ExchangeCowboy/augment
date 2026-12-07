@@ -21,7 +21,7 @@ test("fresh HTTP chat reaches its prompt and exits with Codex unavailable", asyn
     await symlink(resolve("node_modules"), join(directory, "node_modules"), process.platform === "win32" ? "junction" : "dir");
     await writeFile(join(directory, "config", "augment.toml"), '[provider]\ntype = "openai-compatible"\nmodel = "fixture"\nbase_url = "http://127.0.0.1:1/v1"\n[onboarding]\nfirst_run = false\n');
     const result = await runProcess(process.execPath, [join(directory, "app", "cli.ts"), "chat"], {
-      cwd: directory, input: "/exit\n", env: { ...process.env, AUGMENT_CODEX_BIN: join(directory, "missing-codex.exe") },
+      cwd: directory, input: "/exit\n", env: { ...process.env, AUGMENT_DATA_DIR: directory, AUGMENT_CODEX_BIN: join(directory, "missing-codex.exe") },
     });
     assert.equal(result.exitCode, 0, result.stderr + result.stdout);
     assert.match(result.stdout, /fixture/);
@@ -29,7 +29,7 @@ test("fresh HTTP chat reaches its prompt and exits with Codex unavailable", asyn
     assert.match(result.stdout, /Session closed/);
     assert.doesNotMatch(result.stdout + result.stderr, /requires Codex|connection failed/);
     await writeFile(join(directory,"config/mods.toml"),"[mods]\nload-skill=true\nrun-command=true\n");
-    const demo = await runProcess(process.execPath, [join(directory, "app", "cli.ts"), "--demo"], { cwd: directory });
+    const demo = await runProcess(process.execPath, [join(directory, "app", "cli.ts"), "--demo"], { cwd: directory,env:{...process.env,AUGMENT_DATA_DIR:directory} });
     assert.equal(demo.exitCode, 0, demo.stderr + demo.stdout);
     assert.match(demo.stdout, /Augment command runner works/);
   } finally { await rm(directory, { recursive: true, force: true }); }

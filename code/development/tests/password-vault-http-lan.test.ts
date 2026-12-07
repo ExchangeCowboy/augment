@@ -18,7 +18,7 @@ const host=Object.values(networkInterfaces()).flat().find(a=>a&&a.family==='IPv4
 assert.ok(host,'actual private LAN interface required; do not replace with loopback');
 const secret=crypto.randomUUID(),wrong=crypto.randomUUID(),roots:string[]=[],receipts:any[]=[];
 function fixture(){const root=mkdtempSync(join(process.env.TMPDIR!,'vault-http-lan-'));roots.push(root);mkdirSync(join(root,'config'));writeFileSync(join(root,'config/mods.toml'),'[mods]\npassword-vault=true\n');writeFileSync(join(root,'config/augment.toml'),'[access]\nlevel=3\n');return {root,v:new Vault(root),tools:runtimeTools(root,product)};}
-async function native(f:any,target:string,password=secret,args:any={}){const e=f.v.save({title:'Synthetic LAN HTTP',target,username:'fixture-user',password});const r=await f.tools.execute('password-vault',{action:'http-basic',id:e.id,...args});receipts.push(r);return r;}
+async function native(f:any,target:string,password=secret,args:any={}){const e=f.v.save({title:'Synthetic LAN HTTP',target,username:'fixture-user',password});const loaded=await f.tools.execute('load-skill',{name:'password-vault-use'});assert.equal(loaded.ok,true,loaded.error);const r=await f.tools.execute('password-vault',{action:'http-basic',id:e.id,...args});receipts.push(r);return r;}
 async function listen(s:any){await new Promise<void>(r=>s.listen(0,host,r));return (s.address() as any).port;}
 async function close(s:any){s.closeAllConnections();await new Promise<void>(r=>s.close(()=>r()));}
 
@@ -40,7 +40,7 @@ test('actual nonloopback LAN Basic challenge, correct 200, wrong 401, form, redi
   assert.equal((await native(f,origin+'/form',secret,{action:'http-form'})).data.status,200);
   const redirect=await native(f,origin+'/redirect');assert.equal(redirect.data.diagnostic.code,'redirect_blocked');assert.equal(redirect.data.redirect_followed,false);assert.equal(forwarded,0);
   for(const [url,code] of [['not a URL?password='+secret,'invalid_url'],['ftp://example.invalid','invalid_protocol'],['http://fixture-user:'+secret+'@'+host,'invalid_url'],['http://8.8.8.8/?password='+secret,'http_endpoint_policy'],['http://[::ffff:808:808]/','http_endpoint_policy'],['http://does-not-exist.invalid','dns_failure']]){const r=await native(f,url);assert.equal(r.ok,false);assert.equal(r.code,code);}
-  const invalid=await native(f,origin,secret,{method:'TRACE'});assert.equal(invalid.code,'invalid_request');
+  const invalid=await native(f,origin,secret,{method:'TRACE'});assert.equal(invalid.ok,false);assert.match(invalid.error,/^Invalid password-vault call\. arguments\.method: expected /);assert.equal(accepted,2);assert.equal(denied,2);
   const timeout=await native(f,origin+'/hang');assert.equal(timeout.code,'timeout');
   assert.equal(accepted,2);assert.equal(denied,2);
  }finally{await close(s);await close(sink);f.v.close();}

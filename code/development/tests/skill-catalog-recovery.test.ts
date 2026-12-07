@@ -11,10 +11,12 @@ const text=(name:string)=>`---\nname: ${name}\ndescription: Fixture procedure\n-
 const tool=(tool:string,args:any)=>({kind:'tool',tool,arguments:args});
 async function fixture(){const root=await mkdtemp(join(tmpdir(),'augment-recovery-'));await mkdir(join(root,'workspace'));await mkdir(join(root,'config'));await writeFile(join(root,'config/augment.toml'),'[access]\nlevel=5\n');const registry=new ModRegistry(join(product,'mods'),join(root,'config'),{readOnly:true});await writeFile(join(root,'config/mods.toml'),'[mods]\n'+registry.statuses().map((s:any)=>`${s.id}=${['edit-file','run-command','load-skill','skill-management'].includes(s.id)}\n`).join(''));const create=()=>new Tools({skills:new Skills(join(root,'skills'),'unused'),cwd:join(root,'workspace'),toolRoot:join(product,'tools'),mods:new ModRegistry(join(product,'mods'),join(root,'config'))});return {root,create};}
 test('screenshot sequence: edit causes invalid next-decision catalog; chat and ordinary repair remain available',async()=>{
- const f=await fixture();try{const t=f.create(),file=join(f.root,'skills/custom/skill-catalog-smoke-test/SKILL.md');let step=0;const results:any[]=[];
+ const f=await fixture();try{const t=f.create(),file=join(f.root,'skills/custom/skill-catalog-smoke-test/SKILL.md');let step=-2;const results:any[]=[];
  const agent=new Agent({tools:t,personality:'Offline fixture',provider:{next:async(input:any)=>{
   if(input.history.at(-1)?.role==='tool')results.push(JSON.parse(input.history.at(-1).content));
   switch(step++){
+   case -2:return tool('load-skill',{name:'command-runner-use'});
+   case -1:return tool('load-skill',{name:'apply-patch-use'});
    case 0:return tool('load-skill',{name:'skill-management'});
    case 1:return tool('run-command',{command:`test -d '${f.root}/skills'`});
    case 2:return tool('edit-file',{patch:`*** Begin Patch\n*** Add File: ${file}\n${text('skill-catalog-smoke-test').trimEnd().split('\n').map(l=>'+'+l).join('\n')}\n*** End Patch`});
@@ -25,11 +27,12 @@ test('screenshot sequence: edit causes invalid next-decision catalog; chat and o
    default:assert.match(input.instructions,/Invalid owner skills/);assert.ok(input.instructions.includes(file));assert.match(input.instructions,/folder and frontmatter name disagree/);return {kind:'reply',message:'Contained; owner file unchanged'};
   }
  }}});
- assert.equal(await agent.run('Find flaws in skill authoring.'),'Contained; owner file unchanged');assert.equal(results.length,7);assert.ok(results.every(r=>r.ok));
+ assert.equal(await agent.run('Find flaws in skill authoring.'),'Contained; owner file unchanged');assert.equal(results.length,9);assert.ok(results.every(r=>r.ok));
  const invalid=await readFile(file,'utf8');assert.match(invalid,/name: different-name/);assert.equal((await t.execute('load-skill',{name:'skill-catalog-smoke-test'})).ok,false);
  for(const message of ['WOO HOO!!! We got an error! Be right back!','hello'])assert.equal(await agent.run(message),'Contained; owner file unchanged');
  const fresh=f.create();assert.equal(await new Agent({tools:fresh,personality:'Fresh',provider:{next:async(input:any)=>{assert.ok(input.instructions.includes(file));return {kind:'reply',message:'Fresh chat works'};}}}).run('hello'),'Fresh chat works');
  assert.equal(await readFile(file,'utf8'),invalid);
+ const usage=await fresh.execute('load-skill',{name:'apply-patch-use'});assert.equal(usage.ok,true,usage.error);
  const repair=await fresh.execute('edit-file',{patch:`*** Begin Patch\n*** Update File: ${file}\n@@\n-name: different-name\n+name: skill-catalog-smoke-test\n*** End Patch`});assert.equal(repair.ok,true,repair.error);assert.ok((await fresh.skills.catalog()).some((s:any)=>s.name==='skill-catalog-smoke-test'));assert.deepEqual(fresh.skills.diagnostics,[]);
  }finally{await rm(f.root,{recursive:true,force:true});}
 });

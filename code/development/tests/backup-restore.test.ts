@@ -9,6 +9,8 @@ import {AccessPolicy} from '../../app/access.ts';
 import {Vault} from '../../mods/password-vault/store.ts';
 import {Tools} from '../../app/tools.ts';
 import {Skills} from '../../app/skills.ts';
+import {ModRegistry} from '../../app/mods.ts';
+import {cp} from 'node:fs/promises';
 import {Agent} from '../../app/agent.ts';
 import {DatabaseSync} from 'node:sqlite';
 test('mod data migration preserves key and vault function; never recreates old paths',async()=>{
@@ -40,8 +42,9 @@ test('agent refuses data-only snapshots; shared engine captures requesting turn 
  const root=await mkdtemp(join(tmpdir(),'augment-agent-backup-'));
  for(const folder of ['app','config','identity','skills/custom/example','workspace'])await mkdir(join(root,folder),{recursive:true});
  await writeFile(join(root,'app/cli.ts'),'synthetic runnable entry');await writeFile(join(root,'identity/augment.md'),'# Augment');await writeFile(join(root,'identity/soul.md'),'Name: FixtureAgent');await writeFile(join(root,'config/augment.toml'),'[access]\nlevel=3\n');
- const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace'),toolRoot:new URL('../../tools',import.meta.url).pathname,mods:false});
+ const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace'),toolRoot:new URL('../../tools',import.meta.url).pathname,mods:new ModRegistry(new URL('../../mods',import.meta.url).pathname,join(root,'config'))});
  assert.match(tools.specs().find(v=>v.name==='backup')!.description,/back yourself up/);
+ await cp(new URL('../../skills/backup-use',import.meta.url),join(root,'skills/backup-use'),{recursive:true});const loaded=await tools.execute('load-skill',{name:'backup-use'});assert.equal(loaded.ok,true,loaded.error);
  const partial=await tools.execute('backup',{});assert.equal(partial.ok,false);assert.match(partial.error!,/code and data in the same Augment installation/);
  await writeFile(join(root,'workspace/owner'),'retained');await symlink('owner',join(root,'workspace/link'));
  const {recovery}=await import('../../app/backup.ts');const result=await recovery(root,'backup',undefined,true);assert.equal(result.ok,true);assert.match(result.path!,/FixtureAgent-\d{8}-\d{4}$/);

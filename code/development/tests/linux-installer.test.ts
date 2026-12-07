@@ -16,12 +16,9 @@ test('actual in-place installer applies new defaults to genuinely stock configs'
  const result=spawnSync('python3',[resolve('development/tests/linux-inplace-fixture.py'),'stock'],{encoding:'utf8',timeout:60000});
  assert.equal(result.status,0,result.stdout+result.stderr);
 });
-test('source-owned installer stock hashes match all shipped TOML defaults',async()=>{
- const {createHash}=await import('node:crypto');const {readdir}=await import('node:fs/promises');
- const stock=JSON.parse(await readFile('app/installer-defaults.json','utf8'));
- assert.deepEqual(Object.keys(stock).sort(),(await readdir('config')).filter(n=>n.endsWith('.toml')).sort());
- for(const [name,hash] of Object.entries(stock))assert.equal(createHash('sha256').update(await readFile(join('config',name))).digest('hex'),hash,name);
-});
+// installer-defaults.json is an unused historical snapshot, not updater input.
+// Stock/modified owner-byte behavior is exercised by the two native installers above;
+// current archive/config identity is checked by builder parity and manifest tests.
 
 test('installer setup offers Subscription first, API key, Local (or LAN) Model and owner defaults',async()=>{
  const root=await mkdtemp(join(tmpdir(),'augment-install-test-'));

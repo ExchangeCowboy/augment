@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {stringify} from 'smol-toml';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -30,6 +31,7 @@ async function fixture() {
  await writeFile(join(dataRoot,'config','augment.toml'),'webui = true\n[onboarding]\nfirst_run = false\n');
  await writeFile(join(dataRoot,'config/webui.toml'),'bind = "127.0.0.1"\n');
  const config=parseConfig({webui:true,onboarding:{first_run:false},tools:{clock:false,a2a:false,cortex:false,}});
+ await writeFile(join(dataRoot,'config/augment.toml'),stringify(config as any));
  const {startWebUI}=await import('../../app/webui/server.ts');
  const authenticatedStart:typeof startWebUI=async(options)=>{const server=await startWebUI(options);await authenticate(server.url,dataRoot);return server;};
  return {dataRoot,config,startWebUI:authenticatedStart,cleanup:()=>rm(dataRoot,{recursive:true,force:true})};
@@ -249,13 +251,13 @@ test('crash restart retains admitted input, labels uncertainty and never replays
 });
 test('WebUI plain conversation never auto-starts retired onboarding before or after owner completion',async()=>{
  const f=await fixture();let seen:ProviderInput[]=[];
- await writeFile(join(f.dataRoot,'config','augment.toml'),'webui = true\n[onboarding]\nfirst_run = true\n');
+ await writeFile(join(f.dataRoot,'config','augment.toml'),stringify({...f.config,onboarding:{first_run:true}} as any));
  const server=await f.startWebUI({root,dataRoot:f.dataRoot,config:{...f.config,onboarding:{first_run:true}},port:0,providerFactory:()=>({async next(input){seen.push(input);return {kind:'reply',message:'Onboarding fixture'};}})});
  try{
  const a=await (await post(server.url,'/api/sessions',{title:'Before completion'})).json();await post(server.url,`/api/sessions/${a.id}/turn`,{message:'Hello'});await until(server.url,a.id);
  assert.doesNotMatch(JSON.stringify(seen[0].history),/onboarding-skill/);
  assert.match(await readFile(join(f.dataRoot,"config/augment.toml"),"utf8"),/first_run = true/);
- await writeFile(join(f.dataRoot,'config','augment.toml'),'webui = true\n[onboarding]\nfirst_run = false\n');
+ await writeFile(join(f.dataRoot,'config','augment.toml'),stringify({...f.config,onboarding:{first_run:false}} as any));
  const b=await (await post(server.url,'/api/sessions',{title:'After completion'})).json();await post(server.url,`/api/sessions/${b.id}/turn`,{message:'Hello again'});await until(server.url,b.id);
  assert.doesNotMatch(JSON.stringify(seen[1].history),/onboarding-skill/);
  }finally{await server.close();await f.cleanup();}

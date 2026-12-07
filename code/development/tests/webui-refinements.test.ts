@@ -27,18 +27,18 @@ test('browser renders title-only rows, original timestamp, pendant toggle and no
  assert.equal(d.querySelector('#current-tool')?.hasAttribute('hidden'),true);
  }finally{dom.window.close();}
 });
-test('browser shows exactly one current tool only while busy and accessible width control',async()=>{
- const dom=await ui({...data,busy:true,currentTool:'read_file'},true);try{const d=dom.window.document;
- assert.equal(d.querySelectorAll('#current-tool').length,1);assert.match(d.querySelector('#current-tool')!.textContent!,/read_file/);
+test('busy tool progress appears once in Activity, not conversation chrome; width control stays accessible',async()=>{
+ const dom=await ui({...data,busy:true,currentTool:'read_file',activity:[{id:'active',name:'read_file',input:'owned fixture',output:'',status:'requested'}]},true);try{const d=dom.window.document;
+ assert.equal(d.querySelectorAll('#current-tool').length,1);assert.equal(d.querySelector('#current-tool')!.hasAttribute('hidden'),true);assert.equal(d.querySelectorAll('#activity .tool-record.requested').length,1);assert.match(d.querySelector('#activity .tool-record.requested')!.textContent!,/read_file/);
  const handle=d.querySelector('#dock > .dock-split > .dock-divider')!;assert.equal(handle.getAttribute('role'),'separator');assert.equal(handle.getAttribute('tabindex'),'0');
  handle.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
  assert.equal(handle.getAttribute('aria-valuenow'),'12');assert.equal(dom.window.localStorage.getItem('augment-activity-width'),null);
  }finally{dom.window.close();}
 });
-test('transient tool replaces predecessor and clears on failure; activity keyboard close restores focus',async()=>{
- const value={...data,busy:true,currentTool:'run-command'},dom=await ui(value);try{const w=dom.window,d=w.document;
- value.currentTool='read_file';await (w as any).refreshFixture();await new Promise(r=>setTimeout(r,10));assert.equal(d.querySelector('#current-tool')!.textContent,'Using read_file…');
- value.busy=false;await (w as any).refreshFixture();await new Promise(r=>setTimeout(r,10));assert.equal(d.querySelector('#current-tool')!.textContent,'');assert.equal(d.querySelector('#current-tool')!.hasAttribute('hidden'),true);
+test('Activity progress replaces predecessor and becomes failed evidence; keyboard close restores focus',async()=>{
+ const value={...data,busy:true,currentTool:'run-command',activity:[{id:'active',name:'run-command',input:'owned fixture',output:'',status:'requested'}]},dom=await ui(value);try{const w=dom.window,d=w.document;
+ value.currentTool='read_file';value.activity[0].name='read_file';await (w as any).refreshFixture();await new Promise(r=>setTimeout(r,10));assert.equal(d.querySelectorAll('#activity .tool-record.requested').length,1);assert.equal(d.querySelector('#activity .tool-record.requested summary')!.textContent,'read_file · requested');
+ value.busy=false;value.activity[0].status='failed';value.activity[0].output='Fixture failed';await (w as any).refreshFixture();await new Promise(r=>setTimeout(r,10));assert.equal(d.querySelectorAll('#activity .tool-record.requested').length,0);assert.match(d.querySelector('#activity .tool-record.failed')!.textContent!,/Fixture failed/);assert.equal(d.querySelector('#current-tool')!.hasAttribute('hidden'),true);
  const corner=d.querySelector('#corner-right') as HTMLElement;corner.focus();corner.click();await new Promise(r=>setTimeout(r,10));assert.equal(d.body.classList.contains('right-collapsed'),true);assert.equal((d.querySelector('#activity-panel') as HTMLElement).inert,true);corner.click();await new Promise(r=>setTimeout(r,10));assert.equal(d.activeElement?.id,'corner-right');
  }finally{dom.window.close();}
 });

@@ -22,7 +22,7 @@ test('ordinary offline Agent turn authors, discovers, loads, improves; fresh ses
  const f=await fixture();try{
  const file=join(f.root,'skills/custom/verified-procedure/SKILL.md');
  const content='---\nname: verified-procedure\ndescription: "Use when checking the fixture procedure."\n---\n\n# Verified procedure\n\nCheck the result before reuse.\n';
- let step=0,initialHash='';const t=f.create();
+ let step=-1,initialHash='';const t=f.create();
  const provider={next:async(input:any)=>{
   assert.ok(input.instructions.includes(JSON.stringify(join(f.root,'skills/custom'))));
   assert.match(input.instructions,/During ordinary authorized work, autonomously create or improve/);
@@ -30,6 +30,7 @@ test('ordinary offline Agent turn authors, discovers, loads, improves; fresh ses
   assert.ok(!input.tools.some((s:any)=>/save.skill/.test(s.name)));
   assert.ok(!input.instructions.includes('"name":"skill-management"'));
   switch(step++){
+   case -1:return tool('load-skill',{name:'apply-patch-use'});
    case 0:return tool('edit-file',{patch:`*** Begin Patch\n*** Add File: ${file}\n${content.trimEnd().split('\n').map(s=>'+'+s).join('\n')}\n*** End Patch`});
    case 1:last(input);assert.match(input.instructions,/"name":"verified-procedure"/);return tool('load-skill',{name:'verified-procedure'});
    case 2:initialHash=last(input).hash;return tool('edit-file',{patch:`*** Begin Patch\n*** Update File: ${file}\n@@\n-Check the result before reuse.\n+Check the result before reuse. Preserve the proven fix.\n*** End Patch`});
@@ -63,17 +64,27 @@ test('ordinary offline Agent turn authors, discovers, loads, improves; fresh ses
  assert.equal(child.status,0,child.stderr);
  }finally{await rm(f.root,{recursive:true,force:true});}
 });
-test('reader and management remain off: ordinary shell can save/read; restart still catalogs the owner skill',async()=>{
+test('reader off rejects shell authoring without changing settings or owner library',async()=>{
  const f=await fixture(false,true);try{let step=0;const t=f.create();const before=await readFile(join(f.root,'config/mods.toml'),'utf8');
  const file=join(f.root,'skills/custom/shell-procedure/SKILL.md');const text='---\nname: shell-procedure\ndescription: Reusable shell check\n---\n\nInspect actual output.\n';
  await new Agent({tools:t,personality:'Ordinary work',provider:{next:async(input:any)=>{
   assert.match(input.instructions,/autonomously create or improve/);assert.match(input.instructions,/reader is disabled/);
   assert.ok(!input.tools.some((s:any)=>s.name==='load-skill'));
   if(!step++)return tool('run-command',{command:`mkdir -p '${join(f.root,'skills/custom/shell-procedure')}'; printf %s '${text}' > '${file}'; cat '${file}'`});
-  assert.equal(last(input).exitCode,0);assert.match(input.instructions,/"name":"shell-procedure"/);return {kind:'reply',message:'Saved through ordinary tools'};
+  const denied=JSON.parse(input.history.at(-1).content);assert.equal(denied.ok,false);assert.match(denied.error,/Required capability load-skill is disabled/);return {kind:'reply',message:'Reader prerequisite refused; no shell executed'};
  }}}).run('Resolve a recurring shell issue.');
- assert.equal(await readFile(file,'utf8'),text);assert.ok((await f.create().skills.catalog()).some((s:any)=>s.name==='shell-procedure'));
+ await assert.rejects(readFile(file,'utf8'),{code:'ENOENT'});assert.ok(!(await f.create().skills.catalog()).some((s:any)=>s.name==='shell-procedure'));
  assert.equal(await readFile(join(f.root,'config/mods.toml'),'utf8'),before);
+ }finally{await rm(f.root,{recursive:true,force:true});}
+});
+test('enabled reader authorizes real shell authoring and restart reloads the persisted procedure',async()=>{
+ const f=await fixture(true,true);try{const file=join(f.root,'skills/custom/shell-procedure/SKILL.md'),text='---\nname: shell-procedure\ndescription: Reusable shell check\n---\n\nInspect actual output.\n';let step=0;
+ await new Agent({tools:f.create(),personality:'Ordinary work',provider:{next:async(input:any)=>{
+  if(step++===0)return tool('load-skill',{name:'command-runner-use'});
+  if(step===2){last(input);return tool('run-command',{command:`mkdir -p '${join(f.root,'skills/custom/shell-procedure')}'; printf %s '${text}' > '${file}'; cat '${file}'`});}
+  assert.equal(last(input).exitCode,0);return {kind:'reply',message:'Actual shell authoring verified'};
+ }}}).run('Resolve a recurring shell issue.');assert.equal(await readFile(file,'utf8'),text);
+ const restarted=f.create();assert.ok((await restarted.skills.catalog()).some((s:any)=>s.name==='shell-procedure'));const loaded=await restarted.execute('load-skill',{name:'shell-procedure'});assert.equal(loaded.ok,true,loaded.error);assert.equal(loaded.data.content,text);
  }finally{await rm(f.root,{recursive:true,force:true});}
 });
 for(const mode of ['all-off','workspace-only'])test('skill learning respects '+mode,async()=>{

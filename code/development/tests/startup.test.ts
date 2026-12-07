@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {SKILL_LEARNING_COMMENTS} from '../../app/config-text.ts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ const cli = join(product, 'app/cli.ts');
 function fixture(provider = '') {
   const dir = mkdtempSync(join(tmpdir(), 'augment-startup-'));
   const data = join(dir, 'data'); mkdirSync(join(data, 'config'), { recursive: true });
-  writeFileSync(join(data, 'config/augment.toml'), `webui = true\n[provider]\n${provider}\n[onboarding]\nfirst_run = false\n`);
+  writeFileSync(join(data, 'config/augment.toml'), `webui = true\n[provider]\n${provider}\n[onboarding]\nfirst_run = false\n[skill_learning]\nforeground = true\nbackground = true\n\n${SKILL_LEARNING_COMMENTS}`);
   const events = join(dir, 'events');
   const loader = join(dir, 'tripwire.mjs');
   writeFileSync(loader, `import { registerHooks } from 'node:module';

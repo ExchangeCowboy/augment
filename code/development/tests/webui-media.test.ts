@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {stringify} from 'smol-toml';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,writeFile,rm,mkdir,symlink,link,stat} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
@@ -27,7 +28,7 @@ test('authenticated real HTTP media admission, native Agent to HTTP provider pix
  const provider={type:'openai-compatible' as const,model:'offline-vision-fixture',base_url:`http://127.0.0.1:${address.port}/v1`,vision:true};
  try{
   await initializeData(root,dataRoot);await writeFile(join(dataRoot,'config/webui.toml'),'bind="127.0.0.1"\n');await writeFile(join(dataRoot,'config/mods.toml'),'[mods]\nremember=true\n');await writeFile(join(dataRoot,'config/augment.toml'),'[onboarding]\nfirst_run=false\n[skill_learning]\nforeground=false\nbackground=false\n');
-  const options={root,dataRoot,config:parseConfig({provider,tools:{},skill_learning:{foreground:false,background:false}}),port:0};web=await startWebUI(options);
+  const options={root,dataRoot,config:parseConfig({provider,tools:{},skill_learning:{foreground:false,background:false}}),port:0};await writeFile(join(dataRoot,'config/augment.toml'),stringify(options.config as any));web=await startWebUI(options);
   const req=async(path:string,value?:unknown,cookie='',method?:string)=>fetch(web!.url+path,{method:method??(value===undefined?'GET':'POST'),headers:{Origin:web!.url,'Content-Type':'application/json',Cookie:cookie},...(value===undefined?{}:{body:JSON.stringify(value)})});
   const password=(await readFile(web.passwordFile,'utf8')).trim();const login=async()=>{const r=await req('/api/login',{password});assert.equal(r.status,200);return r.headers.get('set-cookie')!.split(';')[0];};const one=await login(),two=await login();
   const a=await (await req('/api/sessions',{title:'Pixels'},one)).json() as any,b=await (await req('/api/sessions',{title:'Other'},two)).json() as any;current=a.id;const path='/api/sessions/'+a.id,other='/api/sessions/'+b.id;

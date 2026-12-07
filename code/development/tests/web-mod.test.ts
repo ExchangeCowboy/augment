@@ -116,7 +116,7 @@ if sys.argv[4]=='true':
  (root/u.SHIPPED).write_text(json.dumps([{'path':p} for p in json.loads(sys.argv[5])]))
 entries=[{'path':str(p.relative_to(incoming)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in incoming.rglob('*') if p.is_file()]
 (incoming/u.SHIPPED).write_text(json.dumps(entries))
-u.ownership=lambda path:{'launcher':str(root/'fixture-launcher')};u.quiescent=lambda *args:None
+u.ownership=lambda path:{'launcher':str(root/'fixture-launcher'),'services':[]};u.quiescent=lambda *args:None
 # Fixture-only seam: no installers, services, model calls or host process inspection.
 real_run=u.subprocess.run
 def prepared(argv,**kwargs):
@@ -128,7 +128,8 @@ def prepared(argv,**kwargs):
   (pathlib.Path(argv[1]).parent/'node_modules').symlink_to(sys.argv[6],target_is_directory=True)
 u.subprocess.run=prepared
 # Migration-only fixture: lifecycle behavior is exercised by test_update_processes.py.
-u.Lifecycle=lambda *args:__import__('types').SimpleNamespace(stop=lambda:None,restore=lambda:None)
+u.Lifecycle=lambda *args:__import__('types').SimpleNamespace(stop=lambda:None,restore=lambda:None,overrides=[])
+u.transaction_path=lambda root:root.parent/(root.name+'-fixture-transaction.json')
 u.update(root,incoming)
 `,join(product,'app/update.py'),installed,incoming,String(inventory),JSON.stringify([...obsolete,...retiredSupport]),join(product,'node_modules')],{encoding:'utf8'});
   assert.equal(result.status,0,result.stdout+result.stderr);await verify(installed,kept,guide);

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {stringify} from 'smol-toml';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,writeFile,rm,stat} from 'node:fs/promises';
 import {tmpdir,networkInterfaces} from 'node:os';
@@ -47,7 +48,8 @@ async function fixture(bind='127.0.0.1'){
  await writeFile(join(dataRoot,'config/augment.toml'),'webui = true\n[onboarding]\nfirst_run = false\n');
  await writeFile(join(dataRoot,'config/webui.toml'),`bind = "${bind}"\nallowed_hosts = ["augment:9007", "augment2:9007"]\nsession_lifetime_seconds = 10\n`);
  const {startWebUI}=await import('../../app/webui/server.ts');
- const server=await startWebUI({root,dataRoot,config:parseConfig({tools:{clock:false,a2a:false,cortex:false,}}),port:0,providerFactory:()=>new DemoProvider()});
+ const config=parseConfig({onboarding:{first_run:false},tools:{clock:false,a2a:false,cortex:false,}});await writeFile(join(dataRoot,'config/augment.toml'),stringify(config as any));
+ const server=await startWebUI({root,dataRoot,config,port:0,providerFactory:()=>new DemoProvider()});
  return {server,dataRoot,close:async()=>{await server.close();await rm(dataRoot,{recursive:true,force:true});}};
 }
 function probe(url:string,path:string,method='GET',headers:Record<string,string>={},value?:unknown):Promise<{status:number;headers:any;body:string}>{

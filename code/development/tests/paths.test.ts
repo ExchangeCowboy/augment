@@ -7,6 +7,8 @@ import { dataDirectory, initializeData } from "../../app/paths.ts";
 
 test("single-root layouts ignore old sibling-data pointers, with explicit overrides", async () => {
   const root = await mkdtemp(join(tmpdir(), "augment-layout-"));
+  const inherited=process.env.AUGMENT_DATA_DIR;
+  delete process.env.AUGMENT_DATA_DIR;
   try {
     assert.equal(await dataDirectory(root, undefined), root);
     await writeFile(join(root, "installation.toml"), 'data_directory = "../personal"\n');
@@ -15,7 +17,7 @@ test("single-root layouts ignore old sibling-data pointers, with explicit overri
     await writeFile(join(root, "installation.toml"), 'data_directory = 42\n');
     assert.equal(await dataDirectory(root, undefined), root);
     await assert.rejects(dataDirectory(root, ""), /must not be empty/);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { if(inherited===undefined)delete process.env.AUGMENT_DATA_DIR;else process.env.AUGMENT_DATA_DIR=inherited; await rm(root, { recursive: true, force: true }); }
 });
 
 test("initialization and later upgrades preserve personal settings and learned skills", async () => {

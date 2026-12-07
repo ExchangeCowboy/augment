@@ -4,7 +4,7 @@ import {mkdtemp,readFile,writeFile,rm,stat} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {initializeData} from '../../app/paths.ts';
-import {parseConfig} from '../../app/config.ts';
+import {parseConfig,loadConfig} from '../../app/config.ts';
 import {startWebUI} from '../../app/webui/server.ts';
 import {SKINS} from '../../app/skins.ts';
 const root=resolve(import.meta.dirname,'../..');
@@ -14,7 +14,7 @@ test('server-authoritative drafts, metadata, TUI presentation and secure reload/
   await initializeData(root,dataRoot);
   const original='# fixture owner comments\nagent_name="Fixture"\nwebui=true\n[onboarding]\nfirst_run=false\n[provider]\ntype="openai-compatible"\nbase_url="http://127.0.0.1:1/v1"\nmodel="fixture-not-live"\n[skill_learning]\nforeground=false\nbackground=false\n';
   await writeFile(join(dataRoot,'config/augment.toml'),original);await writeFile(join(dataRoot,'config/webui.toml'),'bind="127.0.0.1"\n');await writeFile(join(dataRoot,'config/mods.toml'),'[mods]\nremember=true\n');
-  const options={root,dataRoot,config:parseConfig({}),port:0,providerFactory:()=>({async next(){calls++;return {kind:'reply' as const,message:'Native fixture response'};}})};
+  const options={root,dataRoot,config:await loadConfig(join(dataRoot,'config/augment.toml')),port:0,providerFactory:()=>({async next(){calls++;return {kind:'reply' as const,message:'Native fixture response'};}})};
   server=await startWebUI(options);const password=(await readFile(server.passwordFile,'utf8')).trim();
   const req=async(path:string,value?:unknown,cookie='')=>{const r=await fetch(server!.url+path,{method:value===undefined?'GET':'POST',headers:{Origin:server!.url,'Content-Type':'application/json',Cookie:cookie},...(value===undefined?{}:{body:JSON.stringify(value)})});return {r,value:await r.json() as any};};
   const login=async(p:string)=>{const {r}=await req('/api/login',{password:p});assert.equal(r.status,200);return r.headers.get('set-cookie')!.split(';')[0];};
@@ -74,7 +74,7 @@ test('native WebUI drain closes admission and saves accepted work without interr
  const barrier=new Promise<void>(r=>release=r);
  try{
   await initializeData(root,dataRoot);await writeFile(join(dataRoot,'config/augment.toml'),'webui=true\n[skill_learning]\nforeground=false\nbackground=false\n');await writeFile(join(dataRoot,'config/webui.toml'),'bind="127.0.0.1"\n');await writeFile(join(dataRoot,'config/mods.toml'),'[mods]\nremember=true\n');
-  const options={root,dataRoot,config:parseConfig({}),port:0,providerFactory:()=>({async next(){calls++;await barrier;return {kind:'reply' as const,message:'Accepted native work completed'};}})};
+  const options={root,dataRoot,config:await loadConfig(join(dataRoot,'config/augment.toml')),port:0,providerFactory:()=>({async next(){calls++;await barrier;return {kind:'reply' as const,message:'Accepted native work completed'};}})};
   server=await startWebUI(options);const password=(await readFile(server.passwordFile,'utf8')).trim();const login=await fetch(server.url+'/api/login',{method:'POST',headers:{Origin:server.url,'Content-Type':'application/json'},body:JSON.stringify({password})});const cookie=login.headers.get('set-cookie')!.split(';')[0];
   const request=(path:string,value?:unknown)=>fetch(server!.url+path,{method:value===undefined?'GET':'POST',headers:{Origin:server!.url,'Content-Type':'application/json',Cookie:cookie},...(value===undefined?{}:{body:JSON.stringify(value)})});
   const m=await (await request('/api/sessions',{title:'Drain native work'})).json() as any;

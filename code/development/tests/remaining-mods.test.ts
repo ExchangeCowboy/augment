@@ -12,6 +12,7 @@ import {Agent} from '../../app/agent.ts';
 import {parseConfig} from '../../app/config.ts';
 import {preserveInstallation} from '../../app/installation-state.ts';
 import {writeSkill} from './skill-fixture.ts';
+import {createHash} from 'node:crypto';
 const product=resolve(import.meta.dirname,'../..');
 const batch=['a2a','run-command','edit-file','teach-agent','update-soul','update-user'];
 const oldNames:Record<string,string>={'run-command':'run_command','edit-file':'apply_patch','teach-agent':'teach','update-soul':'update_soul','update-user':'update_user',onboarding:'complete_onboarding',a2a:'a2a'};
@@ -80,7 +81,7 @@ test('local old-layout preservation retires exact executables and stock guides; 
  await cp(join(product,'mods'),join(stage,'mods'),{recursive:true});
  const migration=JSON.parse(await readFile(join(product,'app/remaining-mods-migration.json'),'utf8'));
  for(const paths of Object.values(migration.tools) as string[][])for(const name of paths){const p=join(installed,name);await mkdir(resolve(p,'..'),{recursive:true});await writeFile(p,'old shipped code');}
- for(const [name,guide]of Object.entries(migration.guides) as [string,any][]){const p=join(installed,name);await mkdir(resolve(p,'..'),{recursive:true});const original=await readFile(join(product,'development/fixtures/legacy-guides',name),'utf8');await writeFile(p,name.includes('personal-onboarding')?'Owner edited onboarding\n':original);}
+ for(const [name,guide]of Object.entries(migration.guides) as [string,any][]){const p=join(installed,name);await mkdir(resolve(p,'..'),{recursive:true});const original=await readFile(join(product,'development/fixtures/legacy-guides',name),'utf8');assert.equal(createHash('sha256').update(original).digest('hex'),guide.sha256,name);await writeFile(p,name.includes('personal-onboarding')?'Owner edited onboarding\n':original);}
  await writeFile(join(installed,'tools/a2a/owner-notes.md'),'keep me');await preserveInstallation(installed,stage);
  for(const paths of Object.values(migration.tools) as string[][])for(const name of paths)assert.equal(existsSync(join(stage,name)),false,name);
  for(const name of Object.keys(migration.guides))assert.equal(existsSync(join(stage,name)),false,name);

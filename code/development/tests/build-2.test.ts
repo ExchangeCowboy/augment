@@ -18,7 +18,7 @@ const parse=(text:string)=>JSON.parse(JSON.stringify(parseToml(text)));
 async function fixture(fn:(root:string,tools:any)=>Promise<void>){const root=await mkdtemp(join(tmpdir(),'build-2-contract-'));try{
  await initializeData(product,root);
  await writeFile(join(root,'config/mods.toml'),'[mods]\nclock=true\nremember=true\ndream=true\nupdate-user=true\nrun-command=true\n');
- const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace')});await fn(root,tools);
+ const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace')});for(const name of ['clock-use','remember-use','augment-core-profiler','update-user-use']){const loaded=await tools.execute('load-skill',{name});assert.equal(loaded.ok,true,loaded.error);}await fn(root,tools);
  }finally{await rm(root,{recursive:true,force:true});}}
 const zone={zip:'01001',timezone:'America/New_York',confirmed:true};
 test('Clock owns only validated config timezone; ordinary user rewrite and setup preserve it',()=>fixture(async(root,t)=>{

@@ -27,7 +27,8 @@ export async function reconcileCommand(root:string,args:string[]):Promise<void> 
 /** Explicitly labeled offline acceptance provider, never represented as inference. */
 function fixtureProvider():Provider {
  let step=0;return {async next(input){
-  if(step++===0)return {kind:"tool",tool:"task_write",arguments:{name:"offline-fixture.txt",text:"Augment offline A2A runner fixture; no model inference or external action.\n"}};
+  if(step++===0)return {kind:"tool",tool:"load-skill",arguments:{name:"a2a-task-use"}};
+  if(step===2)return {kind:"tool",tool:"task_write",arguments:{name:"offline-fixture.txt",text:"Augment offline A2A runner fixture; no model inference or external action.\n"}};
   const evidence=JSON.parse(input.history.at(-1)!.content);
   return {kind:"reply",message:evidence.ok?"Offline A2A fixture: task-owned file created; no model inference or external action.":"Offline A2A fixture: file creation denied; no model inference or external action."};
  }};

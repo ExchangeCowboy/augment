@@ -28,6 +28,7 @@ test('Level5 direct full-account shell and shared mutation checks, no bwrap, cre
  const result=await runProcess(p.executable,p.args,{cwd:work,env:p.env,timeoutMs:10000});assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'PASS');
  assert.equal(await readFile(join(root,'identity/augment.md'),'utf8'),'changed\n');assert.equal(await readFile(join(outside,'file'),'utf8'),'outside\n');
  const tools=new Tools({cwd:work,skills:new Skills(join(root,'skills'),join(root,'skills/.revisions'))});
+ for(const name of ['apply-patch-use','command-runner-use']){const loaded=await tools.execute('load-skill',{name});assert.equal(loaded.ok,true,loaded.error);}
  for(const file of [join(root,'identity/augment.md'),join(root,'config/editor'),join(outside,'editor')]){
   const r=await tools.execute('edit-file',{patch:`*** Begin Patch\n*** ${file.endsWith('augment.md')?'Update':'Add'} File: ${file}\n${file.endsWith('augment.md')?'@@\n-changed\n+edited':'+edited'}\n*** End Patch`});assert.equal(r.ok,true,JSON.stringify(r));assert.equal(await readFile(file,'utf8'),'edited\n');
  }
