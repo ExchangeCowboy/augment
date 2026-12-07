@@ -9,11 +9,12 @@ class Prerequisites(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='augment-prerequisites-') as temp:
             root = pathlib.Path(temp); bin = root/'bin'; bin.mkdir()
             bwrap = root/'bwrap'; flock = root/'flock'
-            if 'bubblewrap' not in missing: bwrap.symlink_to('/usr/bin/bwrap')
+            if 'bubblewrap' not in missing: bwrap.symlink_to('/bin/true')
             if 'util-linux' not in missing: flock.symlink_to('/usr/bin/flock')
             helper = (CODE/'app/linux-prerequisites.sh').read_text().replace('/usr/bin/bwrap',str(bwrap)).replace('/usr/bin/flock',str(flock))
-            # Provisioning seam creates executable links to installed distro tools.
-            apt = bin/'apt-get'; apt.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$FIXTURE/argv"\n'+('exit 42\n' if failure else f'/bin/ln -sf /usr/bin/bwrap {bwrap}\n/bin/ln -sf /usr/bin/flock {flock}\n'))
+            # Provisioning seam deliberately supplies a successful sandbox stand-in.
+            # Real distro/user-namespace execution remains a separate capability check.
+            apt = bin/'apt-get'; apt.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$FIXTURE/argv"\n'+('exit 42\n' if failure else f'/bin/ln -sf /bin/true {bwrap}\n/bin/ln -sf /usr/bin/flock {flock}\n'))
             apt.chmod(0o700)
             if sudo:
                 p=bin/'sudo';p.write_text('#!/bin/bash\nexec "$@"\n');p.chmod(0o700)
@@ -61,5 +62,10 @@ class Prerequisites(unittest.TestCase):
         bootstrap=(HERE.parent/'bootstrap.sh').read_text()
         for name in ('linux-prerequisites.sh','install-ui.sh'):self.assertIn((CODE/'app'/name).read_text(),bootstrap)
     def test_real_distro_sandbox(self):
-        subprocess.run(['/bin/bash',str(CODE/'app/linux-prerequisites.sh'),'--check'],check=True)
+        if not pathlib.Path('/usr/bin/bwrap').is_file():self.skipTest('capability: distro /usr/bin/bwrap unavailable')
+        probe=subprocess.run(['/usr/bin/bwrap','--die-with-parent','--new-session','--unshare-all','--unshare-user','--share-net','--disable-userns','--cap-drop','ALL','--ro-bind','/','/','--proc','/proc','--dev','/dev','--tmpfs','/tmp','/bin/sh','-c',':'],text=True,capture_output=True,timeout=10)
+        if probe.returncode:self.skipTest('capability: real distro sandbox unavailable: '+probe.stderr.strip()[:300])
+        with tempfile.TemporaryDirectory(prefix='augment-native-sandbox-') as home:
+            subprocess.run(['/bin/bash',str(CODE/'app/linux-prerequisites.sh'),'--check'],check=True,env=dict(os.environ,HOME=home),timeout=10)
+
 if __name__=='__main__': unittest.main()

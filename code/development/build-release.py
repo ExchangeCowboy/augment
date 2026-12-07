@@ -19,6 +19,21 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def fingerprint(path):
+    info = path.stat()
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def unchanged(guards):
+    for path, expected in guards.items():
+        try:
+            if fingerprint(path) == expected:
+                continue
+        except OSError:
+            pass
+        raise ValueError(f'Release input changed during build: {path}')
+
+
 def excluded(relative):
     parts = relative.parts
     return (relative.name == '.shipped-guides.json' or parts[:2] in [("app", "runtime"), ("app", "logs"), ("app", "temp")]
@@ -52,16 +67,23 @@ def build(workspace, output, ledger=None, build_id=None):
         if sha(workspace / name) != sha(installed / 'app' / name):
             raise ValueError(f'Generated notice differs from source: {name}')
     # Fail before staging if any authoritative runtime file is missing/stale.
-    source_manifest = []
+    source_manifest, guards = [], {}
     for folder in ("app", "tools", "mods"):
         for path in sorted((source / folder).rglob("*")):
             relative = path.relative_to(source)
             if excluded(relative) or "node_modules" in relative.parts or not path.is_file():
                 continue
             target = installed / relative
-            if not target.is_file() or sha(path) != sha(target):
+            if not target.is_file():
                 raise ValueError(f"Generated installation differs from source: {relative}")
-            source_manifest.append({"path": str(relative), "sha256": sha(path)})
+            pair = {candidate: fingerprint(candidate) for candidate in (path, target)}
+            digest = sha(path)
+            matches = digest == sha(target)
+            unchanged(pair)
+            if not matches:
+                raise ValueError(f"Generated installation differs from source: {relative}")
+            guards.update(pair)
+            source_manifest.append({"path": str(relative), "sha256": digest})
     for name in ("compacted.md", "decision-limit.md"):
         if not (installed / "app/prompts/runtime" / name).is_file():
             raise ValueError(f"Missing required runtime prompt: {name}")
@@ -88,6 +110,7 @@ def build(workspace, output, ledger=None, build_id=None):
     shutil.copytree(source / "identity", defaults)
     if metadata:
         (stage / 'app/build-info.json').write_text(json.dumps(metadata, indent=2) + '\n')
+    unchanged(guards)
     # Ordinary packaging fails before an archive can be promoted. Include actual
     # dependencies, not only source/defaults. Keep the report outside the payload.
     audit = audit_tree(stage, source / 'package-lock.json')
@@ -101,6 +124,11 @@ def build(workspace, output, ledger=None, build_id=None):
         if "/node_modules/" in relative:
             policy = "locked-runtime-dependency"
         manifest.append({"path": relative, "sha256": sha(path), "policy": policy})
+    staged_hashes = {entry['path']: entry['sha256'] for entry in manifest}
+    for entry in source_manifest:
+        if entry['path'] != 'app/build-info.json' and staged_hashes.get(entry['path']) != entry['sha256']:
+            raise ValueError('Staged runtime differs from verified source: ' + entry['path'])
+    unchanged(guards)
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     # Stock-only update ownership; never derive this inventory from a live install.
     (stage / ".augment-shipped.json").write_text(json.dumps(manifest, indent=2) + "\n")

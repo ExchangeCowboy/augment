@@ -18,7 +18,7 @@
     "test:slow": "python3 development/run-tests.py --group slow",
     "test:package": "python3 development/run-tests.py --group package",
     "test:full": "python3 development/run-tests.py --group full",
-    "test:list": "python3 development/run-tests.py --list",
+    "test:list": "python3 development/run-tests.py --inventory",
     "test:selected": "python3 development/run-tests.py",
     "check": "tsc --project development/tsconfig.json --noEmit"
   },

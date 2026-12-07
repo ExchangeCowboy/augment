@@ -95,6 +95,42 @@ class Pipeline(unittest.TestCase):
         with patch('package_audit.urllib.request.urlopen', return_value=io.BytesIO(blob + b'changed')), self.assertRaisesRegex(ValueError, 'integrity mismatch'):
             audit_tree(self.stage, self.lock)
 
+    def test_verified_upstream_index_is_reused_across_members_and_categories(self):
+        import base64
+        from unittest.mock import patch
+        body = b'Published /home/example/project -----BEGIN PRIVATE KEY-----'
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode='w:gz') as archive:
+            for name in ['first.node','second.txt']:
+                member = tarfile.TarInfo('package/'+name);member.size=len(body);archive.addfile(member,io.BytesIO(body))
+        blob=buffer.getvalue()
+        self.lock.write_text(json.dumps({'packages':{'node_modules/vendor':{'resolved':'https://registry.npmjs.org/vendor/-/vendor.tgz','integrity':'sha512-'+base64.b64encode(hashlib.sha512(blob).digest()).decode()}}}))
+        for name in ['first.node','second.txt']:
+            path=self.stage/'app/node_modules/vendor'/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(body)
+        with patch('package_audit.urllib.request.urlopen',return_value=io.BytesIO(blob)) as download, patch('package_audit.tarfile.open',wraps=tarfile.open) as opened:
+            result=audit_tree(self.stage,self.lock)
+        self.assertTrue(result['passed']);self.assertEqual(len(result['upstream_explanations']),5)
+        self.assertEqual(download.call_count,1);self.assertEqual(opened.call_count,1)
+
+    def test_upstream_index_budget_fallback_and_duplicate_member_refusal(self):
+        import base64
+        from unittest.mock import patch
+        from package_audit import upstream_bytes
+        body=b'Published /home/example/project'
+        for duplicate in (False,True):
+            buffer=io.BytesIO()
+            with tarfile.open(fileobj=buffer,mode='w:gz') as archive:
+                for name in (['a/example.txt','b/example.txt'] if duplicate else ['a/example.txt']):
+                    member=tarfile.TarInfo(name);member.size=len(body);archive.addfile(member,io.BytesIO(body))
+            blob=buffer.getvalue();lock={'packages':{'node_modules/vendor':{'resolved':'https://registry.npmjs.org/vendor/-/vendor.tgz','integrity':'sha512-'+base64.b64encode(hashlib.sha512(blob).digest()).decode()}}}
+            cache={}
+            with patch('package_audit.INDEX_CACHE_BYTES',1),patch('package_audit.urllib.request.urlopen',side_effect=lambda *a,**k:io.BytesIO(blob)):
+                self.assertEqual(upstream_bytes('app/node_modules/vendor/example.txt',body,lock,cache),not duplicate)
+                self.assertFalse(cache,'oversize indexes must not be retained')
+            with patch('package_audit.urllib.request.urlopen',side_effect=lambda *a,**k:io.BytesIO(blob)):
+                self.assertEqual(upstream_bytes('app/node_modules/vendor/example.txt',body,lock,cache),not duplicate)
+                self.assertFalse(upstream_bytes('app/node_modules/vendor/example.txt',body+b'changed',lock,cache))
+
     def test_archive_metadata_normalized_and_unreviewed_owners_refused(self):
         spec = importlib.util.spec_from_file_location('build_release', Path(__file__).resolve().parents[1] / 'build-release.py')
         builder = importlib.util.module_from_spec(spec)

@@ -31,14 +31,9 @@ test("installation retires the old onboarding guide while preserving owner conte
   } finally { await rm(root,{recursive:true,force:true}); }
 });
 
-test("onboarding asks ZIP separately and documents real offline resolution and confirmation persistence",async()=>{
+test("onboarding guide completeness contract (not proof of working onboarding)",async()=>{
   const skill=await readFile("app/prompts/onboarding.md","utf8");
-  assert.match(skill,/ZIP code/);
-  assert.match(skill,/resolve_zip/);
-  assert.match(skill,/user_timezone/);
-  assert.match(skill,/confirmed.*true/);
-  assert.match(skill,/leading zeros/);
-  assert.match(skill,/disabled/);
+  for(const contract of [/ZIP code/,/resolve_zip/,/user_timezone/,/confirmed.*true/,/leading zeros/,/disabled/])assert.match(skill,contract);
 });
 
 test("clock replaces an embedded block without altering unrelated UTF-8 or CRLF suffix bytes",()=>fixture(async(root,tools)=>{
@@ -243,7 +238,10 @@ async function cli(root:string, avatar:boolean) {
       child.stdin.end(avatar?' {"text":"/exit"}\n':'/exit\n');
     }
   });
-  const code=await new Promise<number|null>((res,rej)=>{child.on("exit",res);child.on("error",rej);setTimeout(()=>{child.kill();rej(new Error("CLI clock timeout: "+output+errors));},15000).unref();});
+  let deadline:NodeJS.Timeout|undefined;
+  let code:number|null;
+  try{code=await new Promise<number|null>((res,rej)=>{child.once("exit",res);child.once("error",rej);deadline=setTimeout(()=>{child.kill();rej(new Error("CLI clock timeout: "+output+errors));},15000);deadline.unref();});}
+  finally{clearTimeout(deadline);}
   assert.equal(code,0,output+errors); assert.equal(sent,true,output+errors);
   assert.match(launchIdentity,/<!-- augment:clock:start -->/,"startup must sample before presenting a prompt");
 }

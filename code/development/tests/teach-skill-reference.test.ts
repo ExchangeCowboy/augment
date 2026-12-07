@@ -29,20 +29,22 @@ test("old stock profiler refreshes dashed tool names, while owner-edited guides 
   const current = await readFile(join(product, name), "utf8");
   assert.match(current, /Use `update-soul`/);
   assert.doesNotMatch(current, /update_soul/);
-  // Exact c50a8b2 stock text: only those two tool names changed in the shipped guide.
-  const old = current.replaceAll("update-soul", "update_soul").replaceAll("update-user", "update_user");
+  // Immutable c50a8b2 stock blob, independently verified against the shipped migration digest.
+  // Never reconstruct historical text from today's guide.
+  const old = await readFile(new URL('./fixtures/profiler-c50a8b2.md',import.meta.url),'utf8');
   const stockHash = "550ead24a45bc630417876d36f221da66143f2f439ce145ae19156ca9f77cbdd";
   assert.equal(createHash("sha256").update(old).digest("hex"), stockHash);
   const migration = JSON.parse(await readFile(join(product, "app/skill-migration.json"), "utf8"));
   assert.equal(migration[name], stockHash, "shared native/downloaded update contract covers former stock");
-  for (const edited of [false, true]) {
-    const installed = join(root, `old-${edited}`), stage = join(root, `stage-${edited}`);
+  for (const edited of [false, true]) for(const nextGuide of [current,current+'\nHarmless new stock explanation.\n']) {
+    const variant=nextGuide===current?'stock':'prose';
+    const installed = join(root, `old-${edited}-${variant}`), stage = join(root, `stage-${edited}-${variant}`);
     for (const dir of [join(installed, "identity"), join(installed, "skills/augment-core-profiler"), join(stage, "skills/augment-core-profiler")]) await mkdir(dir, { recursive: true });
     const original = old + (edited ? "\nOwner's retained guidance.\n" : "");
     await writeFile(join(installed, name), original);
-    await writeFile(join(stage, name), current);
+    await writeFile(join(stage, name), nextGuide);
     await preserveInstallation(installed, stage);
-    assert.equal(await readFile(join(stage, name), "utf8"), edited ? original : current);
+    assert.equal(await readFile(join(stage, name), "utf8"), edited ? original : nextGuide);
     assert.equal(await readFile(join(installed, name), "utf8"), original, "original installation untouched");
   }
 }));

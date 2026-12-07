@@ -5,13 +5,20 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
+from contextlib import redirect_stdout
+import io
+import os
+import signal
+import tempfile
+import time
 
 CODE = Path(__file__).resolve().parents[2]
 RUNNER = CODE / 'development/run-tests.py'
 
 class Discovery(unittest.TestCase):
     def inventory(self):
-        result = subprocess.run([sys.executable, str(RUNNER), '--list', '--json'], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, str(RUNNER), '--inventory', '--json'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
@@ -34,6 +41,75 @@ class Discovery(unittest.TestCase):
         spec.loader.exec_module(module)
         self.assertEqual(module.run([sys.executable, '-c', 'raise SystemExit(7)'], 2), 7)
         self.assertEqual(module.run([sys.executable, '-c', 'import time; time.sleep(10)'], .1), 124)
+
+    def test_full_list_matches_ordinary_execution_membership(self):
+        result = subprocess.run([sys.executable, str(RUNNER), '--list', '--json', '--group', 'full'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)
+        self.assertFalse(any(row['group'] == 'tools' for row in rows))
+        self.assertEqual({r['path'] for r in rows}, {r['path'] for r in self.inventory() if r['group'] != 'tools'})
+
+    def test_wholly_unexecuted_selection_is_not_verified(self):
+        spec = importlib.util.spec_from_file_location('augment_test_runner_skip', RUNNER)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        output = io.StringIO()
+        with patch.object(sys, 'argv', [str(RUNNER), '--select', 'branding']), patch.object(module.shutil, 'which', return_value=None), redirect_stdout(output):
+            code = module.main()
+        self.assertEqual(code, 3)
+        self.assertIn('executed=0 skipped=1 failed=0', output.getvalue())
+        self.assertIn('NOT VERIFIED', output.getvalue())
+
+    def test_timeout_kills_stubborn_grandchild_after_leader_exits(self):
+        spec = importlib.util.spec_from_file_location('augment_test_runner_tree', RUNNER)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as work:
+            pidfile = Path(work)/'grandchild.pid'
+            program = "import signal,os,time,pathlib;signal.signal(signal.SIGTERM,signal.SIG_IGN);pathlib.Path("+repr(str(pidfile))+").write_text(str(os.getpid()));time.sleep(30)"
+            leader = 'import subprocess,sys,time;subprocess.Popen([sys.executable,"-c",'+repr(program)+']);time.sleep(30)'
+            pid = None
+            try:
+                self.assertEqual(module.run([sys.executable, '-c', leader], 1), 124)
+                pid = int(pidfile.read_text())
+                end = time.monotonic()+1
+                while Path(f'/proc/{pid}/stat').exists() and time.monotonic()<end:
+                    if Path(f'/proc/{pid}/stat').read_text().split(') ',1)[1].split()[0] == 'Z':break
+                    time.sleep(.01)
+                state = Path(f'/proc/{pid}/stat')
+                self.assertTrue(not state.exists() or state.read_text().split(') ',1)[1].split()[0] == 'Z', 'stubborn fixture grandchild survived')
+            finally:
+                if pid is None and pidfile.exists():pid=int(pidfile.read_text())
+                if pid is not None:
+                    try:os.kill(pid,signal.SIGKILL)
+                    except ProcessLookupError:pass
+
+    def test_interrupt_preserves_status_and_stops_its_owned_child(self):
+        with tempfile.TemporaryDirectory() as work:
+            ready=Path(work)/'child.pid'
+            child_program='import os,pathlib,time;pathlib.Path('+repr(str(ready))+').write_text(str(os.getpid()));time.sleep(30)'
+            launcher='import importlib.util,sys;s=importlib.util.spec_from_file_location("runner",'+repr(str(RUNNER))+');m=importlib.util.module_from_spec(s);s.loader.exec_module(m);sys.exit(m.run([sys.executable,"-c",'+repr(child_program)+'],10))'
+            runner=subprocess.Popen([sys.executable,'-c',launcher],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            pid=None
+            try:
+                end=time.monotonic()+3
+                while not ready.exists() and time.monotonic()<end:time.sleep(.01)
+                self.assertTrue(ready.exists());pid=int(ready.read_text())
+                runner.send_signal(signal.SIGINT);stdout,stderr=runner.communicate(timeout=5)
+                self.assertEqual(runner.returncode,130,stdout+stderr)
+                self.assertFalse(Path(f'/proc/{pid}').exists(),'interrupted runner left its owned child alive')
+            finally:
+                if runner.poll() is None:runner.kill();runner.wait()
+                if pid is not None:
+                    try:os.kill(pid,signal.SIGKILL)
+                    except ProcessLookupError:pass
+                if runner.stdout:runner.stdout.close()
+                if runner.stderr:runner.stderr.close()
+
+    def test_timeout_override_must_be_finite_and_positive(self):
+        for value in ('nan','inf','0','-1'):
+            result=subprocess.run([sys.executable,str(RUNNER),'--timeout',value,'--list'],capture_output=True,text=True)
+            self.assertEqual(result.returncode,2,value)
 
     def test_python_packaging_lane_uses_the_same_inventory(self):
         result = subprocess.run([sys.executable, str(RUNNER), '--list', '--json', '--group', 'package', '--language', 'python'], capture_output=True, text=True)

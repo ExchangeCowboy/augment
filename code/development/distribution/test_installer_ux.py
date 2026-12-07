@@ -1,4 +1,4 @@
-"""Focused installer UI regressions; actual package lifecycle lives in exercise_installer.py."""
+"""Focused installer UI regressions; actual package lifecycle lives in exercise_config_installer.py."""
 import os
 from pathlib import Path
 import signal
@@ -12,9 +12,6 @@ UI = HERE.parents[1] / 'app/install-ui.sh'
 
 
 class InstallerUXTests(unittest.TestCase):
-    def test_bootstrap_embeds_exact_native_ui(self):
-        self.assertIn(UI.read_text(), (HERE / 'bootstrap.sh').read_text())
-
     def test_pty_success_cancellation_error_and_signal(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
             home = Path(tmp)

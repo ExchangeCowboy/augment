@@ -11,7 +11,9 @@ import { loadConfig } from "../../app/config.ts";
 
 test("six skins render in three numbered, paired rows matching config comments", async () => {
   const rows = skinBlock().split("\n"); assert.equal(rows.length, 3);
-  assert.equal(rows[0], '1. 169CAC - "Augment Blue"        2. FF6666 - "War Mode"');
+  for(const row of rows)assert.equal([...row.matchAll(/\d+\.\s+[0-9A-F]{6}/g)].length,2);
+  const entries=[...skinBlock().matchAll(/(\d+)\.\s+([0-9A-F]{6})\s*-\s*"([^"]+)"/g)].map(match=>({number:Number(match[1]),hex:match[2],name:match[3]}));
+  assert.deepEqual(entries,SKINS.map((skin,index)=>({number:index+1,hex:skin.hex,name:skin.name})));
   const source = await readFile("config/augment.toml", "utf8");
   for (const skin of SKINS) assert.ok(source.includes(`${skin.hex} - "${skin.name}"`));
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {connect} from 'node:net';
+import {createServer} from 'node:http';
 import {waitFor,stopChild} from './service-fixture.ts';
 
 test('injected readiness failure reports last cause/stderr and reaps only its owned child/listener',{timeout:4000},async()=>{
@@ -14,6 +15,15 @@ test('injected readiness failure reports last cause/stderr and reaps only its ow
   await assert.rejects(stopChild(child,50),/failed to drain/);assert.equal(child.signalCode,'SIGKILL');
   await new Promise<void>((resolve,reject)=>{const socket=connect(port,'127.0.0.1');socket.on('connect',()=>{socket.destroy();reject(Error('owned listener survived failure cleanup'));});socket.on('error',()=>{socket.destroy();resolve();});});
  }finally{await stopChild(child);}
+});
+
+test('readiness deadline aborts an actual hung owned HTTP read without leaving a request behind',{timeout:2000},async()=>{
+ const server=createServer(()=>{});await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));let aborted=false;
+ try{
+  const base='http://127.0.0.1:'+(server.address() as any).port;
+  await assert.rejects(waitFor(async signal=>{assert.ok(signal,'read must receive an abort deadline');try{return await fetch(base,{signal});}catch(error){aborted=signal.aborted;throw error;}},()=>false,{timeout:100,interval:5}),/readiness timed out/);
+  assert.equal(aborted,true,'the owned fetch must finish by cancellation, not an abandoned promise race');
+ }finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
 });
 
 test('successful child stop clears its losing deadline timer',{timeout:2000},async()=>{

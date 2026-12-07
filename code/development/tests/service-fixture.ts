@@ -2,14 +2,18 @@ import type {ChildProcess} from 'node:child_process';
 import {once} from 'node:events';
 const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 
-export async function waitFor<T>(read:()=>Promise<T>,check:(value:T)=>boolean,{timeout=6000,interval=30,diagnostics=()=>''}:{timeout?:number;interval?:number;diagnostics?:()=>string}={}):Promise<T>{
- const end=performance.now()+timeout;let last='condition not yet satisfied';
- do{
-  try{const value=await read();if(check(value))return value;last='condition not yet satisfied';}catch(error){last=String(error);}
-  if(performance.now()>=end)break;
-  await pause(Math.min(interval,Math.max(0,end-performance.now())));
- }while(performance.now()<end);
- throw Error(`Fixture readiness timed out after ${timeout}ms; last cause: ${last}\nChild output: ${diagnostics()}`);
+// Async reads must consume the supplied signal (fetch/readFile), not abandon work in a race.
+export async function waitFor<T>(read:(signal:AbortSignal)=>Promise<T>,check:(value:T)=>boolean,{timeout=6000,interval=30,diagnostics=()=>''}:{timeout?:number;interval?:number;diagnostics?:()=>string}={}):Promise<T>{
+ const end=performance.now()+timeout,controller=new AbortController();let last='condition not yet satisfied';
+ const deadline=setTimeout(()=>controller.abort(),timeout);
+ try{
+  do{
+   try{const value=await read(controller.signal);if(!controller.signal.aborted&&check(value))return value;last='condition not yet satisfied';}catch(error){last=String(error);}
+   if(controller.signal.aborted||performance.now()>=end)break;
+   await pause(Math.min(interval,Math.max(0,end-performance.now())));
+  }while(performance.now()<end);
+  throw Error(`Fixture readiness timed out after ${timeout}ms; last cause: ${last}\nChild output: ${diagnostics()}`);
+ }finally{clearTimeout(deadline);controller.abort();}
 }
 
 /** Only pass a child created by this fixture. Never discover/kill by port or process name. */
