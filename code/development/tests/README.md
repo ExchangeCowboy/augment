@@ -1,6 +1,6 @@
 # Test selection
 
-Run from `code/` with Node >=24 and Python 3. `npm test` is the **quick subset**, not full acceptance.
+Run from `code/` with Node >=24 and Python 3. `npm test` is the **quick subset**, not full acceptance. The Python voice unit suite additionally requires NumPy in the selected interpreter; use an isolated virtual environment rather than a global install. Those tests do not require a microphone, provider credentials or model inference.
 
 | Command | Scope |
 | --- | --- |
@@ -28,4 +28,4 @@ The runner propagates failure and interrupt status, and cleans only its owned pr
 
 Core's 83 original cases now live in `core-{provider,web,patch,identity,tools,terminal,config,context,agent,process,session}.test.ts`. Shared fixture setup is not a test entry point. Suites never import another test suite. The old `build-2-installed.test.ts` aggregate is replaced by selecting `version` and `build-2` with the same `AUGMENT_TEST_PRODUCT`; the Python backup engine runs directly in slow, not again through the TS recovery wrapper.
 
-Choose affected boundaries, not names from the last delivery. Examples: web tool changes select `core-web` plus relevant `tool-usage-*`; scheduler changes select `skill-review-continuity` and the slow `skill-review-scheduler-smoke`; packaging changes select the applicable TS and Python package entries. Unknown/cross-cutting changes can broaden to full. Final acceptance of this cleanup still requires one complete ordinary-suite run after the remaining audited fixture/exercise work is complete.
+Choose affected boundaries, not names from the last delivery. Examples: web tool changes select `core-web` plus relevant `tool-usage-*`; scheduler changes select `skill-review-continuity` and the slow `skill-review-scheduler-smoke`; packaging changes select the applicable TS and Python package entries. Unknown/cross-cutting changes can broaden to full.
