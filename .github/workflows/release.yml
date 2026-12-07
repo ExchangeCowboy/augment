@@ -3,6 +3,16 @@ name: Release checks
 # Ordinary development pushes do not run the full release checks or publish.
 on:
   workflow_dispatch:
+    inputs:
+      group:
+        description: Local test group (full includes Python; exercises require explicit package inputs)
+        type: choice
+        options: [quick, integration, slow, package, full]
+        default: quick
+      python_packaging:
+        description: Also run the Python packaging lane (already included by package/full)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,9 +43,15 @@ jobs:
       - name: Install locked dependencies
         working-directory: code
         run: npm ci
-      - name: Automated tests
+      - name: Selected local test group
         working-directory: code
-        run: npm test
+        env:
+          TEST_GROUP: ${{ inputs.group }}
+        run: python3 development/run-tests.py --group "$TEST_GROUP"
+      - name: Optional Python packaging lane
+        if: ${{ inputs.python_packaging && inputs.group != 'package' && inputs.group != 'full' }}
+        working-directory: code
+        run: python3 development/run-tests.py --group package --language python
       - name: Type check
         working-directory: code
         run: npm run check

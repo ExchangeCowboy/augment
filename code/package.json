@@ -12,7 +12,14 @@
     "package:local": "python3 development/build-release.py",
     "start": "node app/cli.ts",
     "demo": "node app/cli.ts --demo",
-    "test": "node --test development/tests/core.test.ts",
+    "test": "python3 development/run-tests.py --group quick",
+    "test:quick": "python3 development/run-tests.py --group quick",
+    "test:integration": "python3 development/run-tests.py --group integration",
+    "test:slow": "python3 development/run-tests.py --group slow",
+    "test:package": "python3 development/run-tests.py --group package",
+    "test:full": "python3 development/run-tests.py --group full",
+    "test:list": "python3 development/run-tests.py --list",
+    "test:selected": "python3 development/run-tests.py",
     "check": "tsc --project development/tsconfig.json --noEmit"
   },
   "devDependencies": {

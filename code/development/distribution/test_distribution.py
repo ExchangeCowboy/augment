@@ -74,10 +74,13 @@ class BootstrapTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    @unittest.skipUnless(os.environ.get('AUGMENT_TEST_RELEASE'),
+                         'Real-archive acceptance requires AUGMENT_TEST_RELEASE=/absolute/path/to/accepted/release.tar.gz')
     def test_pinned_accepted_archive_extracts_atomically_ignoring_outer_manifest(self):
         script = (HERE / 'bootstrap.sh').read_text()
         helper = script.split('python3 - "$work/release.tar.gz" "$extract_destination" <<\'PY\'\n', 1)[1].split('\nPY\n', 1)[0]
-        archive = Path(os.environ.get('AUGMENT_TEST_RELEASE', str(HERE.parents[2] / 'testing/results/installer/usability-fix/release-final/release.tar.gz')))
+        archive = Path(os.environ['AUGMENT_TEST_RELEASE']).expanduser().resolve()
+        self.assertTrue(archive.is_file(), f'AUGMENT_TEST_RELEASE must name an existing accepted archive: {archive}')
         helper = helper.replace('@ARCHIVE_SHA256@', hashlib.sha256(archive.read_bytes()).hexdigest())
         destination = self.home / 'accepted'
         run = subprocess.run(['python3', '-', str(archive), str(destination)], input=helper,
@@ -91,9 +94,6 @@ class BootstrapTests(unittest.TestCase):
                              text=True, capture_output=True)
         self.assertNotEqual(run.returncode, 0)
         self.assertEqual(sentinel.read_text(), 'preserve')
-
-    def test_bootstrap_exists(self):
-        self.assertTrue((HERE / 'bootstrap.sh').is_file(), 'downloadable bootstrap missing')
 
     def test_existing_directory_file_and_dangling_symlink_refused_before_network(self):
         self.assertTrue((HERE / 'bootstrap.sh').is_file(), 'downloadable bootstrap missing')

@@ -6,11 +6,12 @@ import {join,resolve} from 'node:path';
 import {spawn,spawnSync,type ChildProcess} from 'node:child_process';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
+import {waitFor,stopChild as stop} from './service-fixture.ts';
 import {initializeData} from '../../app/paths.ts';
 import {configureService} from '../../app/config-command.ts';
 const root=resolve(import.meta.dirname,'../..'),pause=(n=30)=>new Promise(r=>setTimeout(r,n));
-async function until<T>(f:()=>Promise<T>,check:(v:T)=>boolean):Promise<T>{for(let n=0;n<200;n++){try{const v=await f();if(check(v))return v;}catch{}await pause();}throw Error('Timed out');}
-async function stop(child:ChildProcess){if(child.exitCode!==null)return;const exit=once(child,'exit');child.kill('SIGTERM');await Promise.race([exit,pause(12000).then(()=>{throw Error('Owned service fixture failed to drain');})]);}
+const until=waitFor;
+// The CLI has no configurable WebUI port; run this lifecycle suite serially.
 
 for(const mode of ['daemon','serve'] as const)test(`normal configured ${mode} owns WebUI; HTTP drain/restart retains cookie/draft/history and no idle inference or duplicate terminal listener`,{timeout:30000},async()=>{
  const data=await mkdtemp(join(tmpdir(),'augment-normal-service-')),home=join(data,'home');await mkdir(home);await initializeData(root,data);let calls=0,release!:()=>void;
@@ -20,15 +21,15 @@ for(const mode of ['daemon','serve'] as const)test(`normal configured ${mode} ow
  try{
   await writeFile(join(data,'config/augment.toml'),`webui=true\n[provider]\ntype="openai-compatible"\nbase_url="http://127.0.0.1:${(provider.address() as any).port}/v1"\nmodel="offline-service"\n[onboarding]\nfirst_run=false\n[skill_learning]\nforeground=false\nbackground=false\n`);await writeFile(join(data,'config/webui.toml'),'bind="127.0.0.1"\n');await writeFile(join(data,'config/mods.toml'),'[mods]\nremember=true\n'+(mode==='serve'?'a2a=true\n':''));
   if(mode==='serve')await writeFile(join(data,'config/a2a.toml'),'enabled=true\ninbound_enabled=true\nbackchatter_enabled=false\nagent_id="Fixture"\nbind_host="127.0.0.1"\nbind_port=0\nincoming_policy="queue_while_interactive"\nmax_workers=1\n'.replace('bind_port=0','bind_port=19871'));
-  launch();const base='http://127.0.0.1:9007';await until(async()=>output,s=>s.includes('WebUI:'));assert.equal(calls,0);assert(runtime!.exitCode===null,output);
+  launch();const base='http://127.0.0.1:9007';await until(async()=>{if(runtime!.exitCode!==null||runtime!.signalCode!==null)throw Error('Owned runtime exited before readiness');return output;},s=>s.includes('WebUI:'),{diagnostics:()=>output});assert.equal(calls,0);assert(runtime!.exitCode===null,output);
   const password=(await readFile(join(data,'config/webui-auth/initial-password'),'utf8')).trim(),login=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({password})});assert.equal(login.status,200);const cookie=login.headers.get('set-cookie')!.split(';')[0];
   const call=async(path:string,value?:unknown)=>{const r=await fetch(base+path,{method:value===undefined?'GET':'POST',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie},...(value===undefined?{}:{body:JSON.stringify(value)})});return {status:r.status,value:await r.json() as any};};
   const a=(await call('/api/sessions',{title:'Work'})).value,b=(await call('/api/sessions',{title:'Draft'})).value;await call('/api/sessions/'+b.id+'/draft',{revision:0,text:'retained service draft'});
   const duplicate=spawnSync(process.execPath,['app/cli.ts',mode],{cwd:root,env,encoding:'utf8',timeout:10000});assert.equal(duplicate.status,1);assert.match(duplicate.stderr,/already running or locked/);assert.equal((await call('/api/admin')).status,200);
   const terminal=spawnSync(process.execPath,['app/cli.ts','--demo','--prompt','terminal independence'],{cwd:root,env,encoding:'utf8',timeout:10000});assert.equal(terminal.status,0,terminal.stderr);assert.equal((await call('/api/admin')).status,200);assert.equal(calls,0);
   await call('/api/sessions/'+a.id+'/turn',{message:'held HTTP work'});await until(async()=>calls,n=>n===1);const exiting=once(runtime!,'exit');runtime!.kill('SIGTERM');await pause(300);assert.equal(runtime!.exitCode,null,'normal service must wait for accepted work');assert.equal((await call('/api/sessions',{title:'no admission'})).status,503);release();assert.equal((await exiting)[0],0,output);
-  output='';launch();await until(async()=>output,s=>s.includes('WebUI:'));assert.equal((await call('/api/admin')).status,200);assert.equal((await call('/api/sessions/'+b.id+'/draft')).value.text,'retained service draft');assert.equal((await call('/api/sessions/'+a.id)).value.history.at(-1).content,'Drained source service fixture');assert.equal(calls,1);await stop(runtime!);
- }finally{release?.();if(runtime?.exitCode===null)await stop(runtime);provider.closeAllConnections();await new Promise<void>(r=>provider.close(()=>r()));await rm(data,{recursive:true,force:true});}
+  output='';launch();await until(async()=>{if(runtime!.exitCode!==null||runtime!.signalCode!==null)throw Error('Owned runtime exited before readiness');return output;},s=>s.includes('WebUI:'),{diagnostics:()=>output});assert.equal((await call('/api/admin')).status,200);assert.equal((await call('/api/sessions/'+b.id+'/draft')).value.text,'retained service draft');assert.equal((await call('/api/sessions/'+a.id)).value.history.at(-1).content,'Drained source service fixture');assert.equal(calls,1);await stop(runtime!);
+ }finally{try{release?.();}finally{provider.closeAllConnections();await new Promise<void>(r=>provider.close(()=>r()));try{if(runtime)await stop(runtime);}finally{await rm(data,{recursive:true,force:true});}}}
 });
 
 test('cooperative daemon shutdown received during WebUI recovery finishes startup cleanup instead of hanging or announcing ready',{timeout:10000},async()=>{

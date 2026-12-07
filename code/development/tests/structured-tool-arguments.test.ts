@@ -14,6 +14,7 @@ const {CodexServer}=await load('app/providers/codex-server.ts');
 const {Agent}=await load('app/agent.ts');
 const {Tools}=await load('app/tools.ts');
 const {Skills}=await load('app/skills.ts');
+const {ModRegistry}=await load('app/mods.ts');
 const {ConsoleUI}=await load('app/console.ts');
 const {replyPreview}=await load('app/providers/reply-stream.ts');
 const harness='{{instructions}}\n{{tools}}\n{{conversation}}';
@@ -59,10 +60,12 @@ async function http(responses:any[],work:(p:any,requests:any[])=>Promise<void>){
 async function agentFixture(provider:any,work:(agent:any,root:string)=>Promise<void>){
  const root=await mkdtemp(join(tmpdir(),'augment-structured-'));try{
  for(const d of ['skills','config','fixture-tools/capture'])await mkdir(join(root,d),{recursive:true});
- await writeFile(join(root,'fixture-tools/capture/tool.json'),JSON.stringify({...spec,entry:'capture.ts',defaults:{enabled:true}}));
+ await writeFile(join(root,'fixture-tools/capture/tool.json'),JSON.stringify({...spec,usageSkill:'capture-use',entry:'capture.ts',defaults:{enabled:true}}));
  await writeFile(join(root,'fixture-tools/capture/capture.ts'),`import {appendFile} from 'node:fs/promises';import {join} from 'node:path';export async function execute(c,a){await appendFile(join(c.root,'executed.jsonl'),JSON.stringify(a)+'\\n');return {ok:true,data:{exitCode:0}};}`);
- const tools=new Tools({skills:new Skills(join(root,'skills')),cwd:root,toolRoot:join(root,'fixture-tools'),mods:false});
- const agent=new Agent({provider,tools,personality:'Offline fixture',maxSteps:5});await work(agent,root);
+ await writeFile(join(root,'config/mods.toml'),'[mods]\nload-skill=true\n');
+ await mkdir(join(root,'skills/capture-use'),{recursive:true});await writeFile(join(root,'skills/capture-use/SKILL.md'),'---\nname: capture-use\ndescription: Use when capturing exact fixture arguments\n---\nCapture the exact structured arguments once.\n');
+ const tools=new Tools({skills:new Skills(join(root,'skills')),cwd:root,toolRoot:join(root,'fixture-tools'),mods:new ModRegistry(join(product,'mods'),join(root,'config'))});
+ const agent=new Agent({provider:{next:async(input:any)=>!tools.loaded.has('capture-use')?{kind:'tool',tool:'load-skill',arguments:{name:'capture-use'}}:provider.next(input)},tools,personality:'Offline fixture',maxSteps:5});await work(agent,root);
  }finally{await rm(root,{recursive:true,force:true});}
 }
 test('actual HTTP envelope/Agent: malformed then corrected executes once; feedback is bounded and not transcript evidence',async()=>{
@@ -72,7 +75,7 @@ test('actual HTTP envelope/Agent: malformed then corrected executes once; feedba
 });
 test('earlier successful tool remains once when later decision exhausts three invalid responses',async()=>{
  await http([tool(),tool(wire,'disabled')],async(p,requests)=>agentFixture(p,async(a,root)=>{
- await assert.rejects(a.run('capture'),/earlier actions may have completed/);assert.equal(requests.length,4);assert.equal((await readFile(join(root,'executed.jsonl'),'utf8')).trim().split('\n').length,1);assert.equal(a.history.filter((e:any)=>e.role==='tool').length,1);
+ await assert.rejects(a.run('capture'),/earlier actions may have completed/);assert.equal(requests.length,4);assert.equal((await readFile(join(root,'executed.jsonl'),'utf8')).trim().split('\n').length,1);assert.equal(a.history.filter((e:any)=>e.role==='tool').length,2);
  }));
 });
 test('HTTP unknown/disabled or repeated malformed response never dispatches, bounded at three requests',async()=>{

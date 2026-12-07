@@ -10,25 +10,29 @@ const product=process.env.AUGMENT_LEARNING_PRODUCT??fileURLToPath(new URL('../..
 const load=(name:string)=>import(pathToFileURL(join(product,'app',name)).href);
 const {initializeData}=await load('paths.ts'),{Skills}=await load('skills.ts'),{Tools}=await load('tools.ts'),{Agent}=await load('agent.ts');
 const {captureReview,pendingReviews,startReview,scheduleReviews,closeReviews,receipts,liveTurn,REVIEW_QUIET_MS}=await load('skill-learning.ts');
-const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+// Poll filesystem/SQLite progress on the real event loop while the scheduler clock is controlled.
+const realTimeout=setTimeout;
+const sleep=(ms:number)=>new Promise(r=>realTimeout(r,ms));
 const skill=(body:string)=>'---\nname: minecraft-modpack\ndescription: Use when following the owner Minecraft modpack process\n---\n\nOwner-taught procedure (not independently executed):\n'+body+'\n';
 async function fixture(work:(root:string,t:any)=>Promise<void>){const data=await mkdtemp(join(tmpdir(),'augment-continuity-'));try{await initializeData(product,data);await writeFile(join(data,'config/augment.toml'),'# Owner retained comment\nwebui=false\n[access]\nlevel=3\n[skill_learning]\nforeground=false\nbackground=true\n');await writeFile(join(data,'config/mods.toml'),'[mods]\nedit-file=true\nrun-command=false\nremember=false\nload-skill=false\n');const t=new Tools({skills:new Skills(join(data,'skills'),''),cwd:join(data,'workspace')});t.sessionId='minecraft-origin';await work(data,t);}finally{await closeReviews(data);await rm(data,{recursive:true,force:true});}}
 async function until(predicate:()=>boolean,timeout=3000){const end=Date.now()+timeout;while(!predicate()){if(Date.now()>end)throw Error('Timed out');await sleep(20);}}
 function options(t:any,next:(input:any)=>Promise<any>,failure:()=>void=()=>assert.fail('unexpected review failure')){return {tools:t,session:t.sessionId,history:[],factory:()=>({next}),notice:()=>{},failure};}
 const empty=async()=>({kind:'reply',message:'{"changes":[]}'});
 
-test('exact owner workflow: create at10 decisions, later correction under10, universal15s quiet update, next request receipt',()=>fixture(async(data,t)=>{
+test('exact owner workflow: create at10 decisions, later correction under10, universal15s quiet update, next request receipt',clock=>fixture(async(data,t)=>{
+ clock.mock.timers.enable({apis:['setTimeout']});
  assert.equal(REVIEW_QUIET_MS,15000);let decisions=0,reviews=0;const inputs:any[]=[];
  const agent=new Agent({tools:t,personality:'Offline owner fixture',provider:{async next(input:any){decisions++;if(decisions<10)return {kind:'tool',tool:'not-a-real-tool',arguments:{}};if(decisions===10)return {kind:'reply',message:'Understood the owner modpack process.'};if(decisions===12){assert.match(JSON.stringify(input.history),/Updated.*|Preserve config folders/);assert.match(JSON.stringify(input.history),/skill_change_receipts/);}return {kind:'reply',message:'Understood the later correction.'};}},reviewFactory:()=>({async next(input:any){reviews++;inputs.push(input);const evidence=JSON.parse(input.history[0].content);const correction=JSON.stringify(evidence.transcript).includes('Preserve config folders');if(reviews===1)assert.ok(!correction);else {assert.ok(correction);assert.ok(evidence.ownerSkills.some((s:any)=>s.name==='minecraft-modpack'));}assert.match(input.instructions,/Owner-taught processes/);return {kind:'reply',message:JSON.stringify({changes:[{name:'minecraft-modpack',content:skill('Choose mods, assemble server and client, then test startup.'+(correction?' Preserve config folders during updates.':''))}]})};}})});
- await agent.run('My Minecraft modpack process: choose mods; assemble client and server; test startup.');assert.equal(decisions,10);assert.equal(reviews,0);t.frontendDelivery('terminal','completed');await until(()=>receipts(data,t.sessionId).length===1);assert.equal(receipts(data,t.sessionId)[0].action,'Created');await until(()=>!pendingReviews(data).length);
- await agent.run('Important procedural correction: Preserve config folders during updates.');t.frontendDelivery('terminal','completed');assert.equal(decisions,11);await sleep(100);assert.equal(reviews,1);await until(()=>receipts(data,t.sessionId).length===2,18000);assert.equal(reviews,2);assert.equal(receipts(data,t.sessionId)[1].action,'Updated');assert.match(await readFile(join(t.skills.root,'minecraft-modpack/SKILL.md'),'utf8'),/Preserve config folders/);
+ await agent.run('My Minecraft modpack process: choose mods; assemble client and server; test startup.');assert.equal(decisions,10);assert.equal(reviews,0);t.frontendDelivery('terminal','completed');clock.mock.timers.tick(0);await until(()=>receipts(data,t.sessionId).length===1);assert.equal(receipts(data,t.sessionId)[0].action,'Created');await until(()=>!pendingReviews(data).length);
+ await agent.run('Important procedural correction: Preserve config folders during updates.');t.frontendDelivery('terminal','completed');assert.equal(decisions,11);clock.mock.timers.tick(REVIEW_QUIET_MS-1);assert.equal(reviews,1);clock.mock.timers.tick(1);await until(()=>receipts(data,t.sessionId).length===2);assert.equal(reviews,2);assert.equal(receipts(data,t.sessionId)[1].action,'Updated');assert.match(await readFile(join(t.skills.root,'minecraft-modpack/SKILL.md'),'utf8'),/Preserve config folders/);
  await agent.run('What changed?');assert.equal(inputs.length,2);assert.equal(pendingReviews(data).includes(t.sessionId),true); // final new question is new evidence, never retroactively covered
 }));
 
-test('close before quiet then new launch resumes originating conversation without service or new owner turn',()=>fixture(async(data,t)=>{
+test('close before quiet then new launch resumes originating conversation without service or new owner turn',clock=>fixture(async(data,t)=>{
+ clock.mock.timers.enable({apis:['setTimeout']});
  let calls=0;const old=new Agent({tools:t,personality:'Fixture',provider:{next:async()=>({kind:'reply',message:'Acknowledged'})},reviewFactory:()=>({next:async()=>{calls++;return empty();}})});await old.run('Preserve config folders when updating the Minecraft modpack.');t.frontendDelivery('terminal','completed');await closeReviews(data);assert.equal(calls,0);assert.deepEqual(pendingReviews(data),['minecraft-origin']);
  const fresh=new Tools({skills:new Skills(join(data,'skills'),''),cwd:t.cwd});fresh.sessionId='new-conversation';new Agent({tools:fresh,personality:'Fixture',provider:{next:async()=>assert.fail('no owner replay')},reviewFactory:()=>({next:async(input:any)=>{calls++;assert.match(input.history[0].content,/Preserve config folders/);return {kind:'reply',message:JSON.stringify({changes:[{name:'minecraft-modpack',content:skill('Preserve config folders.')}]})};}})});
- await until(()=>receipts(data,'minecraft-origin').length===1,18000);assert.equal(calls,1);assert.deepEqual(receipts(data,'new-conversation'),[]);await until(()=>!pendingReviews(data).length);
+ clock.mock.timers.tick(REVIEW_QUIET_MS-1);assert.equal(calls,0);clock.mock.timers.tick(1);await until(()=>receipts(data,'minecraft-origin').length===1);assert.equal(calls,1);assert.deepEqual(receipts(data,'new-conversation'),[]);await until(()=>!pendingReviews(data).length);
 }));
 
 test('owner preemption preserves snapshot and later messages; successful watermark never covers later arrivals',()=>fixture(async(data,t)=>{
@@ -75,4 +79,19 @@ test('queued work remains pending when background disabled or authoring scope/mo
  await writeFile(join(data,'config/augment.toml'),'[skill_learning]\nforeground=true\nbackground=false\n');await startReview(opts).done;
  await writeFile(join(data,'config/augment.toml'),'[access]\nlevel=1\n');await startReview(opts).done;
  await writeFile(join(data,'config/augment.toml'),'[access]\nlevel=3\n');await writeFile(join(data,'config/mods.toml'),'[mods]\nedit-file=false\nrun-command=false\nload-skill=false\nremember=false\n');const disabled=new Tools({skills:new Skills(join(data,'skills'),''),cwd:t.cwd});await startReview({...opts,tools:disabled}).done;assert.equal(calls,0);assert.deepEqual(pendingReviews(data),[t.sessionId]);
+}));
+
+
+test('quiet clock resets on owner activity, fires exactly once at deadline, and close cancels pending work',clock=>fixture(async(data,t)=>{
+ clock.mock.timers.enable({apis:['setTimeout']});let calls=0;
+ const opts=options(t,async()=>{calls++;return empty();});
+ captureReview(t,[{role:'user',content:'First owner teaching.',memoryId:'clock-first'}]);scheduleReviews(opts);
+ clock.mock.timers.tick(REVIEW_QUIET_MS-1);assert.equal(calls,0);
+ captureReview(t,[{role:'user',content:'New owner input resets quiet.',memoryId:'clock-next'}]);scheduleReviews(opts);
+ clock.mock.timers.tick(REVIEW_QUIET_MS-1);assert.equal(calls,0);clock.mock.timers.tick(1);
+ await until(()=>calls===1&&!pendingReviews(data).length);clock.mock.timers.tick(REVIEW_QUIET_MS*2);assert.equal(calls,1);
+ captureReview(t,[{role:'user',content:'Cancelled pending teaching.',memoryId:'clock-cancel'}]);scheduleReviews(opts);await closeReviews(data);
+ clock.mock.timers.tick(REVIEW_QUIET_MS*2);assert.equal(calls,1);assert.deepEqual(pendingReviews(data),[t.sessionId]);
+ let failures=0;scheduleReviews(options(t,async()=>{calls++;throw Error('offline clock fixture');},()=>failures++));
+ clock.mock.timers.tick(REVIEW_QUIET_MS);await until(()=>failures===1);clock.mock.timers.tick(REVIEW_QUIET_MS*2);assert.equal(calls,2);assert.deepEqual(pendingReviews(data),[t.sessionId]);
 }));

@@ -70,7 +70,6 @@ test("skill discovery rejects duplicate package and owner instructions",async()=
  const f=await roots();try{await packageFixture(f.mods,"readonly",{});const mods=new ModRegistry(f.mods,f.config);await mods.setEnabled("readonly",true);const skills=new Skills(join(f.root,"skills"),join(f.root,"skills/.revisions"));new Tools({skills,cwd:join(f.root,"workspace"),toolRoot:join(f.root,"core-tools"),mods:new ModRegistry(f.mods,f.config)});await mkdir(join(f.root,"skills/readonly-guide"));await writeFile(join(f.root,"skills/readonly-guide/SKILL.md"),"---\nname: readonly-guide\ndescription: Owner duplicate\n---\n\nDuplicate.\n");await assert.rejects(skills.catalog(),/collision/);}finally{await rm(f.root,{recursive:true,force:true});}
 });
 
-import './mod-admission.test.ts';
 
 test("clock-owned ZIP support lives only in the clock package",()=>{
  assert.equal(existsSync(new URL('../../app/dependencies/zip-timezone.ts',import.meta.url)),false);

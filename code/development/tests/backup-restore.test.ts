@@ -11,11 +11,6 @@ import {Tools} from '../../app/tools.ts';
 import {Skills} from '../../app/skills.ts';
 import {Agent} from '../../app/agent.ts';
 import {DatabaseSync} from 'node:sqlite';
-
-test('whole-installation recovery engine: real SQLite, rollback, guardian and fault checks',()=>{
- const result=spawnSync('/usr/bin/python3',[new URL('./backup_engine_test.py',import.meta.url).pathname],{encoding:'utf8',timeout:60000});
- assert.equal(result.status,0,result.stdout+result.stderr);
-});
 test('mod data migration preserves key and vault function; never recreates old paths',async()=>{
  const root=await mkdtemp(join(tmpdir(),'augment-mod-state-'));await mkdir(join(root,'private'),{mode:0o700});
  const first=new Vault(root),record=first.save({title:'test',target:'https://example.test',username:'owner',password:'synthetic-password'});first.close();
