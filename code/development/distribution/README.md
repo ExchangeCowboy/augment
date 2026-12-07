@@ -60,6 +60,15 @@ allowlist `serve.py`, and local metadata `payload.json`. Only `/bootstrap.sh` an
 that exact archive are served over GET/HEAD; no listings/repository/query paths.
 Keep server code/metadata out of the public root where practical.
 
+## Focused exercise selections
+
+- `exercise_installer.py --selection registration|uninstall|repair|all` retains actual launcher/fresh-shell resolution, uninstall consent/outside-root containment, and genuine missing-dependency `npm ci` through the native extracted installer. It no longer expects deferred configuration or refusal of a recognized update. Consent/animation/signal cases remain in `test_installer_ux.py`; current update admission stays in `exercise_update.py` and the filesystem/process suites.
+- `exercise_config_installer.py --selection config|daemon|native|all` shares exact downloaded installation and integrity setup. Config covers success/cancel/retry and service Yes/No without launching a daemon or native image probe. Daemon retains WebUI, task, drain/restart and ownership boundaries; native independently resolves the installed sharp dependency and verifies real pixels. Managers remain injected, never host services.
+- `exercise_update.py --selection preservation|service|admission|drain|fresh|recovery|all` keeps the real eight-second busy-turn fixture only in drain/all. Existing recovery-only/boundary flags remain supported. Fresh needs no old archive; other selections require an explicit real previous archive. Filesystem rollback and process policy remain separate Python suites. Long-soul validation moved to `exercise_identity.py --product ... --node ... --work ...`.
+- Skill migration and remaining-mod exercises share only `migration_harness.py` loopback/curl/environment/PTY lifecycle. Their separate catalog/reader versus SDK/dispatch/onboarding assertions remain intact. Explicit old package inputs are still required.
+
+The retired `linux-apt-fixture.py` used a missing historical results harness and obsolete host Node/npm provisioning path. Current OS-package consent/failure/policy boundaries remain in `test_linux_prerequisites.py`; private Node/bootstrap qualification and genuine dependency repair remain in current installer tests/exercises. Historical `acceptance.py` no longer launches LAN operations.
+
 ## Existing server cutover (operator performs; tooling never deploys)
 
 First inspect the existing service's ExecStart/root/bind; retain its verified LAN

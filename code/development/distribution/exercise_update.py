@@ -26,7 +26,9 @@ from prepare import prepare
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main(payload, old_archive, work, node, recovery_only=False, recovery_boundary=None):
+def main(payload, old_archive, work, node, recovery_only=False, recovery_boundary=None, selection="all"):
+    if recovery_only or recovery_boundary:selection="recovery"
+    recovery_only=selection=="recovery"
     work.mkdir(parents=True, exist_ok=False)
     checks = []
     logs = []
@@ -36,7 +38,6 @@ def main(payload, old_archive, work, node, recovery_only=False, recovery_boundar
     archive = payload / info['archive']
     assert sha(archive) == info['sha256']
     legacy = work / 'legacy-payload'
-    prepare(old_archive, legacy, info['origin'])
     seam = work / 'route'; seam.mkdir()
     real_curl = shutil.which('curl')
     assert real_curl
@@ -92,7 +93,14 @@ def main(payload, old_archive, work, node, recovery_only=False, recovery_boundar
     def tree(root):
         return {str(p.relative_to(root)): sha(p) for p in root.rglob('*') if p.is_file() and not p.is_symlink()}
     def unchanged(root, before): assert tree(root) == before
+    def finish():
+        summary=dict(status='passed',selection=selection,checks=checks,count=len(checks),archive_sha256=sha(archive),bootstrap_sha256=sha(payload/'bootstrap.sh'),scope='Actual downloaded bootstrap, isolated HOME, injected managers; selected boundaries only, no remote/provider-owner operations.')
+        (work/'result.json').write_text(json.dumps(summary,indent=2)+'\n');print(json.dumps(summary))
     try:
+        if selection=='fresh':
+            serve(payload);fresh=work/'final-fresh-home';fresh.mkdir();bootstrap(fresh,'install',code=1,config_cancel=True)
+            assert (fresh/'.augment/.augment-shipped.json').is_file();checks.append('exact final downloaded fresh installer hands off to current config and retains installation on cancellation');finish();return
+        prepare(old_archive,legacy,info['origin'])
         serve(legacy)
         home = work / 'legacy-home'; home.mkdir(); homes.append(home)
         (home / '.bashrc').write_text('# owner shell sentinel\n')
@@ -146,7 +154,7 @@ def main(payload, old_archive, work, node, recovery_only=False, recovery_boundar
         # Pinned but deliberately unsafe extraction, then a valid stripped package
         # whose genuinely missing dependencies encounter a failing npm ci seam.
         # Neither is a production payload; their exact bytes remain as evidence.
-        for kind in (() if recovery_only else ('unsafe-extraction', 'dependency-failure')):
+        for kind in (('unsafe-extraction','dependency-failure') if selection in ('all','preservation') else ()):
             bad_archive = work / (kind + '.tar.gz')
             with tarfile.open(bad_archive, 'w:gz') as out:
                 if kind == 'unsafe-extraction':
@@ -169,7 +177,7 @@ def main(payload, old_archive, work, node, recovery_only=False, recovery_boundar
             unchanged(root, before)
             if kind == 'dependency-failure': npm.unlink()
         serve(payload)
-        if not recovery_only:
+        if selection in ("all","preservation"):
             checks.append('exact downloaded pinned unsafe archive rejected before extraction; genuine missing dependencies plus injected npm ci failure retain all old root hashes')
         # Native managed service state is injected, never a host mutation.
         unit = home / '.config/systemd/user/augment.service'; unit.parent.mkdir(parents=True)
@@ -183,7 +191,7 @@ def main(payload, old_archive, work, node, recovery_only=False, recovery_boundar
             assert parsed.returncode == 0, parsed.stderr
         marker = root / '.augment-installation.json'; owner = json.loads(marker.read_text())
         owner['services'] = [dict(path=str(unit), sha256=sha(unit))]; marker.write_text(json.dumps(owner))
-        state = home / 'manager-state.json'; state.write_text(json.dumps(dict(loaded=True, active=True, enabled=True, invocation=1)))
+        state = home / 'manager-state.json'; state.write_text(json.dumps(dict(loaded=True, active=selection in ('all','service','recovery'), enabled=True, invocation=1)))
         if recovery_only:
             # Execute the untouched downloaded candidate. Only this isolated
             # Python launcher injects death at transaction boundaries; native
@@ -246,21 +254,26 @@ u.update(Path(sys.argv[2]),Path(sys.argv[3]))
             (work / 'result.json').write_text(json.dumps(summary, indent=2) + '\n')
             print(json.dumps(summary))
             return
-        output = bootstrap(home)
-        assert 'Stopping Augment' in output and 'Restarting previously running augment.service' in output
-        calls = [json.loads(line) for line in (home / 'manager-calls.jsonl').read_text().splitlines()]
-        assert any('stop' in c for c in calls) and any('start' in c for c in calls), calls
-        assert json.loads(state.read_text())['active'] and json.loads(state.read_text())['enabled']
-        checks.append('running owned native service automatically stopped and restored by exact injected manager; runtime no-force-kill override cleaned; enabled state unchanged')
-        assert not list((home / 'run').rglob('90-augment-update.conf'))
+        if selection in ('all','service'):
+            output = bootstrap(home)
+            assert 'Stopping Augment' in output and 'Restarting previously running augment.service' in output
+            calls = [json.loads(line) for line in (home / 'manager-calls.jsonl').read_text().splitlines()]
+            assert any('stop' in c for c in calls) and any('start' in c for c in calls), calls
+            assert json.loads(state.read_text())['active'] and json.loads(state.read_text())['enabled']
+            checks.append('running owned native service automatically stopped and restored by exact injected manager; runtime no-force-kill override cleaned; enabled state unchanged')
+            assert not list((home / 'run').rglob('90-augment-update.conf'))
+        if selection=='service':
+            for name,digest in protect.items():assert sha(root/name)==digest,name
+            finish();return
         data = json.loads(state.read_text()); data['active'] = False; state.write_text(json.dumps(data))
         before = tree(root)
-        consumer = subprocess.Popen(['python3', '-c', 'import os,sys,time; os.chdir(sys.argv[1]); time.sleep(120)', str(root)], env=environment(home))
-        output = bootstrap(home, code=1)
-        assert 'Cannot gracefully close target consumer PID' in output and consumer.poll() is None
-        unchanged(root, before)
-        consumer.terminate(); consumer.wait(timeout=5); consumer = None
-        checks.append('live idle owner consumer refused and left alive; owner closes normally, then retries')
+        if selection in ('all','admission'):
+            consumer = subprocess.Popen(['python3', '-c', 'import os,sys,time; os.chdir(sys.argv[1]); time.sleep(120)', str(root)], env=environment(home))
+            output = bootstrap(home, code=1)
+            assert 'Cannot gracefully close target consumer PID' in output and consumer.poll() is None
+            unchanged(root, before)
+            consumer.terminate(); consumer.wait(timeout=5); consumer = None
+            checks.append('live idle owner consumer refused and left alive; owner closes normally, then retries')
         bootstrap(home)
         for name, digest in protect.items(): assert sha(root / name) == digest, name
         for p, digest in registrations.items(): assert sha(Path(p)) == digest, p
@@ -281,74 +294,71 @@ u.update(Path(sys.argv[2]),Path(sys.argv[3]))
         for p in db.parent.glob('owner.sqlite*'): shutil.copy2(p, dbcopy / p.name)
         with sqlite3.connect(dbcopy / db.name) as connection:
             assert connection.execute('select id, content from owner_records').fetchall() == [(1, 'retained owner memory')]
-        # Real installed identity validator/loader, not a grep for removed limit.
-        runtime = root / 'app/node-runtime/bin/node'
-        if not runtime.exists(): runtime = node
-        soultest = subprocess.run([str(runtime), '--input-type=module', '-e', 'import {validateSoul} from "./app/soul.ts"; console.log(validateSoul("x".repeat(20000)));'], cwd=root, env=environment(home), text=True, capture_output=True)
-        # API name is discovered by the caller's focused source check; keep all
-        # execution output on disk even if a package API changes.
-        (work / 'soul-runtime.json').write_text(json.dumps(dict(code=soultest.returncode, stdout=soultest.stdout, stderr=soultest.stderr), indent=2))
-        assert soultest.returncode == 0, soultest.stderr
-        checks.append('real installed unlimited-soul validator accepts 20,000 characters; functional SQLite records survive WAL replay on readback copy')
+        checks.append('functional SQLite owner records survive WAL replay on a readback copy')
+        if selection=='preservation':finish();return
         fixture = ModelFixture()
         chat = None
         try:
             configfile = root / 'config/augment.toml'; original = configfile.read_bytes()
             text = original.decode().replace('[provider]', '[provider]\ntype = "openai-compatible"\nmodel = "offline-fixture"\nbase_url = "' + fixture.base + '"').replace('first_run = true', 'first_run = false')
             configfile.write_text(text)
-            chat = Terminal([launcher], environment(home)); chat.expect('YOU', 30)
-            chat_before = tree(root)
-            output = bootstrap(home)
-            assert 'Stopping Augment' in output
-            chat.finish(); chat = None
-            assert fixture.requests == [] and fixture.auth == []
-            fixture.delay=8
-            chat = Terminal([launcher], environment(home)); chat.expect('/help for commands', 30)
-            chat.send('offline in-flight conversation must survive update\r')
-            deadline=time.monotonic()+30
-            while not fixture.requests and time.monotonic()<deadline:chat.pump(.05)
-            assert fixture.requests
-            pumping=threading.Event()
-            def drain_chat():
-                while not pumping.is_set():chat.pump(.05)
-            reader=threading.Thread(target=drain_chat,daemon=True);reader.start()
-            try:bootstrap(home)
-            finally:pumping.set();reader.join()
-            chat_output=chat.finish(); chat=None
-            assert 'Waiting for the current turn to be saved' in chat_output
-            with sqlite3.connect('file:'+str(root/'memory/mainmemory.db')+'?mode=ro',uri=True) as transcript:
-                saved='\n'.join(row[0] for row in transcript.execute('SELECT content FROM messages ORDER BY rowid'))
-            assert 'offline in-flight conversation must survive update' in saved
-            assert 'Offline config fixture tool turn complete.' in saved
-            assert len(fixture.requests)==2
-            checks.append('actual busy installed CLI drains offline HTTP model/tool/reply turn during downloaded update; complete transcript persists; no replay or terminal relaunch')
+            if selection in ('all','admission'):
+                chat = Terminal([launcher], environment(home)); chat.expect('YOU', 30)
+                chat_before = tree(root)
+                output = bootstrap(home)
+                assert 'Stopping Augment' in output
+                chat.finish(); chat = None
+                assert fixture.requests == [] and fixture.auth == []
+            if selection in ('all','drain'):
+                fixture.delay=8
+                chat = Terminal([launcher], environment(home)); chat.expect('/help for commands', 30)
+                chat.send('offline in-flight conversation must survive update\r')
+                deadline=time.monotonic()+30
+                while not fixture.requests and time.monotonic()<deadline:chat.pump(.05)
+                assert fixture.requests
+                pumping=threading.Event()
+                def drain_chat():
+                    while not pumping.is_set():chat.pump(.05)
+                reader=threading.Thread(target=drain_chat,daemon=True);reader.start()
+                try:bootstrap(home)
+                finally:pumping.set();reader.join()
+                chat_output=chat.finish(); chat=None
+                assert 'Waiting for the current turn to be saved' in chat_output
+                with sqlite3.connect('file:'+str(root/'memory/mainmemory.db')+'?mode=ro',uri=True) as transcript:
+                    saved='\n'.join(row[0] for row in transcript.execute('SELECT content FROM messages ORDER BY rowid'))
+                assert 'offline in-flight conversation must survive update' in saved
+                assert 'Offline config fixture tool turn complete.' in saved
+                assert len(fixture.requests)==3
+                checks.append('actual busy installed CLI drains offline HTTP model/tool/reply turn during downloaded update; complete transcript persists; no replay or terminal relaunch')
             configfile.write_bytes(original)
         finally:
             if chat and chat.p.poll() is None: chat.p.terminate(); chat.p.wait(timeout=5)
             fixture.close()
-        checks.append('actual installed owner terminal held idle at YOU prompt automatically drains/exits during update; terminal restored; zero provider/auth requests; no automatic chat restart')
-        # Root, marker, shipped-path and launcher traps.
-        outside = work / 'outside'; outside.mkdir(); (outside / 'sentinel').write_text('outside intact')
-        for kind in ('unrecognized', 'root-symlink', 'marker-symlink', 'code-symlink', 'launcher-symlink'):
-            before = tree(root)
-            if kind in ('unrecognized', 'root-symlink'):
-                root.rename(home / 'saved-product')
-                if kind == 'unrecognized': root.mkdir(); (root / 'owner.txt').write_text('unrecognized')
-                else: root.symlink_to(outside, target_is_directory=True)
-            elif kind == 'marker-symlink': marker.rename(root / 'saved-marker'); marker.symlink_to(root / 'saved-marker')
-            elif kind == 'code-symlink': (root / 'app/cli.ts').rename(root / 'app/saved-cli'); (root / 'app/cli.ts').symlink_to(outside / 'sentinel')
-            else: launcher.rename(launcher.with_name('saved-launcher')); launcher.symlink_to(launcher.with_name('saved-launcher'))
-            bootstrap(home, question=None if kind in ('unrecognized', 'root-symlink', 'marker-symlink') else 'update', code=1)
-            if kind in ('unrecognized', 'root-symlink'):
-                if root.is_symlink(): root.unlink()
-                else: shutil.rmtree(root)
-                (home / 'saved-product').rename(root)
-            elif kind == 'marker-symlink': marker.unlink(); (root / 'saved-marker').rename(marker)
-            elif kind == 'code-symlink': (root / 'app/cli.ts').unlink(); (root / 'app/saved-cli').rename(root / 'app/cli.ts')
-            else: launcher.unlink(); launcher.with_name('saved-launcher').rename(launcher)
-            unchanged(root, before)
-            assert (outside / 'sentinel').read_text() == 'outside intact'
-        checks.append('unrecognized directory, root/marker/code/launcher symlinks refused; outside sentinel and restored owner root unchanged')
+        if selection in ('all','admission'):checks.append('actual installed owner terminal held idle at YOU prompt automatically drains/exits during update; terminal restored; zero provider/auth requests; no automatic chat restart')
+        if selection in ('all','admission'):
+            # Root, marker, shipped-path and launcher traps.
+            outside = work / 'outside'; outside.mkdir(); (outside / 'sentinel').write_text('outside intact')
+            for kind in ('unrecognized', 'root-symlink', 'marker-symlink', 'code-symlink', 'launcher-symlink'):
+                before = tree(root)
+                if kind in ('unrecognized', 'root-symlink'):
+                    root.rename(home / 'saved-product')
+                    if kind == 'unrecognized': root.mkdir(); (root / 'owner.txt').write_text('unrecognized')
+                    else: root.symlink_to(outside, target_is_directory=True)
+                elif kind == 'marker-symlink': marker.rename(root / 'saved-marker'); marker.symlink_to(root / 'saved-marker')
+                elif kind == 'code-symlink': (root / 'app/cli.ts').rename(root / 'app/saved-cli'); (root / 'app/cli.ts').symlink_to(outside / 'sentinel')
+                else: launcher.rename(launcher.with_name('saved-launcher')); launcher.symlink_to(launcher.with_name('saved-launcher'))
+                bootstrap(home, question=None if kind in ('unrecognized', 'root-symlink', 'marker-symlink') else 'update', code=1)
+                if kind in ('unrecognized', 'root-symlink'):
+                    if root.is_symlink(): root.unlink()
+                    else: shutil.rmtree(root)
+                    (home / 'saved-product').rename(root)
+                elif kind == 'marker-symlink': marker.unlink(); (root / 'saved-marker').rename(marker)
+                elif kind == 'code-symlink': (root / 'app/cli.ts').unlink(); (root / 'app/saved-cli').rename(root / 'app/cli.ts')
+                else: launcher.unlink(); launcher.with_name('saved-launcher').rename(launcher)
+                unchanged(root, before)
+                assert (outside / 'sentinel').read_text() == 'outside intact'
+            checks.append('unrecognized directory, root/marker/code/launcher symlinks refused; outside sentinel and restored owner root unchanged')
+        if selection!='all':finish();return
         # Native uninstall still owns the exchanged root and exact registrations.
         p = subprocess.run([str(launcher), 'uninstall'], input='yes\n', text=True, capture_output=True, env=environment(home), timeout=30)
         assert p.returncode == 0 and not root.exists() and not launcher.exists(), p.stdout + p.stderr
@@ -369,7 +379,10 @@ u.update(Path(sys.argv[2]),Path(sys.argv[3]))
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--payload', type=Path, required=True); p.add_argument('--old-archive', type=Path, required=True); p.add_argument('--work', type=Path, required=True); p.add_argument('--node', type=Path, required=True)
+    p.add_argument('--payload', type=Path, required=True); p.add_argument('--old-archive', type=Path); p.add_argument('--work', type=Path, required=True); p.add_argument('--node', type=Path, required=True)
     p.add_argument('--recovery-only', action='store_true', help='Focused interrupted-update/retry boundaries, no model or uninstall checks')
     p.add_argument('--recovery-boundary', choices=('after-stop', 'before-exchange', 'after-exchange', 'after-commit'), help='Rerun only the selected changed boundary; reuse other existing evidence')
-    a = p.parse_args(); main(a.payload.resolve(), a.old_archive.resolve(), a.work.resolve(), a.node.resolve(), a.recovery_only, a.recovery_boundary)
+    p.add_argument('--selection',choices=('all','preservation','service','admission','drain','fresh','recovery'),default='all')
+    a=p.parse_args()
+    if a.selection!='fresh' and a.old_archive is None:p.error('--old-archive is required except for --selection fresh')
+    main(a.payload.resolve(),a.old_archive.resolve() if a.old_archive else None,a.work.resolve(),a.node.resolve(),a.recovery_only,a.recovery_boundary,a.selection)

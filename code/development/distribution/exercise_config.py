@@ -12,7 +12,7 @@ class Terminal:
         def controlling():
             os.setsid();fcntl.ioctl(self.slave,termios.TIOCSCTTY,0)
         self.p=subprocess.Popen([str(x) for x in argv],stdin=self.slave,stdout=self.slave,stderr=self.slave,env=env,preexec_fn=controlling)
-        self.output=b'';self.offset=0
+        self.output=b'';self.offset=0;self.closed=False
     def send(self,text): os.write(self.master,text.encode() if isinstance(text,str) else text)
     def pump(self,timeout=.1):
         if select.select([self.master],[],[],timeout)[0]:
@@ -26,16 +26,32 @@ class Terminal:
             self.pump()
             if self.p.poll() is not None:break
         raise AssertionError(f'Missing {text!r}: '+self.output.decode(errors='replace'))
+    def close(self):
+        if self.closed:return
+        self.closed=True
+        # The session/group is owned even after the shell leader has exited.
+        try:os.killpg(self.p.pid,signal.SIGTERM)
+        except ProcessLookupError:pass
+        try:self.p.wait(timeout=3)
+        except subprocess.TimeoutExpired:pass
+        finally:
+            try:os.killpg(self.p.pid,signal.SIGKILL)
+            except ProcessLookupError:pass
+            self.p.wait()
+        for fd in (self.master,self.slave):
+            try:os.close(fd)
+            except OSError:pass
     def finish(self,code=0):
-        deadline=time.monotonic()+30
-        while self.p.poll() is None and time.monotonic()<deadline:self.pump()
-        if self.p.poll() is None:self.p.kill();raise AssertionError('PTY stuck')
-        self.pump(.05)
-        assert self.p.returncode==code,self.output.decode(errors='replace')
-        after=termios.tcgetattr(self.slave)
-        assert after==self.before,('terminal mode not restored',self.before,after)
-        os.close(self.master);os.close(self.slave)
-        return self.output.decode(errors='replace')
+        try:
+            deadline=time.monotonic()+30
+            while self.p.poll() is None and time.monotonic()<deadline:self.pump()
+            if self.p.poll() is None:raise AssertionError('PTY stuck')
+            self.pump(.05)
+            assert self.p.returncode==code,self.output.decode(errors='replace')
+            after=termios.tcgetattr(self.slave)
+            assert after==self.before,('terminal mode not restored',self.before,after)
+            return self.output.decode(errors='replace')
+        finally:self.close()
 
 class ModelFixture:
     def __init__(self):
@@ -50,12 +66,14 @@ class ModelFixture:
             def do_POST(self):
                 request=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.requests.append(request);owner.auth.append(self.headers.get('Authorization'));owner.posts+=1
-                time.sleep(owner.delay)
+                # Drain acceptance needs one real in-flight boundary, not a delay on every decision.
+                if owner.posts==1:time.sleep(owner.delay)
                 action={'kind':'reply','message':'Offline config fixture tool turn complete.'}
-                if owner.posts==1:
-                    spec=next(s for s in request['response_format']['json_schema']['schema']['properties']['action']['anyOf'] if s.get('properties',{}).get('tool',{}).get('enum')==['remember'])
-                    args={'action':'search','query':'offline configuration fixture'}
-                    action={'action':{'kind':'tool','tool':'remember','arguments':{k:args.get(k) for k in spec['properties']['arguments']['properties']}}}
+                if owner.posts in (1,2):
+                    tool_name='load-skill' if owner.posts==1 else 'remember'
+                    spec=next(s for s in request['response_format']['json_schema']['schema']['properties']['action']['anyOf'] if s.get('properties',{}).get('tool',{}).get('enum')==[tool_name])
+                    args={'name':'remember-use'} if owner.posts==1 else {'action':'search','query':'offline configuration fixture'}
+                    action={'action':{'kind':'tool','tool':tool_name,'arguments':{k:args.get(k) for k in spec['properties']['arguments']['properties']}}}
                 self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'choices':[{'finish_reason':'stop','message':{'content':json.dumps(action)}}]}).encode())
         self.key='synthetic-config-secret'
         self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler)

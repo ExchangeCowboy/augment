@@ -18,6 +18,8 @@ Run from `code/` with Node >=24 and Python 3. `npm test` is the **quick subset**
 npm run test:selected -- --select exercise_config -- --product /path/to/extracted/augment --node /path/to/node --work /path/to/new-fixture
 ```
 
+Package exercises remain selectable tools, not mandatory copies of the source suites. `test-probes.json` explicitly accounts for standalone probes and owned helper/library files outside naming conventions. `--inventory` includes their kind and owner links; `--group helpers --list` shows non-runnable dependencies. Full includes every `kind=suite` entry, including the portable private-form and reset CLI Python suites; tools require explicit inputs, and helpers cannot be run again through the selector. This is a maintained inventory, not a dependency-analysis framework.
+
 Package exercises remain selectable tools, not mandatory copies of the source suites. `AUGMENT_TEST_RELEASE=/absolute/path/to/accepted/release.tar.gz` enables real-archive extraction acceptance in `test_distribution.py`; absent input is an explicit skip, never an old archive fallback. A supplied missing/invalid archive fails.
 
 The selector runs entries **serially**, including fixed CLI-WebUI port cases. Do not run a second fixed-port service campaign concurrently. Fixtures using supported direct server APIs should bind loopback port zero. Inventory rows show the per-entry outer bound: quick 60s, integration 180s, slow/package 600s, explicit package tools 1800s. The latter bounds accommodate multiple inner 60-second subprocess cases and package-download/PTY stages; they are safety limits, not expected run times. `--timeout SECONDS` supplies a deliberate bounded override.

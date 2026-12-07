@@ -27,6 +27,7 @@ class Discovery(unittest.TestCase):
         paths = [row['path'] for row in rows]
         expected = {str(p.relative_to(CODE)) for p in (CODE/'development').rglob('*')
                     if p.name.endswith(('.test.ts', '_test.py')) or p.name.startswith(('test_', 'exercise_')) and p.suffix == '.py'}
+        expected |= set(json.loads((CODE/'development/test-probes.json').read_text()))
         self.assertEqual(set(paths), expected)
         self.assertEqual(len(paths), len(set(paths)))
         for p in (CODE/'development/tests').glob('*.test.ts'):
@@ -46,8 +47,8 @@ class Discovery(unittest.TestCase):
         result = subprocess.run([sys.executable, str(RUNNER), '--list', '--json', '--group', 'full'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = json.loads(result.stdout)
-        self.assertFalse(any(row['group'] == 'tools' for row in rows))
-        self.assertEqual({r['path'] for r in rows}, {r['path'] for r in self.inventory() if r['group'] != 'tools'})
+        self.assertTrue(all(row['kind']=='suite' for row in rows))
+        self.assertEqual({r['path'] for r in rows}, {r['path'] for r in self.inventory() if r['kind'] == 'suite'})
 
     def test_wholly_unexecuted_selection_is_not_verified(self):
         spec = importlib.util.spec_from_file_location('augment_test_runner_skip', RUNNER)
@@ -105,6 +106,16 @@ class Discovery(unittest.TestCase):
                     except ProcessLookupError:pass
                 if runner.stdout:runner.stdout.close()
                 if runner.stderr:runner.stderr.close()
+
+    def test_helpers_are_accounted_but_never_double_executed(self):
+        rows=self.inventory();by_name={row['name']:row for row in rows}
+        self.assertEqual(by_name['linux-inplace-fixture']['kind'],'owned-helper')
+        self.assertIn('development/tests/linux-installer.test.ts',by_name['linux-inplace-fixture']['owners'])
+        self.assertEqual(by_name['diagnostics-installed-probe']['kind'],'tool')
+        result=subprocess.run([sys.executable,str(RUNNER),'--select','linux-inplace-fixture'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,2);self.assertIn('named owner',result.stderr)
+        expected={str(p.relative_to(CODE)) for p in (CODE/'development/tests').iterdir() if p.suffix in ('.ts','.py')}
+        self.assertTrue(expected.issubset({row['path'] for row in rows}))
 
     def test_timeout_override_must_be_finite_and_positive(self):
         for value in ('nan','inf','0','-1'):

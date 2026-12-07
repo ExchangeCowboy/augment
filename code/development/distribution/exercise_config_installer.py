@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
 from exercise_config import Terminal, ModelFixture, select_custom, custom_finish
 
-def main(payload,work):
+def main(payload,work,selection="all"):
     work.mkdir(parents=True,exist_ok=False)
     info=json.loads((payload/'payload.json').read_text());archive=payload/info['archive']
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==info['sha256']
@@ -20,7 +20,7 @@ def main(payload,work):
         path=seam/name;shutil.copy2(Path(__file__).with_name('injected_manager.py'),path);path.chmod(0o700)
     results=[];logs=[];daemon=None;private_node_download=False
     try:
-        for cancel in [False,True]:
+        for cancel in ([False,True] if selection in ("all","config") else [False]):
             fixture.requests.clear();fixture.auth.clear();fixture.posts=0
             home=work/('cancel-retry-home' if cancel else 'success-home');home.mkdir();(home/'.bashrc').write_text('# owner retained\n')
             env={**os.environ,'HOME':str(home),'XDG_CONFIG_HOME':str(home/'.config'),'PATH':str(seam)+':'+os.environ['PATH'],'TERM':'xterm-256color','AUGMENT_TEST_MANAGER_HOME':str(home),'AUGMENT_TEST_REAL_ANALYZE':analyze}
@@ -34,6 +34,7 @@ def main(payload,work):
             destination=home/'.augment';launcher=home/'.local/bin/augment';unit=home/'.config/systemd/user/augment.service'
             assert (destination/'config/installer-complete').is_file() and launcher.is_file()
             private_node_download=private_node_download or (destination/'app/node-runtime/bin/node').is_file()
+            initial_mod_choices=tomllib.loads((destination/'config/mods.toml').read_text())['mods']
             if cancel:
                 t.send(b'\x03');t.expect('SHELL_RETURN:1');output=t.finish(1)
                 assert 'harness remains installed' in output and destination.is_dir()
@@ -64,7 +65,8 @@ def main(payload,work):
                     with tarfile.open(archive) as source_tar: stock=tomllib.loads(source_tar.extractfile('augment/config/mods.toml').read().decode())['mods']
                     saved=tomllib.loads((destination/item['path']).read_text())['mods']
                     assert all(saved[k]==v for k,v in stock.items())
-                    assert all(v is False for k,v in saved.items() if k not in stock)
+                    assert all(saved[k]==v for k,v in initial_mod_choices.items()),'existing mod choices changed'
+                    assert all(v==(k=='load-skill') for k,v in saved.items() if k not in initial_mod_choices),'newly discovered mods must be inert except the default-on bootstrap reader'
                     continue
                 assert hashlib.sha256((destination/item['path']).read_bytes()).hexdigest()==item['sha256'],item['path'];checked+=1
             def invoke(args):
@@ -82,7 +84,8 @@ def main(payload,work):
                     if daemon.poll() is not None:raise AssertionError('Daemon exited: '+daemon_log.read_text())
                     time.sleep(.1)
                 raise AssertionError('Daemon not ready')
-            if not cancel:
+            if not cancel and selection in ("all","daemon"):
+                (destination/'config/webui.toml').write_text('bind="127.0.0.1"\nrequire_password=true\n')
                 # Actual final archive ExecStart process: no manager involved in this foreground/process acceptance.
                 daemon_log=home/'daemon.log';handle=daemon_log.open('w')
                 daemon=subprocess.Popen([str(launcher),'daemon'],env=env,stdin=subprocess.DEVNULL,stdout=handle,stderr=handle)
@@ -100,6 +103,7 @@ def main(payload,work):
                 conversation=web('/api/sessions',{'title':'Installed service continuity fixture'})['id']
                 web('/api/sessions/'+conversation+'/draft',{'revision':0,'text':'Unsent installed service draft'})
                 assert web('/api/sessions/'+conversation+'/draft')['text']=='Unsent installed service draft'
+            if not cancel and selection in ("all","native"):
                 # Resolve the native optional dependency from the extracted installed
                 # app, not source node_modules or an inherited NODE_PATH.
                 native_env=dict(env);native_env.pop('NODE_PATH',None)
@@ -108,6 +112,7 @@ def main(payload,work):
                 checked_native=subprocess.run([node,'--input-type=module','-e',probe],cwd=home,env=native_env,text=True,capture_output=True,timeout=20)
                 assert checked_native.returncode==0 and checked_native.stdout.strip()=='0.35.6',checked_native.stderr
                 results.append('actual installed app resolves sharp 0.35.6 native optional dependency and decodes exact fixture pixels outside source')
+            if not cancel and selection in ("all","daemon"):
                 duplicate=subprocess.run([str(launcher),'daemon'],env=env,text=True,capture_output=True,timeout=15)
                 assert duplicate.returncode==1 and 'already running or locked' in duplicate.stderr
                 task=status(['daemon','submit','offline fixture background model tool work'])
@@ -117,7 +122,7 @@ def main(payload,work):
                     if result['state'] in ['complete','failed']:break
                     time.sleep(.1)
                 assert result['state']=='complete' and 'Offline config fixture tool turn complete.' in result['output'],result
-                assert len(fixture.requests)==2 and all(x['model']==fixture.models[1] for x in fixture.requests)
+                assert len(fixture.requests)==3 and all(x['model']==fixture.models[1] for x in fixture.requests)
                 import sqlite3
                 with sqlite3.connect('file:'+str(destination/'memory/mainmemory.db')+'?mode=ro',uri=True) as db:
                     entries=[{'role':row[0],'content':row[1]} for row in db.execute('SELECT role,content FROM messages')]
@@ -147,11 +152,11 @@ def main(payload,work):
             else:assert before_calls==''
             assert list((home/'.cache/augment-bootstrap').iterdir())==[]
             results.append(('no-service cancel/retry' if cancel else 'owned-service')+' final installed uninstall preserves owner shell settings; exact unit removal verified with injected manager')
-        summary={'status':'passed','checks':results,'archive':info['archive'],'archive_sha256':info['sha256'],'bootstrap_sha256':hashlib.sha256((payload/'bootstrap.sh').read_bytes()).hexdigest(),'manifest_files_verified_per_install':checked,'private_node_download':private_node_download,'count':len(results),'scope':'Exact pinned LAN-origin bytes curl-routed to loopback, private Node acquisition only when the installed runtime is present. All service-manager mutations injected. Actual daemon subprocess, authenticated HTTP WebUI lifecycle, native sharp and offline provider/tool work. No remote deployment, owner authentication/paid inference or boot/logout acceptance.'}
+        summary={'status':'passed','selection':selection,'checks':results,'archive':info['archive'],'archive_sha256':info['sha256'],'bootstrap_sha256':hashlib.sha256((payload/'bootstrap.sh').read_bytes()).hexdigest(),'manifest_files_verified_per_install':checked,'private_node_download':private_node_download,'count':len(results),'scope':'Exact pinned bytes routed to loopback; isolated HOME and injected manager. Only selected '+selection+' boundaries executed; no remote deployment or owner credentials/inference.'}
         (work/'logs.json').write_text(json.dumps(logs,indent=2)+'\n');(work/'result.json').write_text(json.dumps(summary,indent=2)+'\n');print(json.dumps(summary))
     finally:
         if daemon and daemon.poll() is None:daemon.terminate();daemon.wait(timeout=10)
         fixture.close();server.shutdown();server.server_close();thread.join()
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--payload',type=Path,required=True);p.add_argument('--work',type=Path,required=True);a=p.parse_args();main(a.payload.resolve(),a.work.resolve())
+    p=argparse.ArgumentParser();p.add_argument('--payload',type=Path,required=True);p.add_argument('--work',type=Path,required=True);p.add_argument('--selection',choices=('all','config','daemon','native'),default='all');a=p.parse_args();main(a.payload.resolve(),a.work.resolve(),a.selection)

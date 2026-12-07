@@ -20,17 +20,24 @@ LIMITS = dict(quick=60, integration=180, slow=600, package=600, tools=1800)
 PACKAGE = set('release codex-bundle installer installer-usability linux-bootstrap linux-installer linux-service uninstall build-2 version pipeline_test build_identity_test build_label_test build_release_test test_distribution test_update'.split())
 
 def name(path):
-    return path.name.removesuffix('.test.ts').removesuffix('.py')
+    return path.name.removesuffix('.test.ts').removesuffix('.py').removesuffix('.ts').removesuffix('.mjs')
 
 def inventory():
+    probes=json.loads((CODE/'development/test-probes.json').read_text())
     rows = []
     for p in sorted((CODE/'development').rglob('*')):
         if not p.is_file():
             continue
-        if p.name.endswith('.test.ts') or p.suffix == '.py' and (p.name.startswith(('test_', 'exercise_')) or p.name.endswith('_test.py')):
+        relative=str(p.relative_to(CODE))
+        if p.name.endswith('.test.ts') or p.suffix == '.py' and (p.name.startswith(('test_', 'exercise_')) or p.name.endswith('_test.py')) or relative in probes:
             key = name(p)
             group = 'tools' if p.name.startswith('exercise_') else 'quick' if key in QUICK or key == 'run_tests_test' else 'slow' if key in SLOW else 'package' if key in PACKAGE else 'integration'
-            rows.append(dict(path=str(p.relative_to(CODE)), name=key, group=group, timeout=LIMITS[group]))
+            metadata=probes.get(relative,{})
+            group=metadata.get('group',group)
+            kind=metadata.get('kind','tool' if group=='tools' else 'suite')
+            if kind in ('owned-helper','fixture-library'):group='helpers'
+            elif kind=='tool':group='tools'
+            rows.append(dict(path=relative,name=key,group=group,kind=kind,timeout=LIMITS.get(group),**{k:v for k,v in metadata.items() if k not in ('kind','group')}))
     return rows
 
 class Interrupted(Exception):
@@ -76,7 +83,7 @@ def run(command, timeout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--group', choices=('quick','integration','slow','package','full','tools'), default=None)
+    parser.add_argument('--group', choices=('quick','integration','slow','package','full','tools','helpers'), default=None)
     parser.add_argument('--select', action='append', default=[], help='Exact suite name or code-relative path; repeatable')
     parser.add_argument('--language', choices=('all','ts','python'), default='all')
     parser.add_argument('--list', action='store_true', help='List exactly the selected execution membership')
@@ -96,7 +103,7 @@ def main():
     if args.inventory and (args.select or args.group):
         parser.error('--inventory is the all-entry view; use --list for a selection')
     if args.group == 'full':
-        rows = [r for r in rows if r['group'] != 'tools']
+        rows = [r for r in rows if r['kind'] == 'suite']
     elif args.group:
         rows = [r for r in rows if r['group'] == args.group]
     elif not args.select and not args.inventory:
@@ -108,7 +115,11 @@ def main():
         return 0
     if not rows:
         parser.error('Selection is empty')
+    if any(r['kind'] in ('owned-helper','fixture-library') for r in rows):
+        parser.error('Owned helper/library is not independently runnable; select its named owner')
     extra = args.arguments[1:] if args.arguments[:1] == ['--'] else args.arguments
+    if any(r['kind']=='tool' for r in rows) and not extra:
+        parser.error('Tool requires explicit fixture/package inputs; consult its header and inventory')
     if extra and (len(rows) != 1 or rows[0]['group'] != 'tools'):
         parser.error('Exercise arguments require one explicitly selected tool')
     if any(r['group'] == 'tools' for r in rows) and (not args.select or len(rows) != 1):
@@ -122,11 +133,11 @@ def main():
     interrupted_code = 0
     for row in rows:
         path = row['path']
-        if path.endswith('.ts') and not node:
+        if (path.endswith(('.ts','.mjs')) or row.get('requires_node')) and not node:
             print('SKIP capability node>=24 unavailable: '+path, flush=True)
             skipped += 1
             continue
-        command = [node, '--test', '--test-concurrency=1', path] if path.endswith('.ts') else [sys.executable, path, *extra]
+        command = ([node,'--test','--test-concurrency=1',path] if row['kind']=='suite' else [node,path,*extra]) if path.endswith(('.ts','.mjs')) else [sys.executable,path,*extra]
         print('RUN '+json.dumps(command), flush=True)
         start = time.monotonic()
         code = run(command, args.timeout if args.timeout is not None else row["timeout"])

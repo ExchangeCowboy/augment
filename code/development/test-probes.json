@@ -1,0 +1,190 @@
+{
+  "development/tests/a2a-fixture.ts": {
+    "kind": "fixture-library",
+    "owners": [
+      "development/tests/a2a-service.test.ts",
+      "development/tests/a2a-owner-cli.test.ts",
+      "development/tests/a2a-corrections.test.ts",
+      "development/tests/a2a-open-chat.test.ts",
+      "development/tests/a2a-store.test.ts",
+      "development/tests/a2a-layout.test.ts",
+      "development/tests/backchatter-cli.test.ts",
+      "development/tests/backchatter-sync.test.ts",
+      "development/tests/a2a-provider.test.ts",
+      "development/tests/a2a-commands.test.ts",
+      "development/tests/a2a-admission.test.ts",
+      "development/tests/a2a-awareness.test.ts",
+      "development/tests/a2a-events.test.ts",
+      "development/tests/a2a-open-chat-cli.test.ts",
+      "development/tests/a2a-server.test.ts"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/core-fixture.ts": {
+    "kind": "fixture-library",
+    "owners": [
+      "development/tests/core-tools.test.ts",
+      "development/tests/core-session.test.ts",
+      "development/tests/core-patch.test.ts",
+      "development/tests/core-process.test.ts",
+      "development/tests/core-config.test.ts",
+      "development/tests/core-web.test.ts",
+      "development/tests/core-context.test.ts",
+      "development/tests/core-provider.test.ts",
+      "development/tests/core-agent.test.ts",
+      "development/tests/core-terminal.test.ts",
+      "development/tests/core-identity.test.ts"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/diagnostics-fixture.ts": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/diagnostics-installed-probe.ts": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/linux-inplace-fixture.py": {
+    "kind": "owned-helper",
+    "owners": [
+      "development/tests/linux-installer.test.ts"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/mods-cli-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/package_fixture.py": {
+    "kind": "fixture-library",
+    "owners": [
+      "development/tests/release.test.ts",
+      "development/tests/build_release_test.py"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/password-vault-http-lan-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/password-vault-lite-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/password-vault-peer.ts": {
+    "kind": "owned-helper",
+    "owners": [
+      "development/tests/password-vault.test.ts",
+      "development/tests/password-vault-ssh.test.ts"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/password-vault-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/password-vault-ssh-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/password-vault-ssh-server.ts": {
+    "kind": "owned-helper",
+    "owners": [
+      "development/tests/password-vault-ssh-pty.py",
+      "development/tests/password-vault-lite-pty.py"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/private-form-boundary.py": {
+    "kind": "suite",
+    "owners": [],
+    "inputs": "Ordinary isolated source-root tests; no explicit package inputs",
+    "group": "slow",
+    "requires_node": true
+  },
+  "development/tests/private-process-input-native.ts": {
+    "kind": "owned-helper",
+    "owners": [
+      "development/tests/private-process-input-pty.py"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/private-process-input-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/reset-cli.py": {
+    "kind": "suite",
+    "owners": [],
+    "inputs": "Ordinary isolated source-root tests; no explicit package inputs",
+    "group": "slow",
+    "requires_node": true
+  },
+  "development/tests/scrollback-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/service-fixture.ts": {
+    "kind": "fixture-library",
+    "owners": [
+      "development/tests/service-fixture.test.ts",
+      "development/tests/webui-service.test.ts"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/skill-catalog-recovery-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/skill-fixture.ts": {
+    "kind": "fixture-library",
+    "owners": [
+      "development/tests/core-tools.test.ts",
+      "development/tests/core-fixture.ts",
+      "development/tests/password-vault-ssh.test.ts",
+      "development/tests/remaining-mods.test.ts",
+      "development/tests/skill-mod.test.ts",
+      "development/tests/core-identity.test.ts",
+      "development/tests/tool-usage-registry.test.ts"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/skill-learning-install.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/skill-learning-pty.py": {
+    "kind": "owned-helper",
+    "owners": [
+      "development/tests/skill-learning-install.py"
+    ],
+    "inputs": "Invoked/imported by named owners; never run again in full"
+  },
+  "development/tests/skill-review-continuity-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/terminal-update-pty.py": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  },
+  "development/tests/webui-activity-browser-fixture.ts": {
+    "kind": "tool",
+    "owners": [],
+    "inputs": "Explicit fixture/product/node/work inputs; see script header"
+  }
+}

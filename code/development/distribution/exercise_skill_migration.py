@@ -14,6 +14,7 @@ from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
 from exercise_config import Terminal
 from prepare import prepare
+from migration_harness import MigrationHarness
 
 
 def exercise(payload, old_archive, node, work):
@@ -21,42 +22,10 @@ def exercise(payload, old_archive, node, work):
     info = json.loads((payload / 'payload.json').read_text())
     old_payload = work / 'old-payload'
     prepare(old_archive, old_payload, info['origin'])
-    servers = []
-    route = work / 'route'; route.mkdir()
-    curl = shutil.which('curl')
-    assert curl
+    harness = MigrationHarness(payload,node,work)
+    route = harness.route
     evidence = []
-    def serve(directory):
-        spec = importlib.util.spec_from_file_location('payload_server', directory / 'serve.py')
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-        server = ThreadingHTTPServer(('127.0.0.1', 0), module.Handler); server.root = directory
-        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
-        servers.append((server, thread))
-        origin = urlsplit(info['origin'])
-        pin = f'{origin.hostname}:{origin.port}:127.0.0.1:{server.server_port}'
-        wrapper = route / 'curl'
-        wrapper.write_text('#!/bin/sh\nexec ' + shlex.quote(curl) + ' --noproxy "*" --connect-to ' + shlex.quote(pin) + ' "$@"\n')
-        wrapper.chmod(0o700)
-    def env(home):
-        result = dict(os.environ, HOME=str(home), PATH=str(route)+':'+str(node.parent)+':'+os.environ['PATH'], TERM='xterm-256color')
-        for key in ('AUGMENT_DATA_DIR', 'AUGMENT_PREPARE_ONLY', 'AUGMENT_INSTALL_WORKER'):
-            result.pop(key, None)
-        return result
-    def bootstrap(home, update=False):
-        script = home / 'bootstrap.sh'
-        subprocess.run([str(route/'curl'), '--fail', '--silent', '--show-error', '-o', str(script), info['origin']+'/bootstrap.sh'], env=env(home), check=True)
-        terminal = Terminal(['bash', script], env(home))
-        terminal.expect('Would you like to '+('update' if update else 'install')+' the Augment? (Y/n)')
-        terminal.send('\n')
-        if update:
-            terminal.expect('The Augment is now updated.', 600)
-        else:
-            terminal.expect('Please make a selection and hit <Enter>.', 600)
-            terminal.send(b'\x03')
-        output = terminal.finish(0 if update else 1)
-        (work/(home.name+('-update' if update else '-install')+'.log')).write_text(output)
-        return output
+    serve, env, bootstrap = harness.serve, harness.env, harness.bootstrap
     def registry(home, expected):
         root = home / '.augment'
         script = '''import assert from 'node:assert/strict';
@@ -103,11 +72,11 @@ console.log(JSON.stringify({reader:expected,legacyAbsent:true,customCatalog:true
         root=home/'.augment'
         for tool in ('load_skill','save_skill'):assert not (root/'config'/(tool+'.toml')).exists()
         custom=root/'skills/custom-owner/SKILL.md';custom.parent.mkdir();custom.write_text('---\nname: custom-owner\ndescription: Fresh fixture\n---\n\nInstructions.\n')
-        evidence.append(dict(case='fresh',registry=registry(home,False)))
+        evidence.append(dict(case='fresh',registry=registry(home,True)))
         result=dict(status='passed',checks=evidence,archive=info['archive'],archive_sha256=hashlib.sha256((payload/info['archive']).read_bytes()).hexdigest(),bootstrap_sha256=hashlib.sha256((payload/'bootstrap.sh').read_bytes()).hexdigest(),scope='Exact payload routed locally; real downloaded fresh install and old-overlay update; config cancelled; no services, live model, remote access or publishing.')
         (work/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))
     finally:
-        for server,thread in servers:server.shutdown();server.server_close();thread.join()
+        harness.close()
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
