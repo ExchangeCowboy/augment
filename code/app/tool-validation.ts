@@ -4,6 +4,29 @@ export function fields(args: Arguments, names: string[]): void {
   if (Object.keys(args).some(key => !names.includes(key)) || names.some(key => typeof args[key] !== "string" || !(args[key] as string).trim())) throw new Error(`Expected nonempty string arguments: ${names.join(", ")}.`);
 }
 
+/** Match advertised schemas without coercing strings, dropping keys or repairing JSON. */
+export function matches(value: unknown, s: Schema): boolean {
+  if (s.anyOf && !s.anyOf.some((child: Schema) => matches(value, child))) return false;
+  if (s.enum && !s.enum.some((v: unknown) => JSON.stringify(v) === JSON.stringify(value))) return false;
+  if (Object.hasOwn(s, "const") && JSON.stringify(value) !== JSON.stringify(s.const)) return false;
+  if (s.type) {
+    const types = Array.isArray(s.type) ? s.type : [s.type];
+    if (!types.some((t: string) => t === "null" ? value === null : t === "object" ? object(value) : t === "array" ? Array.isArray(value) : t === "integer" ? Number.isInteger(value) : t === "number" ? typeof value === "number" && Number.isFinite(value) : typeof value === t)) return false;
+  }
+  if (object(value)) {
+    if ((s.required ?? []).some((key: string) => !Object.hasOwn(value, key))) return false;
+    for (const [key, child] of Object.entries(value)) {
+      if (Object.hasOwn(s.properties ?? {}, key)) { if (!matches(child, s.properties[key])) return false; }
+      else if (s.additionalProperties === false) return false;
+      else if (object(s.additionalProperties) && !matches(child, s.additionalProperties)) return false;
+    }
+  }
+  if (Array.isArray(value) && ((s.minItems !== undefined && value.length < s.minItems) || (s.maxItems !== undefined && value.length > s.maxItems) || (s.items && value.some(v => !matches(v, s.items))))) return false;
+  if (typeof value === "string" && ((s.minLength !== undefined && [...value].length < s.minLength) || (s.maxLength !== undefined && [...value].length > s.maxLength))) return false;
+  if (typeof value === "number" && ((s.minimum !== undefined && value < s.minimum) || (s.maximum !== undefined && value > s.maximum))) return false;
+  return true;
+}
+
 type Schema=Record<string,any>;
 const object=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 /** Schema paths and expectations only; never include rejected values. */

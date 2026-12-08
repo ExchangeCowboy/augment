@@ -19,3 +19,5 @@ For explicit current owner deletion naming the exact reference, first preview wi
 
 ## Limits and recovery
 Economy mode bounds response size and keeps provenance/warnings intact; use smaller evidence or ask the owner about unlimited mode when a response cannot fit. Missing/deleted references and invalid cursors require fresh source lookup, not invented IDs. Missing/broken guide or disabled reader blocks the operation; ask the owner to restore the capability, never enable it yourself. A returned guide instruction proves delivery only, not comprehension. Dream reports never prove complete recall.
+
+Each action consumes only its documented active fields. Other declared action fields are ignored, even if populated; unknown fields/actions are rejected. This does not supply confirmation, current-owner authorization, a permit, or a current revision.

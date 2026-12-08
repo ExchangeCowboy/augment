@@ -4,6 +4,8 @@ import { pathToFileURL } from "node:url";
 import { parse, stringify } from "smol-toml";
 import type { Arguments, ToolResult, ToolSpec } from "./types.ts";
 import type { Tools } from "./tools.ts";
+import {selectActionFields,actionFields} from './action-fields.ts';
+import {matches} from './tool-validation.ts';
 import { legacyToolNames } from "./tool-aliases.ts";
 
 type Manifest = ToolSpec & { entry: string; defaults: Record<string, unknown> };
@@ -88,6 +90,10 @@ export class ToolRegistry {
     if (!entry.config.enabled) throw new Error(`Tool ${name} is disabled in config/${name}.toml.`);
     // Preserve enabled-capability admission before executable imports.
     await context.requireToolUsage(name,args);
+    if(Object.hasOwn(actionFields,name)&&name!=='password-vault'){
+      args=selectActionFields(name,args);
+      if(!matches(args,entry.manifest.parameters as Record<string,any>))throw Error('Invalid active tool arguments.');
+    }
     entry.module ??= import(pathToFileURL(resolve(entry.path)).href) as Promise<ToolModule>;
     const module=await entry.module;
     if (typeof module.execute !== "function") throw new Error(`Tool ${name} must export execute(context, args).`);

@@ -1,6 +1,6 @@
 {
   "name": "remember",
-  "description": "Search actual conversations and source-backed tidbits. more requires a message ID (m-<number>); all requires a conversation ID (c-<number>). Search sources explicitly include message_id and conversation_id. Passing a message to all gives a helpful mismatch, never silently changes the operation. correct links the current owner correction (reverse selects a relation). forget previews source/session deletion, then confirms receipt; only an explicit current owner request authorizes it. No query-generation model call.",
+  "description": "Search actual conversations and source-backed tidbits. more requires a message ID (m-<number>); all requires a conversation ID (c-<number>). Search sources explicitly include message_id and conversation_id. Passing a message to all gives a helpful mismatch, never silently changes the operation. correct links the current owner correction (reverse selects a relation). forget previews source/session deletion, then confirms receipt; only an explicit current owner request authorizes it. No query-generation model call. Only the selected action uses its fields; other declared action fields are ignored. Unknown fields/actions remain errors.",
   "parameters": {
     "type": "object",
     "properties": {

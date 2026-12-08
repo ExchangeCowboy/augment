@@ -1,3 +1,4 @@
+import {selectActionFields} from '../../../../app/action-fields.ts';
 import type { Tools } from "../../../../app/tools.ts";
 import type { Arguments, ToolResult } from "../../../../app/types.ts";
 import { loadA2AConfig } from "./config.ts";
@@ -6,7 +7,7 @@ import { readInbox } from "./inbox.ts";
 
 /** Owner-model tool. Local inbox plus approved outbound operations; no listener. */
 export async function execute(tools:Tools,args:Arguments):Promise<ToolResult>{
- const actions:Record<string,string[]>={inbox:["action","peer","taskId","limit","offset"],peers:["action"],discover:["action","peer"],send:["action","peer","messageId","text","contextId","taskId","requiredExtension","channel","publicText"],get:["action","peer","taskId"],cancel:["action","peer","taskId"]};
+args=selectActionFields('a2a',args); const actions:Record<string,string[]>={inbox:["action","peer","taskId","limit","offset"],peers:["action"],discover:["action","peer"],send:["action","peer","messageId","text","contextId","taskId","requiredExtension","channel","publicText"],get:["action","peer","taskId"],cancel:["action","peer","taskId"]};
  if(typeof args.action!=="string"||!Object.hasOwn(actions,args.action)||Object.keys(args).some(k=>!actions[args.action as string].includes(k)))throw new Error("Use only documented A2A actions and arguments");
  const config=loadA2AConfig(tools.root);if(!config.enabled)throw new Error("A2A disabled");
  if(args.action==="inbox")return {ok:true,data:readInbox(tools.root,config,args)};

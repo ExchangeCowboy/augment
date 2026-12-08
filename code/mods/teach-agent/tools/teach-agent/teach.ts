@@ -1,3 +1,4 @@
+import {selectActionFields} from '../../../../app/action-fields.ts';
 import type { Tools } from "../../../../app/tools.ts";
 import type { Arguments, ToolResult } from "../../../../app/types.ts";
 import { TeachStore, exportTopic } from "./store.ts";
@@ -5,7 +6,7 @@ import { A2AClient } from "../../../a2a/tools/a2a/client.ts";
 import { loadA2AConfig } from "../../../a2a/tools/a2a/config.ts";
 
 export async function execute(tools:Tools,args:Arguments):Promise<ToolResult>{
- const fields:Record<string,string[]>={permit:["action","peer","id","paths","demonstration"],inspect:["action","peer","id","channel"],send:["action","peer","id","paths","requirements","channel"],status:["action","peer","id","channel"]};
+args=selectActionFields('teach-agent',args); const fields:Record<string,string[]>={permit:["action","peer","id","paths","demonstration"],inspect:["action","peer","id","channel"],send:["action","peer","id","paths","requirements","channel"],status:["action","peer","id","channel"]};
  if(typeof args.action!=="string"||!Object.hasOwn(fields,args.action)||Object.keys(args).some(k=>!fields[args.action as string].includes(k)))throw Error("Use documented teaching actions only");
  if(!tools.enabled("cortex")||!tools.enabled("a2a"))throw Error("Teaching needs enabled Cortex and A2A");
  const config=loadA2AConfig(tools.root);

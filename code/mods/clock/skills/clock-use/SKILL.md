@@ -12,3 +12,5 @@ Use clock for a fresh sampled machine-local time; do not infer the user's zone f
 
 ## Recovery and limits
 Unresolved/ambiguous/stale ZIP proposals require clarification, not guessing. ZIP is five digits; zone must be valid IANA. Missing files, conflicting confirmed settings, malformed markers or concurrent edits stop the operation. Preserve files and report the conflict; do not erase markers or change permissions to force success.
+
+Each action consumes only its documented active fields. Other declared action fields are ignored, even if populated; unknown fields/actions are rejected. This does not supply confirmation, current-owner authorization, a permit, or a current revision.

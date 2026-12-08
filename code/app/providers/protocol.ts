@@ -1,7 +1,7 @@
 import type { Action, ProviderInput, ToolSpec, TokenUsage, ProviderTiming } from "../types.ts";
 import { readFile } from "node:fs/promises";
 import { safeDiagnosticError } from "../diagnostics.ts";
-import {argumentIssues,argumentFeedback} from '../tool-validation.ts';
+import {argumentIssues,argumentFeedback,matches} from '../tool-validation.ts';
 import {cortexArguments} from '../cortex-arguments.ts';
 
 // Legacy reply-only compaction contract and direct fixture compatibility.
@@ -16,29 +16,6 @@ export const ACTION_SCHEMA = {
 type Schema = Record<string, any>;
 const object = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 const supported = new Set(["type", "properties", "required", "additionalProperties", "items", "enum", "const", "anyOf", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "description", "title"]);
-
-/** Match advertised schemas without coercing strings, dropping keys or repairing JSON. */
-function matches(value: unknown, s: Schema): boolean {
-  if (s.anyOf && !s.anyOf.some((child: Schema) => matches(value, child))) return false;
-  if (s.enum && !s.enum.some((v: unknown) => JSON.stringify(v) === JSON.stringify(value))) return false;
-  if (Object.hasOwn(s, "const") && JSON.stringify(value) !== JSON.stringify(s.const)) return false;
-  if (s.type) {
-    const types = Array.isArray(s.type) ? s.type : [s.type];
-    if (!types.some((t: string) => t === "null" ? value === null : t === "object" ? object(value) : t === "array" ? Array.isArray(value) : t === "integer" ? Number.isInteger(value) : t === "number" ? typeof value === "number" && Number.isFinite(value) : typeof value === t)) return false;
-  }
-  if (object(value)) {
-    if ((s.required ?? []).some((key: string) => !Object.hasOwn(value, key))) return false;
-    for (const [key, child] of Object.entries(value)) {
-      if (Object.hasOwn(s.properties ?? {}, key)) { if (!matches(child, s.properties[key])) return false; }
-      else if (s.additionalProperties === false) return false;
-      else if (object(s.additionalProperties) && !matches(child, s.additionalProperties)) return false;
-    }
-  }
-  if (Array.isArray(value) && ((s.minItems !== undefined && value.length < s.minItems) || (s.maxItems !== undefined && value.length > s.maxItems) || (s.items && value.some(v => !matches(v, s.items))))) return false;
-  if (typeof value === "string" && ((s.minLength !== undefined && [...value].length < s.minLength) || (s.maxLength !== undefined && [...value].length > s.maxLength))) return false;
-  if (typeof value === "number" && ((s.minimum !== undefined && value < s.minimum) || (s.maximum !== undefined && value > s.maximum))) return false;
-  return true;
-}
 
 /** Codex strict output requires closed objects and every property required.
  * Optional fields use null only when the original schema does not admit null.
@@ -88,6 +65,7 @@ export class InvalidActionResponse extends Error {
   readonly feedback?:string;
   constructor(feedback?:string) { super(feedback??"Provider returned an invalid action or tool arguments. This response executed no tool; earlier actions may have completed. Inspect tool results before retrying."); this.feedback=feedback; }
 }
+import {actionFields,selectActionFields} from '../action-fields.ts';
 export function parseAction(text: string, tools?: ToolSpec[]): Action {
   let value: unknown;
   try { value = JSON.parse(text); } catch { throw new InvalidActionResponse(); }
@@ -100,6 +78,15 @@ export function parseAction(text: string, tools?: ToolSpec[]): Action {
   if (tools && action.kind==='tool' && typeof action.tool==='string' && action.tool.startsWith('vault-')) {
     const spec=tools.find(tool=>tool.name===action.tool);
     if(spec){const issues=argumentIssues(decode(action.arguments,spec.parameters as Schema),spec.parameters as Schema);if(issues.length)throw new InvalidActionResponse(argumentFeedback(spec,issues));}
+  }
+  if(wrapped && tools && action.kind==='tool' && typeof action.tool==='string' && Object.hasOwn(actionFields,action.tool) && object(action.arguments)) {
+    const spec=tools.find(tool=>tool.name===action.tool);
+    if(spec)try {
+      const selected=selectActionFields(action.tool,action.arguments);
+      const decoded=decode(selected,spec.parameters as Schema);
+      if(!matches(decoded,spec.parameters as Schema))throw new Error('Invalid active tool arguments.');
+      action.arguments=Object.fromEntries(Object.keys((spec.parameters as Schema).properties).map(key=>[key,Object.hasOwn(decoded,key)?decoded[key]:null]));
+    }catch(error){throw new InvalidActionResponse(error instanceof Error?error.message:undefined);}
   }
   // Cortex chooses its action before validating values. Declared inactive
   // fields are ignored, including malformed values; unknown keys still fail.

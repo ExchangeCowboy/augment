@@ -1,3 +1,4 @@
+import {selectActionFields} from '../../../../app/action-fields.ts';
 import type {Tools} from '../../../../app/tools.ts';
 import type {Arguments} from '../../../../app/types.ts';
 import {Vault,text,vaultError} from '../../store.ts';
@@ -7,6 +8,7 @@ import type {ToolSpec} from '../../../../app/types.ts';
 import {VaultDiagnostic,diagnosticResult} from '../../diagnostics.ts';
 import {httpDiagnostic} from '../../http-transport.ts';
 export async function execute(tools:Tools,args:Arguments){
+ try{args=selectActionFields('password-vault',args);}catch{return diagnosticResult(new VaultDiagnostic('INVALID_ARGUMENTS'))!;}
  const spec=JSON.parse(readFileSync(new URL('./tool.json',import.meta.url),'utf8')) as ToolSpec;
  const issues=argumentIssues(args,spec.parameters as Record<string,any>);
  if(issues.length)return {ok:false,data:{code:'INVALID_ARGUMENTS',outcome:'not_applied'},error:argumentFeedback(spec,issues)};

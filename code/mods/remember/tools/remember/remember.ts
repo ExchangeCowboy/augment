@@ -1,8 +1,9 @@
+import {selectActionFields} from '../../../../app/action-fields.ts';
 import type { Tools } from '../../../../app/tools.ts';
 import type { Arguments,ToolResult } from '../../../../app/types.ts';
 import { RememberStore } from '../../store.ts';
 export async function execute(tools:Tools,args:Arguments):Promise<ToolResult>{
- if(!tools.enabled('remember'))throw Error('Remember disabled.');
+args=selectActionFields('remember',args); if(!tools.enabled('remember'))throw Error('Remember disabled.');
  tools.checkAccess(tools.root+'/memory/mainmemory.db',args.action==='correct'||args.action==='forget');
  const store=new RememberStore(tools.root),mode=tools.toolConfig('remember').token_mode;
  if(mode!=='economy'&&mode!=='unlimited')throw Error('remember token_mode must be economy or unlimited.');
