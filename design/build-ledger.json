@@ -404,6 +404,11 @@
   ],
   "abandonedReservations": [
     {
+      "build": 50,
+      "reason": "Withheld before publication: focused SSH coverage exposed obsolete mandatory-guide test expectations and two remaining password-vault guide requirements in model-facing prose. Corrected optional-guidance prose and authenticated regression use the next immutable build; runtime permission and credential guards are unchanged.",
+      "candidateArchiveSha256": "3bc16e5a6beeb9b7360c6e39465ec6b086f65a8c871f75ae6c810093ff4f5500"
+    },
+    {
       "build": 37,
       "reason": "Withheld before publication: final stock-file review found obsolete browser-session revocation/startup and Mods Apply comments. Corrected shipped guidance uses the next immutable Build38; original reservation/archive retained.",
       "candidateArchiveSha256": "5f238ca1fbc7667e6b532869c24122224165d4dd8d1b0119c470d204ee24be85"
