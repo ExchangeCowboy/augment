@@ -5,6 +5,7 @@ import {networkInterfaces} from 'node:os';
 import type {Tools} from '../../app/tools.ts';
 import {Vault,vaultError,text} from './store.ts';
 import {withPrivateInput} from './process-input.ts';
+import {VaultDiagnostic} from './diagnostics.ts';
 import {privateInput,redactPrivate} from '../../app/process-input.ts';
 // Installed Mods are siblings of app, whose production dependency tree owns ssh2.
 const {Client}=createRequire(new URL('../../app/package.json',import.meta.url))('ssh2');
@@ -18,7 +19,7 @@ export function sshTarget(target:string,username:string){
 function mismatch(id:string,revision:number,t:ReturnType<typeof sshTarget>,oldKey:string,newKey:string){return {status:'host_mismatch',id,revision,host:t.host,port:t.port,old_fingerprint:oldKey,new_fingerprint:newKey,host_fingerprint:newKey,note:'The host key changed. No password authentication or remote command was attempted. Explain the change and ask the owner before ssh-reset. Reset requires local owner confirmation, deletes this credential and the exact host/port pin; then add a new private login.'};}
 function fingerprint(key:Buffer){return 'SHA256:'+createHash('sha256').update(key).digest('base64').replace(/=+$/,'');}
 async function guard(tools:Tools,host:string){
- if(!tools.enabled('run-command'))throw Error('SSH requires the run-command mod/tool to be enabled; no command executed.');
+ if(!tools.enabled('run-command'))throw new VaultDiagnostic('SSH_CAPABILITY_DISABLED');
  tools.checkAccess(tools.cwd);
  if(tools.access().settings.level!==5){
   const normalize=(address:string)=>address.replace(/^::ffff:/,'').split('%')[0];
@@ -33,6 +34,7 @@ async function guard(tools:Tools,host:string){
 /** One password-only connection per command. No keys/agent, shell helpers, env or replay. */
 export async function sshUse(tools:Tools,vault:Vault,id:string,command:string,timeoutMs=30000,signal?:AbortSignal,input?:unknown){
  if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>120000||typeof command!=='string'||!command.length||command.length>16000||command.includes('\0'))throw vaultError();
+ if(!tools.enabled('run-command'))throw new VaultDiagnostic('SSH_CAPABILITY_DISABLED');
  const revision=vault.revision(id);
  return vault.use(id,async c=>withPrivateInput(tools,input,c.target,c.username,async (steps,inputValid)=>{
   const started=Date.now(),t=sshTarget(c.target,c.username);let preTimer:ReturnType<typeof setTimeout>|undefined;

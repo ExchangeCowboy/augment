@@ -1,3 +1,4 @@
+import {vaultScopeEnabled,legacyVaultSettings} from './capability.ts';
 import {hkdfSync,randomUUID} from 'node:crypto';
 import type {Tools} from '../../app/tools.ts';
 import {Vault,seal,unseal,vaultError,digest,copiedID} from './store.ts';
@@ -15,10 +16,10 @@ async function boundedJSON(response:Response){
 }
 function config(tools:Tools){if(!tools.enabled('a2a'))throw vaultError();return parseA2AConfig(stringify(tools.toolConfig('a2a') as any));}
 export async function receive(tools:Tools,peer:string,body:string,environment:NodeJS.ProcessEnv){
- if(!tools.enabled('password-vault'))throw vaultError();
+ if(!vaultScopeEnabled(tools,'full'))throw vaultError();
  const c=config(tools),ref=c.peers[peer]?.inbound_credential_env,k=key(ref?environment[ref]??'':'');
  const aad=binding(peer,c.agent_id);const envelope=JSON.parse(body);if(envelope.version!==1||typeof envelope.sealed!=='string')throw vaultError();
- const decoded=unseal(k,envelope.sealed,aad),input=decoded.input,settings=tools.toolConfig('password-vault'),managers=settings.managers;
+ const decoded=unseal(k,envelope.sealed,aad),input=decoded.input,settings=legacyVaultSettings(tools,'password-vault'),managers=settings.managers;
  if(!Array.isArray(managers)||!managers.every(x=>typeof x==='string'&&Object.hasOwn(c.peers,x)))throw vaultError();
  const v=new Vault(tools.root);try{let result:unknown;try{result=v.receive(peer,c.agent_id,input,managers.includes(peer));}catch(error){const denied=diagnosticResult(error);if(!denied||denied.data.code!=='REMOTE_MANAGEMENT_NOT_AUTHORIZED')throw error;result=denied;}return {version:1,sealed:seal(k,{request:digest(input),challenge:decoded.challenge,result},aad+':response')};}finally{v.close();k.fill(0);}
 }

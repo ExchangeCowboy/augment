@@ -6,8 +6,8 @@ import {argumentIssues,argumentFeedback} from '../../app/tool-validation.ts';
 import {diagnosticResult} from '../password-vault/diagnostics.ts';
 import {Vault} from '../password-vault/store.ts';
 const reference=(e:{id:string;revision:number})=>({id:e.id,revision:e.revision});
-export async function executeLite(tools:Tools,name:string,args:Arguments):Promise<ToolResult>{
- const spec=JSON.parse(readFileSync(new URL('./tools/'+name+'/tool.json',import.meta.url),'utf8')) as ToolSpec;
+export async function executeLite(tools:Tools,name:string,args:Arguments,displaySpec?:ToolSpec):Promise<ToolResult>{
+ const spec=JSON.parse(readFileSync(new URL('./legacy-specs/'+name+'.json',import.meta.url),'utf8')) as ToolSpec;
  const issues=argumentIssues(args,spec.parameters as Record<string,any>);
  let target:string|undefined;
  if(name==='vault-add'&&!issues.length&&args.type==='local'){
@@ -22,8 +22,8 @@ export async function executeLite(tools:Tools,name:string,args:Arguments):Promis
  }
  if(name==='vault-ssh-reset')for(const key of ['old_fingerprint','new_fingerprint'])if(typeof args[key]==='string'&&!/^SHA256:[A-Za-z0-9+/]{43}$/.test(args[key] as string))issues.push('arguments.'+key+': expected SHA256 fingerprint copied from mismatch');
  if(name==='vault-ssh-reset'&&args.old_fingerprint===args.new_fingerprint)issues.push('arguments.new_fingerprint: must differ from old_fingerprint; copy both from the mismatch');
- if(issues.length)return {ok:false,data:{code:'INVALID_ARGUMENTS',outcome:'not_applied'},error:argumentFeedback(spec,issues)};
- const fail=(code:string,message:string,outcome='not_applied'):ToolResult=>({ok:false,data:{code,outcome},error:message+' '+(outcome==='not_applied'?'This call made no change. ':'Effects are uncertain; inspect state and do not replay. ')+'Correct syntax: '+JSON.stringify(spec.parameters)+'. '+spec.description});
+ if(issues.length)return {ok:false,data:{code:'INVALID_ARGUMENTS',outcome:'not_applied'},error:argumentFeedback(displaySpec??spec,issues)};
+ const fail=(code:string,message:string,outcome='not_applied'):ToolResult=>({ok:false,data:{code,outcome},error:message+' '+(outcome==='not_applied'?'This call made no change.':'Effects are uncertain; inspect state and do not replay.')});
  let vault:Vault|undefined,mutationStarted=false;
  try{
   if(name==='vault-add'&&!tools.privateInteraction)return fail('PRIVATE_ENTRY_UNAVAILABLE','Use an interactive owner terminal for private entry; never put credentials in chat.');
@@ -57,6 +57,6 @@ export async function executeLite(tools:Tools,name:string,args:Arguments):Promis
   if(data.status==='reset_completed'&&(vault.get(ref.id)||vault.revision(ref.id)!==data.revision||vault.sshPin(JSON.stringify([data.host.toLowerCase(),data.port]))!==undefined))return fail('READBACK_UNCERTAIN','Exact reset deletion/pin readback not confirmed.','unknown');
   const ok=data.status==='reset_completed'||data.status==='completed'&&data.exitCode===0;
   const outcome=data.status==='reset_completed'||data.status==='completed'?'applied':['host_mismatch','reset_stale','reset_cancelled','owner_confirmation_required'].includes(data.status)?'not_applied':'unknown';
-  return {ok,data:{...data,outcome,...(data.status==='reset_completed'?{verified:true}:{})},...(!ok?{error:'SSH status: '+data.status+'. '+(outcome==='unknown'?'Effects uncertain; inspect remote state, do not replay. ':outcome==='not_applied'?'This call made no change. Inspect returned status and existing access/skill/host-pin settings before correcting. ':'The command ran; inspect its exit status and output before any new operation. ')+'Correct syntax: '+JSON.stringify(spec.parameters)+'. '+spec.description}:{})};
+  return {ok,data:{...data,outcome,...(data.status==='reset_completed'?{verified:true}:{})},...(!ok?{error:'SSH status: '+data.status+'. '+(outcome==='unknown'?'Effects uncertain; inspect remote state, do not replay. ':outcome==='not_applied'?'This call made no change. Inspect returned status and existing access/skill/host-pin settings before correcting. ':'The command ran; inspect its exit status and output before any new operation. ')}:{})};
  }catch(error){const known=diagnosticResult(error);if(known)return known;if((error as any)?.code==='PRIVATE_INPUT_REJECTED')return fail('PRIVATE_INPUT_REJECTED','Private input reference, destination, revision or channel rejected before process launch.');return fail('VAULT_UNAVAILABLE','Vault or credential consumer rejected/unavailable; no secret was returned.',mutationStarted?'unknown':'not_applied');}finally{vault?.close();}
 }

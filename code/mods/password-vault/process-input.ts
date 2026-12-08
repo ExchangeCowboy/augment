@@ -1,3 +1,4 @@
+import {vaultScopeEnabled,legacyVaultSettings} from './capability.ts';
 import type {Tools} from '../../app/tools.ts';
 import type {PrivateProcessInput} from '../../app/process-input.ts';
 import {Vault,text,vaultError} from './store.ts';
@@ -8,7 +9,7 @@ export async function withPrivateInput<T>(tools:Tools,input:unknown,target:strin
  if(input===undefined)return work([],()=>true);
  let refs:InputReference[];
  try{
- if(!tools.enabled('password-vault')&&!tools.enabled('vault-ssh-exec'))throw vaultError();
+ if(!vaultScopeEnabled(tools,'full')&&!vaultScopeEnabled(tools,'lite','ssh-exec'))throw vaultError();
  if(!Array.isArray(input)||!input.length||input.length>4)throw vaultError();
  refs=input.map((r:any,index)=>{
   if(!r||Object.keys(r).some(k=>!['reference','target','channel','prompt'].includes(k))||r.channel!=='stdin'||text(r.target)!==target)throw vaultError();

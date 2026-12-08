@@ -82,9 +82,9 @@ export function parseAction(text: string, tools?: ToolSpec[]): Action {
   if(wrapped && tools && action.kind==='tool' && typeof action.tool==='string' && Object.hasOwn(actionFields,action.tool) && object(action.arguments)) {
     const spec=tools.find(tool=>tool.name===action.tool);
     if(spec)try {
-      const selected=selectActionFields(action.tool,action.arguments);
+      const selected=selectActionFields(action.tool,action.arguments,Object.keys((spec.parameters as Schema).properties));
       const decoded=decode(selected,spec.parameters as Schema);
-      if(!matches(decoded,spec.parameters as Schema))throw new Error('Invalid active tool arguments.');
+      if(!matches(decoded,spec.parameters as Schema))throw new Error(action.tool==='vault'?argumentFeedback(spec,argumentIssues(decoded,spec.parameters as Schema)):'Invalid active tool arguments.');
       action.arguments=Object.fromEntries(Object.keys((spec.parameters as Schema).properties).map(key=>[key,Object.hasOwn(decoded,key)?decoded[key]:null]));
     }catch(error){throw new InvalidActionResponse(error instanceof Error?error.message:undefined);}
   }

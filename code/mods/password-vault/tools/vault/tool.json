@@ -1,0 +1,191 @@
+{
+  "name": "vault",
+  "description": "Combined encrypted vault. Full scope retains list/get/query/add/update/delete, SSH, HTTP and approved remote operations; find also returns exact references. Choose action first; only its active fields are used; other declared inactive fields are ignored even with wrong types. Unknown fields/actions and invalid active arguments fail. Optional vault-use guide; never a prerequisite. Username/password only through private owner terminal forms, never arguments/chat. Existing per-operation disables, run-command/access, host-key/reset confirmation, private-input target/channel/revision binding and peer boundaries remain. Uncertain effects require inspection, never replay.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "list",
+          "get",
+          "query",
+          "add",
+          "update",
+          "delete",
+          "http-basic",
+          "http-form",
+          "http-login",
+          "http-request",
+          "ssh-exec",
+          "ssh-trust",
+          "ssh-reset",
+          "http-logout",
+          "teach",
+          "remote-list",
+          "remote-get",
+          "remote-delete",
+          "find"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "target": {
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer"
+      },
+      "peer": {
+        "type": "string"
+      },
+      "remote_id": {
+        "type": "string"
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "GET",
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE",
+          "HEAD"
+        ]
+      },
+      "path": {
+        "type": "string",
+        "description": "Same-origin /api2/json/ path for http-request"
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Explicit JSON pointers to non-secret scalar values only, e.g. /data/0/node"
+      },
+      "command": {
+        "type": "string",
+        "description": "Remote shell command; up to 16000 characters. Never include passwords."
+      },
+      "timeout_ms": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 120000,
+        "description": "Total SSH deadline, default 30000 milliseconds; no automatic retry."
+      },
+      "old_fingerprint": {
+        "type": "string",
+        "description": "Exact old fingerprint from host_mismatch; ssh-reset only"
+      },
+      "new_fingerprint": {
+        "type": "string",
+        "description": "Exact new fingerprint from host_mismatch; ssh-reset only. Owner confirms locally, never by tool argument."
+      },
+      "body": {
+        "type": "string"
+      },
+      "private_input": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "description": "Runtime-only password lines to this invocation stdin. Each selected current reference and exact stored target must match destination (SSH target/user, or process://local for local execution). First line immediate if no prompt; later lines require an exact stdout/stderr prompt. No PTY, placeholders, clipboard or persistent sessions. For sudo use sudo -S -k -p AUGMENT_SUDO: and prompt stderr AUGMENT_SUDO:. Never put secret values in commands or arguments.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reference": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "revision"
+              ]
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "channel": {
+              "type": "string",
+              "enum": [
+                "stdin"
+              ]
+            },
+            "prompt": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "stream": {
+                  "type": "string",
+                  "enum": [
+                    "stdout",
+                    "stderr"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "required": [
+                "stream",
+                "text"
+              ]
+            }
+          },
+          "required": [
+            "reference",
+            "target",
+            "channel"
+          ]
+        }
+      },
+      "friendlyname": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "username": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "entry": "vault.ts",
+  "defaults": {
+    "enabled": true
+  },
+  "usageSkill": "vault-use",
+  "commandSkill": [
+    "ssh-exec",
+    "ssh-reset",
+    "ssh-trust"
+  ]
+}

@@ -90,7 +90,7 @@ export class ToolRegistry {
     if (!entry.config.enabled) throw new Error(`Tool ${name} is disabled in config/${name}.toml.`);
     // Preserve enabled-capability admission before executable imports.
     await context.requireToolUsage(name,args);
-    if(Object.hasOwn(actionFields,name)&&name!=='password-vault'){
+    if(Object.hasOwn(actionFields,name)&&name!=='password-vault'&&name!=='vault'){
       args=selectActionFields(name,args);
       if(!matches(args,entry.manifest.parameters as Record<string,any>))throw Error('Invalid active tool arguments.');
     }
