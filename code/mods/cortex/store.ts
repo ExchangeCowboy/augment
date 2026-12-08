@@ -114,6 +114,39 @@ export function updateDocument(root: string, path: unknown, revision: unknown, o
     }
   }
 }
+export function deleteDocument(root: string, path: unknown, revision: unknown) {
+  if (typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision)) throw new Error("Supply the revision from a current read before deleting.");
+  new AccessPolicy(root).check(join(root,"data/cortex",...parts(path)),true);
+  new AccessPolicy(root).check(join(root,"data/cortex/.revisions"),true);
+  const file = target(root,path,false), lock = file + ".lock";
+  const fd = openSync(lock,"wx",0o600);
+  let captured: string | undefined;
+  try {
+    let before: string;
+    try { before = read(file); }
+    catch(error) { if(missing(error))throw new Error("Cortex document does not exist; read the current path before deleting.");throw error; }
+    if(hash(before)!==revision)throw new Error("Stale Cortex revision; read again before deleting. No document removed.");
+    const revisions=join(home(root)!,".revisions");
+    directory(revisions,true);
+    if(lstatSync(revisions).dev!==lstatSync(file).dev)throw new Error("Cortex revisions must be on the document filesystem.");
+    const previousPath=".revisions/"+randomUUID()+".md", previous=join(revisions,previousPath.slice(".revisions/".length));
+    // Same cooperative writer lock and rename-boundary validation as update.
+    // Capture the complete document before removing its active name; never unlink history.
+    renameSync(target(root,path,false),previous);
+    captured=previous;
+    if(read(previous)!==before)throw new Error("Cortex document changed during delete; read again.");
+    if(existsSync(file))throw new Error("Cortex destination was recreated during delete; newer document was not removed.");
+    captured=undefined;
+    return {path,revision,deleted:true,previous_path:previousPath};
+  } catch(error) {
+    if(captured){
+      try {linkSync(captured,file);}
+      catch {throw new Error(`Cortex delete conflicted; preserved original at ${captured}. Destination was not overwritten. ${String(error)}`);}
+      unlinkSync(captured); // Undo this attempt's capture after restoring the one-link document.
+    }
+    throw error;
+  } finally {try {closeSync(fd);}finally {unlinkSync(lock);}}
+}
 const STOP = new Set("a an the what which where when how why is are was were do does did can could would should will i me my we you your it its this that these those of for to in on at from and or with about please tell know have has be been marker information".split(" "));
 function tokens(query: string): string[] { return [...new Set(query.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}_-]{2,}/gu) ?? [])].filter(t => !STOP.has(t)).slice(0, 16); }
 export function searchDocuments(root: string, query: unknown) {

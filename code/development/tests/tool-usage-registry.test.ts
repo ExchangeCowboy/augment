@@ -22,25 +22,25 @@ async function fixture(mapping:unknown='fixture-use'){
  const tools=new Tools({skills:new Skills(join(root,'skills'),'unused'),cwd:root,toolRoot:join(root,'tools'),mods:new ModRegistry(join(product,'mods'),join(root,'config'))});
  await writeSkill(tools.skills,'fixture-use','Fixture use','Run the synthetic fixture only.');return {root,tools};
 }
-test('custom shared guide: real load, stale hash, next turn, registry dispatch and no blocked effects',async()=>{
+test('custom shared guide stays optional across edits and owner turns',async()=>{
  const {root,tools}=await fixture();try{
   await tools.skills.catalog();await tools.skills.load('fixture-use');
-  assert.equal((await tools.execute('fixture-one',{})).ok,false);
-  assert.equal(existsSync(join(root,'imported-fixture-one')),false);
-  assert.match(tools.specs().find(t=>t.name==='fixture-one')!.description,/load-skill\(\{"name":"fixture-use"\}\)/);
+  assert.equal((await tools.execute('fixture-one',{})).ok,true);
+  assert.equal(existsSync(join(root,'imported-fixture-one')),true);
+  assert.doesNotMatch(tools.specs().find(t=>t.name==='fixture-one')!.description,/Required before execution/);
   assert.equal((await tools.execute('load-skill',{name:'fixture-use'})).ok,true);
   assert.equal((await tools.execute('fixture-one',{})).ok,true);assert.equal((await tools.execute('fixture-two',{})).ok,true);
   await rm(join(root,'effect-fixture-one'));await writeSkill(tools.skills,'fixture-use','Fixture use','Changed instructions.');
-  assert.equal((await tools.execute('fixture-one',{})).ok,false);assert.equal(existsSync(join(root,'effect-fixture-one')),false);
+  assert.equal((await tools.execute('fixture-one',{})).ok,true);assert.equal(existsSync(join(root,'effect-fixture-one')),true);
   await tools.execute('load-skill',{name:'fixture-use'});tools.beginTurn();
-  await assert.rejects(tools.registry.execute('fixture-one',{},tools),/load-skill/);assert.equal(existsSync(join(root,'effect-fixture-one')),false);
+  await assert.doesNotReject(tools.registry.execute('fixture-one',{},tools));assert.equal(existsSync(join(root,'effect-fixture-one')),true);
  }finally{await rm(root,{recursive:true,force:true});}
 });
-test('missing metadata and missing/broken guides fail closed before import',async()=>{
+test('optional metadata and missing/broken guides do not gate executable tools',async()=>{
  for(const mapping of [null,'missing-use','fixture-use']){
   const {root,tools}=await fixture(mapping);try{
    if(mapping==='fixture-use')await writeFile(join(tools.skills.root,'fixture-use/SKILL.md'),'broken');
-   const result=await tools.execute('fixture-one',{});assert.equal(result.ok,false);assert.match(result.error!,mapping===null?/usageSkill/:/restore the guide/);assert.equal(existsSync(join(root,'imported-fixture-one')),false);
+   const result=await tools.execute('fixture-one',{});assert.equal(result.ok,true,result.error);assert.equal(existsSync(join(root,'imported-fixture-one')),true);
   }finally{await rm(root,{recursive:true,force:true});}
  }
 });
@@ -48,7 +48,7 @@ test('disabled reader and restored Tools do not inherit loaded state or enable c
  const {root,tools}=await fixture();try{
   await tools.execute('load-skill',{name:'fixture-use'});
   const restored=new Tools({skills:tools.skills,cwd:root,toolRoot:join(root,'tools'),mods:new ModRegistry(join(product,'mods'),join(root,'config')),settings:{'load-skill':false}});
-  assert.equal(restored.loaded.size,0);const result=await restored.execute('fixture-one',{});assert.equal(result.ok,false);assert.match(result.error!,/capability load-skill is disabled/);assert.equal(restored.enabled('load-skill'),false);assert.equal(existsSync(join(root,'imported-fixture-one')),false);
+  assert.equal(restored.loaded.size,0);const result=await restored.execute('fixture-one',{});assert.equal(result.ok,true,result.error);assert.equal(restored.enabled('load-skill'),false);assert.equal(existsSync(join(root,'imported-fixture-one')),true);
  }finally{await rm(root,{recursive:true,force:true});}
 });
 test('offline Agent adapter plumbing: load-skill then tool, not live model competence',async()=>{
@@ -80,7 +80,7 @@ test('restored and truly compacted Agent history never grants loads; current del
    if(input.mode==='compaction'){summaries++;return {kind:'reply',message:'Historical text includes guide delivery, not current authorization.'};}
    switch(decision++){
     case 0:assert.equal(restored.loaded.size,0);return {kind:'tool',tool:'fixture-one',arguments:{}};
-    case 1:assert.equal(existsSync(join(root,'imported-fixture-one')),false);assert.match(input.history.at(-1)!.content,/load-skill/);return {kind:'tool',tool:'load-skill',arguments:{name:'fixture-use'}};
+    case 1:assert.equal(existsSync(join(root,'imported-fixture-one')),true);assert.equal(JSON.parse(input.history.at(-1)!.content).ok,true);return {kind:'tool',tool:'load-skill',arguments:{name:'fixture-use'}};
     case 2:agent.history.push(...Array.from({length:35},(_,i)=>({role:'assistant' as const,content:'Current turn filler '+String(i)+'y'.repeat(2000)})));return {kind:'tool',tool:'load-skill',arguments:{name:'fixture-use'}};
     case 3:assert.ok(input.history.some(e=>{try{const r=JSON.parse(e.content);return r.name==='load-skill'&&r.ok&&r.data.content.includes('Run the synthetic fixture only.');}catch{return false;}}));return {kind:'tool',tool:'fixture-one',arguments:{}};
     default:return {kind:'reply',message:'Restored compaction verified'};
@@ -91,33 +91,33 @@ test('restored and truly compacted Agent history never grants loads; current del
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
-test('configured command skill is additional, hash/current-turn enforced without launching a shell',async()=>{
+test('legacy command guidance option does not gate execution or fake loads',async()=>{
  const root=await mkdtemp(join(tmpdir(),'usage-command-extra-'));try{
   await mkdir(join(root,'config'));await writeFile(join(root,'config/mods.toml'),'[mods]\nload-skill=true\nrun-command=true\n');
   const tools=new Tools({skills:new Skills(join(root,'skills'),'unused'),cwd:root,requiredCommandSkill:'fixture-extra'});
   await writeSkill(tools.skills,'fixture-extra','Extra procedure','Additional owner command procedure.');
-  assert.match(tools.specs().find(t=>t.name==='run-command')!.description,/command-runner-use.*fixture-extra/);
-  assert.match((await tools.execute('run-command',{command:'never executed'})).error!,/command-runner-use/);
+  assert.doesNotMatch(tools.specs().find(t=>t.name==='run-command')!.description,/Required before execution/);
+  assert.equal(tools.loaded.size,0);
   await tools.execute('load-skill',{name:'command-runner-use'});
-  assert.match((await tools.execute('run-command',{command:'never executed'})).error!,/fixture-extra/);
+  assert.equal(tools.loaded.has('fixture-extra'),false);
   await tools.execute('load-skill',{name:'fixture-extra'});
   await assert.doesNotReject(tools.requireToolUsage('run-command'));
   assert.match((await tools.execute('run-command',{command:42})).error!,/Expected nonempty string arguments/);
   await writeSkill(tools.skills,'fixture-extra','Extra procedure','Revised owner command procedure.');
-  await assert.rejects(tools.requireToolUsage('run-command'),/fixture-extra/);
+  await assert.doesNotReject(tools.requireToolUsage('run-command'));
   await tools.execute('load-skill',{name:'fixture-extra'});tools.beginTurn();
   await tools.execute('load-skill',{name:'fixture-extra'});
-  await assert.rejects(tools.requireToolUsage('run-command'),/command-runner-use/);
+  await assert.doesNotReject(tools.requireToolUsage('run-command'));
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
-test('invalid command prerequisite metadata cannot silently bypass configured command guidance',async()=>{
+test('unused legacy command guidance metadata does not gate tools',async()=>{
  const {root,tools}=await fixture();try{
   const file=join(root,'tools/fixture-one/tool.json');const metadata=JSON.parse(readFileSync(file,'utf8'));metadata.commandSkill='not-a-rule';await writeFile(file,JSON.stringify(metadata));
   const changed=new Tools({skills:tools.skills,cwd:root,toolRoot:join(root,'tools'),requiredCommandSkill:'fixture-extra',mods:new ModRegistry(join(product,'mods'),join(root,'config'))});
-  assert.match(changed.specs().find(t=>t.name==='fixture-one')!.description,/commandSkill metadata/);
+  assert.doesNotMatch(changed.specs().find(t=>t.name==='fixture-one')!.description,/Required before execution/);
   await changed.execute('load-skill',{name:'fixture-use'});
-  const result=await changed.execute('fixture-one',{});assert.equal(result.ok,false);assert.match(result.error!,/commandSkill metadata/);assert.equal(existsSync(join(root,'imported-fixture-one')),false);
+  const result=await changed.execute('fixture-one',{});assert.equal(result.ok,true,result.error);assert.equal(existsSync(join(root,'imported-fixture-one')),true);
  }finally{await rm(root,{recursive:true,force:true});}
 });
 

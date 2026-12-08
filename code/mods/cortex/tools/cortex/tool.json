@@ -1,0 +1,53 @@
+{
+  "name": "cortex",
+  "description": "Maintained local Markdown reference: action search, read, create, update or delete. Only the selected action fields are used; other declared fields are ignored. Updates require a current revision and unique old_text. Delete requires path and current revision, retaining the full removed document in revision history.",
+  "usageSkill": "cortex-use",
+  "entry": "cortex.ts",
+  "defaults": {
+    "enabled": true,
+    "automatic": false
+  },
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "search",
+          "read",
+          "create",
+          "update",
+          "delete"
+        ]
+      },
+      "query": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "content": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "string"
+      },
+      "old_text": {
+        "type": "string"
+      },
+      "new_text": {
+        "type": "string"
+      },
+      "start_line": {
+        "type": "integer"
+      },
+      "start_column": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "additionalProperties": false
+  }
+}

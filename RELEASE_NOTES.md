@@ -1,16 +1,12 @@
-# Augment v1 — test discovery and fixture maintenance
+# Augment v1 — direct tools and combined Cortex
 
-Linux preview. Build48 was withheld before publication. This replacement removes a machine-specific operational reference from unpublished source history; runtime and test behavior are unchanged. Earlier qualification evidence remains applicable.
+Linux preview promoting the owner-accepted tool-usability experiment into the normal installation.
 
-- Makes test discovery explicit across TypeScript and Python, with quick, integration, slow, packaging, full and list selections. Owned helper probes are accounted for without duplicate execution; package exercises require their real inputs.
-- Splits broad installer, configuration, migration and update exercises into focused selections while retaining ownership, rollback, process, preservation, privacy and admission checks.
-- Replaces routine quiet-period and diagnostic-retention sleeps with controlled scheduler checks, retaining real scheduler, process, crash and SQLite boundaries. Improves bounded fixture readiness and owned-child cleanup.
-- Repairs stale fixtures to load current usage guides through the enabled reader, preserves disabled-reader refusals, verifies immutable historical migration guides and aligns tests with current defaults and Activity presentation.
-- Reuses guarded source hashes during packaging and bounded verified upstream indexes during package-content audits. Full privacy scanning, source/archive parity, manifest identity and publication checks remain enforced.
-- Fixes the explicitly offline A2A demo fixture provider to load its restricted task guide before writing its task-owned evidence file. It still performs no model inference or external action.
+- Tools no longer require reading or reloading a usage guide before each turn. Explicit skill reading, optional guidance and reusable skill learning remain available.
+- Cortex uses one tool with search, read, create, update and delete actions. Declared fields irrelevant to the selected action are ignored; unknown fields and unknown actions are rejected.
+- Cortex delete requires the current document revision, retains the removed text in revision history and returns its previous path. Path, access, revision and disabled-action guards remain enforced.
+- Existing permissions, private credential boundaries and owner settings remain in effect. Normal installation roots, launchers, identity and WebUI defaults are unchanged; experimental installations remain separate.
 
-Verification: the complete 149-entry ordinary inventory was qualified cumulatively from the original campaign, pending entries and affected-only repairs. Voice unit tests used an isolated NumPy environment. Three Windows-only installer cases were skipped on Linux; Windows execution is not qualified. Applicable unchanged Node24, installer and source evidence was reused. These are not identical-workload performance comparisons or claims about live-model quality, untested platforms, service boot/logout behavior or owner acceptance.
-
-Build47 reset scopes, preserved settings/provider/authentication, reader/login defaults, Activity placement, diagnostic reporting and truthful vault outcomes remain unchanged. No permission-policy or runtime-feature redesign.
+Tim accepted the demonstrated clock, Cortex, skill-reading, vault-find, remember and web-search/read workflows on the experimental build and reported that it felt faster. No controlled performance measurements or broader live-model acceptance are claimed. Backup and dream were not tested for this promotion.
 
 Apache License 2.0; see NOTICE for attribution.

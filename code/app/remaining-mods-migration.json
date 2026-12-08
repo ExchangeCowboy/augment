@@ -1,6 +1,6 @@
 {
   "tools": {
-    "cortex": ["mods/cortex/tools/cortex/tool.json", "mods/cortex/tools/cortex/cortex.ts", "mods/cortex/tools/cortex/store.ts"],
+    "cortex": ["mods/cortex/tools/cortex-search/tool.json", "mods/cortex/tools/cortex-search/cortex-search.ts", "mods/cortex/tools/cortex-read/tool.json", "mods/cortex/tools/cortex-read/cortex-read.ts", "mods/cortex/tools/cortex-create/tool.json", "mods/cortex/tools/cortex-create/cortex-create.ts", "mods/cortex/tools/cortex-update/tool.json", "mods/cortex/tools/cortex-update/cortex-update.ts"],
     "a2a": [
       "tools/a2a/passive-sync.ts",
       "tools/a2a/runner.ts",
@@ -54,7 +54,10 @@
     ]
   },
   "guides": {
-    "mods/cortex/skills/cortex-use/SKILL.md": {"mod":"cortex","sha256":"a04349b70c31a402e30ee6bd9b0268a250d0663493f9ce773aff420d67953aba"},
+    "mods/cortex/skills/cortex-search-use/SKILL.md": {"mod":"cortex","sha256":"9a8344d52ee5d1dd5df45e1c04b3c56be984bdc74c722dd187f21ec3d95df3b7"},
+    "mods/cortex/skills/cortex-read-use/SKILL.md": {"mod":"cortex","sha256":"e956b8e07434b39607f0989b82adb8c918452e3dc6512b0b7b2549eb493f75e1"},
+    "mods/cortex/skills/cortex-create-use/SKILL.md": {"mod":"cortex","sha256":"807b933ba4ae1e2a7f7919c934439496a43345c6226a847962380af515635a8b"},
+    "mods/cortex/skills/cortex-update-use/SKILL.md": {"mod":"cortex","sha256":"a8ad4df015dd2c899627f82706a2c5a620cc002c2f7ba7fbee45ea09f48fbde3"},
     "skills/cortex-use/SKILL.md": {"mod":"cortex","sha256":"a04349b70c31a402e30ee6bd9b0268a250d0663493f9ce773aff420d67953aba"},
     "skills/command-runner-use/SKILL.md": {
       "mod": "run-command",

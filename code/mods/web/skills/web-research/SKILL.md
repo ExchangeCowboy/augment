@@ -1,11 +1,11 @@
 ---
 name: web-research
-description: "Required usage guide for web_search and web_read: evidence, citations, page continuations and blocked or incomplete sources."
+description: "Optional usage guide for web_search and web_read: evidence, citations, page continuations and blocked or incomplete sources."
 ---
 
 # Web research
 
-Before web_search and web_read calls, call load-skill({"name":"web-research"}) in the current owner turn; reload after guide edits. One current load satisfies both tools.
+This guide is optional reference for web_search and web_read; no prior skill read is required.
 
 Use web_search when current web evidence is needed. Cite supporting results with
 Markdown links to their destination URLs. Search snippets are excerpts, not full

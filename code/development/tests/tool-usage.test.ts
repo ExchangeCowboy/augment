@@ -15,13 +15,13 @@ async function fixture(){
  const tools=new Tools({skills:new Skills(join(root,'skills'),'unused'),cwd:root,toolRoot:join(product,'tools'),mods:new ModRegistry(join(product,'mods'),join(root,'config'))});
  return {root,tools};
 }
-test('remember every action requires real usage load before opening its store',async()=>{
+test('remember actions use native validation without guide gates',async()=>{
  const {root,tools}=await fixture();try{
   await tools.skills.catalog();
   for(const action of ['search','more','all','correct','forget']){
-   const result=await tools.execute('remember',{action,query:'fixture',reference:'m-1'});
-   assert.equal(result.ok,false);assert.match(result.error!,/load-skill.*remember-use/);
-   assert.equal(existsSync(join(root,'memory/mainmemory.db')),false);
+   const result=await tools.execute('remember',action==='search'?{action,query:'fixture'}:{action,reference:'m-1'});
+   if(action==='search')assert.equal(result.ok,true,result.error);
+   assert.doesNotMatch(result.error??'',/load-skill|usage guide/);assert.equal(tools.loaded.size,0);
   }
  }finally{await rm(root,{recursive:true,force:true});}
 });

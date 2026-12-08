@@ -15,7 +15,6 @@ function publish(file:string,before:string,after:string){if(readFileSync(file,'u
 export function propose(tools:Tools,target:'user'|'soul',content:string,sources:string[]){
  tools.checkAccess(join(tools.root,'memory/mainmemory.db'),true);tools.checkAccess(join(tools.root,'identity',`${target}.md`),true);
  if(!tools.enabled('remember')||tools.toolConfig('remember')[`${target}_updates`]!==true)throw Error(`${target} maintenance disabled.`);
- if(target==='soul'&&!tools.loaded.has('augment-core-profiler'))throw Error('Load augment-core-profiler before soul proposal.');
  const store=new RememberStore(tools.root),file=join(tools.root,'identity',`${target}.md`),before=readFileSync(file,'utf8'),after=replaceManaged(before,content);
  (target==='soul'?validateSoul:validateUserProfile)(after);if(!sources.length)throw Error('Source-backed proposals require sources.');for(const id of sources)store.source(id);
  const id=digest([store.scope,target,before,after,sources]);store.transaction(db=>{for(const source of sources){if(!db.prepare('SELECT 1 FROM messages WHERE scope=? AND id=?').get(store.scope,source))throw Error('Source deleted.');}db.prepare("INSERT OR IGNORE INTO proposals VALUES(?,?,?,?,?,?,'review')").run(store.scope,id,target,before,after,JSON.stringify(sources));});return id;

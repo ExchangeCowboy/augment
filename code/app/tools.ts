@@ -13,7 +13,7 @@ import { ModRegistry } from "./mods.ts";
 import { DiagnosticTrace, diagnosticLabel, safeDiagnosticError, type DiagnosticsRecorder } from "./diagnostics.ts";
 
 import { legacyToolNames } from "./tool-aliases.ts";
-import {bootstrapDescription, requireUsageSkills, usageSkills, usageInstructions} from "./tool-usage.ts";
+import {bootstrapDescription} from "./tool-usage.ts";
 export class Tools {
   skills: Skills;
   cwd: string;
@@ -71,7 +71,7 @@ export class Tools {
     this.searchFetch=options.searchFetch; this.webReadFetch=options.webReadFetch;
   }
   beginTurn(): void { this.loaded.clear(); this.currentOwnerMessage=undefined; }
-  enabled(name: string): boolean { return !["onboarding-tool","complete_onboarding"].includes(name) && this.settings[name] !== false && (!["cortex-create","cortex-search","cortex-read","cortex-update"].includes(name) || this.settings.cortex !== false) && this.settings[legacyToolNames[name]] !== false && (this.mods?.allowsComponent("tools",name)??true) && this.registry.enabled(name); }
+  enabled(name: string): boolean { return !["onboarding-tool","complete_onboarding"].includes(name) && this.settings[name] !== false && this.settings[legacyToolNames[name]] !== false && (this.mods?.allowsComponent("tools",name)??true) && this.registry.enabled(name); }
   toolConfig(name: string): Record<string, unknown> { return this.registry.settings(name); }
   /** Disposable owner-only mod evidence. Never used by the restricted peer runner. */
   async beforeTurnSnapshots(query: string): Promise<Entry[]> {
@@ -82,28 +82,11 @@ export class Tools {
     return await this.mods?.extension<Entry>("inboundSnapshot",this);
   }
   async lifecycle(event:"launch"|"new"):Promise<void>{await this.mods?.lifecycle(event,this);}
-  /** Shared freshness check; never records a model-visible load. */
-  async requireSkills(names: string[]): Promise<void> {
-    await requireUsageSkills(names,{readerEnabled:this.enabled('load-skill'),loaded:this.loaded,load:name=>this.skills.load(name)});
-  }
-  usageSkills(name: string, args:Arguments={}): string[] {
-    return usageSkills({name,usageSkill:this.registry.usageSkill(name)},this.registry.requiresCommandSkill(name,args) && this.requiredCommandSkill ? [this.requiredCommandSkill] : []);
-  }
-  async requireToolUsage(name: string, args:Arguments={}): Promise<void> {
+  async requireToolUsage(name: string, _args:Arguments={}): Promise<void> {
     if (!this.enabled(name)) throw Error(`Tool ${name} is disabled by configuration; no operation was executed.`);
-    const names = this.usageSkills(name,args);
-    if (names.length) await this.requireSkills(names);
   }
   specs(): ToolSpec[] {
-    return this.registry.specs().filter(tool=>this.enabled(tool.name)).map(tool=>{
-      if (tool.name === 'load-skill') return {...tool, description:tool.description+' '+bootstrapDescription+(this.mods?.statuses().some(mod=>mod.id==='skill-management' && mod.running)?' Load skill-management for creating, saving or updating skills, or guidance on custom-skill use.':'')};
-      let guide: string;
-      try { guide = usageInstructions(this.usageSkills(tool.name)); }
-      catch(error) { return {...tool,description:tool.description+' Unavailable: '+(error instanceof Error?error.message:'Invalid prerequisite metadata; ask the tool author to repair tool.json.')}; }
-      const commandRule=this.registry.commandSkill(tool.name);
-      const extra=this.requiredCommandSkill&&Array.isArray(commandRule) ? ` Additionally required for actions ${commandRule.join(', ')}: ${usageInstructions([this.requiredCommandSkill])}.` : '';
-      return {...tool,description:tool.description+` Required before execution this owner turn: ${guide}. Reload after guide changes; enforced by dispatch.`+extra};
-    });
+    return this.registry.specs().filter(tool=>this.enabled(tool.name)).map(tool=>tool.name==='load-skill'?{...tool,description:tool.description+' '+bootstrapDescription+(this.mods?.statuses().some(mod=>mod.id==='skill-management'&&mod.running)?' Optional skill-management guide: authoring and maintenance.':'')}:tool);
   }
   async execute(name:string,args:Arguments): Promise<ToolResult> {
     if(this.turnSignal?.aborted)return {ok:false,error:'Turn interrupted before tool dispatch; no action executed.'};

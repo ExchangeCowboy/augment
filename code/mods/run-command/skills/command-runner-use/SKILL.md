@@ -1,9 +1,9 @@
 ---
 name: command-runner-use
-description: "Required usage guide for run-command: interpret shell exit status, output, timeouts and safe command execution."
+description: "Optional usage guide for run-command: interpret shell exit status, output, timeouts and safe command execution."
 ---
 
-Before run-command, call load-skill({"name":"command-runner-use"}) in the current owner turn; reload after guide edits. This mapped prerequisite applies regardless of --require-command-skill. A separately configured additional command guide must also be loaded when required; reading-output remains optional supplemental guidance.
+This guide and reading-output are optional reference for command execution. Native permissions and validation still apply.
 
 Use run-command for the requested operation. Windows uses Windows PowerShell;
 Linux and macOS use /bin/sh. Select commands for the target OS.

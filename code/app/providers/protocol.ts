@@ -2,6 +2,7 @@ import type { Action, ProviderInput, ToolSpec, TokenUsage, ProviderTiming } from
 import { readFile } from "node:fs/promises";
 import { safeDiagnosticError } from "../diagnostics.ts";
 import {argumentIssues,argumentFeedback} from '../tool-validation.ts';
+import {cortexArguments} from '../cortex-arguments.ts';
 
 // Legacy reply-only compaction contract and direct fixture compatibility.
 export const ACTION_SCHEMA = {
@@ -99,6 +100,14 @@ export function parseAction(text: string, tools?: ToolSpec[]): Action {
   if (tools && action.kind==='tool' && typeof action.tool==='string' && action.tool.startsWith('vault-')) {
     const spec=tools.find(tool=>tool.name===action.tool);
     if(spec){const issues=argumentIssues(decode(action.arguments,spec.parameters as Schema),spec.parameters as Schema);if(issues.length)throw new InvalidActionResponse(argumentFeedback(spec,issues));}
+  }
+  // Cortex chooses its action before validating values. Declared inactive
+  // fields are ignored, including malformed values; unknown keys still fail.
+  if(wrapped && tools && action.kind==='tool' && action.tool==='cortex' && tools.some(tool=>tool.name==='cortex') && object(action.arguments)) {
+    try {
+      const selected=cortexArguments(action.arguments),spec=tools.find(tool=>tool.name==='cortex')!;
+      action.arguments=Object.fromEntries(Object.keys((spec.parameters as Schema).properties).map(key=>[key,Object.hasOwn(selected,key)?selected[key]:null]));
+    } catch(error) {throw new InvalidActionResponse(error instanceof Error?error.message:undefined);}
   }
   if (wrapped && tools && !matches(value, actionSchema(tools))) {
     const spec=tools.find(tool=>tool.name===action.tool&&tool.name.startsWith('vault-'));

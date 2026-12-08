@@ -1,6 +1,6 @@
 {
   "name": "update-soul",
-  "description": "Replace soul.md with a nonempty personality refinement, with no hard character limit. First load augment-core-profiler in this turn.",
+  "description": "Replace soul.md with a nonempty personality refinement, with no hard character limit. Optional guide: augment-core-profiler.",
   "parameters": {
     "type": "object",
     "properties": {

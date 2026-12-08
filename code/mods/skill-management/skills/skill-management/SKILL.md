@@ -10,9 +10,8 @@ its procedure helps the current task; do not load this guide before every skill.
 The catalog advertises names/descriptions; load-skill reads full instructions and
 records their current hash for this turn. Loading is not execution. Disabled mod
 skills disappear after restart; owner skills remain discoverable independently.
-If load-skill is disabled, ordinary file/command tools can read instructions,
-but cannot satisfy a harness prerequisite requiring delivery through load-skill.
-Explain that prerequisite and ask the owner to enable the reader and restart.
+If load-skill is disabled, ordinary permitted file/command tools can read instructions.
+Tool dispatch does not require guide reading; do not change disabled capabilities.
 
 ## Learn during ordinary work
 
@@ -69,6 +68,5 @@ do not block chat or ordinary permitted repair tools. Inspect and fix that file,
 then reload; never silently rename/delete it or weaken validation to hide an error.
 Package registration collisions and library path escapes are not document errors.
 Catalog refresh occurs at each model decision; a running mod set changes only on restart.
-An edit changes the hash: reload the skill this turn before any gated command,
-soul edit or teaching operation depending on its current version. Exercise the
+An edit changes the hash; read current instructions when relying on a skill. Exercise the
 actual procedure safely before calling it verified; do not invent test outcomes.

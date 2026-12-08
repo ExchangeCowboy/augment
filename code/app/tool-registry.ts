@@ -12,7 +12,6 @@ function object(value: unknown): value is Record<string, unknown> { return !!val
 
 /** Discover inert metadata first. Never execute an unselected/disabled tool module. */
 export class ToolRegistry {
-  private cortexConfig?: Record<string, unknown>;
   private entries = new Map<string, { manifest: Manifest; path: string; config: Record<string, unknown>; module?: Promise<ToolModule> }>();
   constructor(directories: string | string[], configDirectory: string) {
     mkdirSync(configDirectory, { recursive: true });
@@ -35,17 +34,6 @@ export class ToolRegistry {
       const value: unknown = JSON.parse(readFileSync(metadata, "utf8"));
       if (!object(value) || value.name !== child.name || typeof value.description !== "string" || !value.description.trim() || !object(value.parameters) || value.parameters.type !== "object" || typeof value.entry !== "string" || !/^[a-z][a-z0-9_-]*\.ts$/.test(value.entry) || !object(value.defaults) || typeof value.defaults.enabled !== "boolean") throw new Error(`Invalid tool metadata or entry path: ${child.name}.`);
       const manifest = value as Manifest;
-      // The four focused tools retain the pre-split owner-wide Cortex switches.
-      // This is configuration only: no combined tool is registered or advertised.
-      if (["cortex-create","cortex-search","cortex-read","cortex-update"].includes(manifest.name) && !this.cortexConfig) {
-        const groupFile=join(configRoot,"cortex.toml");
-        try { writeFileSync(groupFile,"enabled = true\nautomatic = false\n",{flag:"wx",mode:0o600}); }
-        catch(error) { if((error as NodeJS.ErrnoException).code!=="EEXIST")throw error; }
-        if(lstatSync(groupFile).isSymbolicLink()||!lstatSync(groupFile).isFile())throw Error("Invalid Cortex settings.");
-        const supplied=parse(readFileSync(groupFile,"utf8"));
-        if(typeof supplied.enabled!=="boolean"||Object.keys(supplied).some(key=>!["enabled","automatic"].includes(key)||typeof supplied[key]!=="boolean"))throw Error("Invalid Cortex settings.");
-        this.cortexConfig={enabled:true,automatic:false,...supplied};
-      }
       const path = join(folder,manifest.entry);
       if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink() || !realpathSync(path).startsWith(realpathSync(folder)+sep)) throw new Error(`Tool entry escapes its directory: ${child.name}.`);
       const configFile = join(configRoot, `${manifest.name}.toml`);
@@ -81,10 +69,9 @@ export class ToolRegistry {
   names(): string[] { return [...this.entries.keys()]; }
   has(name: string): boolean { return this.entries.has(name); }
   enabled(name: string): boolean {
-    if(name==="cortex" && this.cortexConfig)return this.cortexConfig.enabled===true;
-    return this.entries.get(name)?.config.enabled===true && (!["cortex-create","cortex-search","cortex-read","cortex-update"].includes(name)||this.cortexConfig?.enabled===true);
+    return this.entries.get(name)?.config.enabled===true;
   }
-  settings(name: string): Record<string, unknown> { return { ...(name==="cortex" && this.cortexConfig ? this.cortexConfig : this.entries.get(name)?.config) }; }
+  settings(name: string): Record<string, unknown> { return { ...this.entries.get(name)?.config }; }
   usageSkill(name: string): string | undefined { return this.entries.get(name)?.manifest.usageSkill; }
   commandSkill(name: string): true | string[] | undefined {
     const rule=this.entries.get(name)?.manifest.commandSkill;
@@ -99,7 +86,7 @@ export class ToolRegistry {
     const entry=this.entries.get(name);
     if (!entry) throw new Error(`Unknown tool: ${name}.`);
     if (!entry.config.enabled) throw new Error(`Tool ${name} is disabled in config/${name}.toml.`);
-    // Gate before importing executable code or opening stores/connections.
+    // Preserve enabled-capability admission before executable imports.
     await context.requireToolUsage(name,args);
     entry.module ??= import(pathToFileURL(resolve(entry.path)).href) as Promise<ToolModule>;
     const module=await entry.module;

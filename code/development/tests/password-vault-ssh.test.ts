@@ -98,14 +98,14 @@ test('a real replacement host key on the same endpoint is rejected before authen
   evidence.reset={noApprovalPreserved:true,rejectionPreserved:true,revisionRaceRefused:true,newerKeyRaceRefused:true,sharedEntryPreserved:true,unrelatedEntryAndPinPreserved:true,reenrollmentSucceeded:true};
  }finally{await server.close();v.close();}
 });
-test('all-off, run-command disabled, required skill and restricted local-host access remain enforced; Level5 has no identity/path bans',async()=>{
+test('all-off, run-command disabled and restricted local-host access remain enforced without guide gates; Level5 has no identity/path bans',async()=>{
  const root=fixture(),v=new Vault(root),e=v.save(cred('ssh://127.0.0.1:1'));
  try{
   writeFileSync(join(root,'config/mods.toml'),'[mods]\npassword-vault=false\nrun-command=false\na2a=false\n');assert.equal((await runtimeTools(root,product).execute('password-vault',{action:'ssh-exec',id:e.id,command:'true'})).ok,false);
   writeFileSync(join(root,'config/mods.toml'),'[mods]\npassword-vault=true\nrun-command=false\n');assert.equal((await runtimeTools(root,product).execute('password-vault',{action:'ssh-exec',id:e.id,command:'true'})).ok,false);
   writeFileSync(join(root,'config/mods.toml'),'[mods]\npassword-vault=true\nrun-command=true\n');
   for(const level of [1,2,3,4]){writeFileSync(join(root,'config/augment.toml'),'[access]\nlevel='+level+'\npaths="'+root+'"\n');const t=runtimeTools(root,product);await assert.rejects(sshUse(t,v,e.id,'true'));await assert.rejects(sshTrust(t,v,e.id));await assert.rejects(sshReset(t,v,e.id,1,'SHA256:'+'A'.repeat(43),'SHA256:'+'B'.repeat(43)));}
-  writeFileSync(join(root,'config/augment.toml'),'[access]\nlevel=5\n');const t=runtimeTools(root,product);t.requiredCommandSkill='missing-required';await assert.rejects(sshUse(t,v,e.id,'true'));await assert.rejects(sshTrust(t,v,e.id));await assert.rejects(sshReset(t,v,e.id,1,'SHA256:'+'A'.repeat(43),'SHA256:'+'B'.repeat(43)));
+  writeFileSync(join(root,'config/augment.toml'),'[access]\nlevel=5\n');const t=runtimeTools(root,product);t.requiredCommandSkill='missing-required';assert.equal((await sshUse(t,v,e.id,'true')).status,'authentication_or_connection_failed');assert.equal((await sshReset(t,v,e.id,1,'SHA256:'+'A'.repeat(43),'SHA256:'+'B'.repeat(43))).status,'reset_stale');
   for(const args of [{password:secret},{timeout_ms:0},{timeout_ms:120001},{command:'a'.repeat(16001)}])assert.equal((await runtimeTools(root,product).execute('password-vault',{action:'ssh-exec',id:e.id,command:'true',...args})).ok,false);
  }finally{v.close();}
 });

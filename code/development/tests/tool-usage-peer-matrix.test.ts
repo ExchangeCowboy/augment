@@ -20,37 +20,32 @@ async function fixture(){
 const load:Action={kind:'tool',tool:'load-skill',arguments:{name:'a2a-task-use'}};
 const write:Action={kind:'tool',tool:'task_write',arguments:{name:'result.txt',text:'verified'}};
 const reply:Action={kind:'reply',message:'done'};
-for(const mode of ['disabled','mod-disabled','missing','broken'] as const)test('restricted A2A '+mode+' reader/guide fails closed with actionable error before effects',async()=>{
+for(const mode of ['disabled','mod-disabled','missing','broken'] as const)test('restricted A2A '+mode+' reader/guide errors do not gate permitted task files',async()=>{
  const f=await fixture();try{
   if(mode==='mod-disabled')await writeFile(join(f.root,'config/mods.toml'),'[mods]\na2a=true\nload-skill=false\n');
   if(mode==='disabled')await writeFile(join(f.root,'config/load-skill.toml'),'enabled=false\n');
   if(mode==='missing')await rm(f.guide);if(mode==='broken')await writeFile(f.guide,'not a skill');
   const actions=[write,load,reply],errors:string[]=[];
   await f.runPeerTask(f.root,'matrix','Synthetic negative matrix',()=>({next:async input=>{
-   if(actions.length<3){const last=JSON.parse(input.history.at(-1)!.content);assert.equal(last.ok,false);errors.push(last.error);assert.equal(existsSync(f.file),false);}
+   if(actions.length<3){const last=JSON.parse(input.history.at(-1)!.content);assert.equal(last.ok,actions.length===2);if(!last.ok)errors.push(last.error);assert.equal(existsSync(f.file),true);}
    return actions.shift()!;
   }}),()=>false);
-  assert.equal(errors.length,2);for(const error of errors)assert.match(error,(mode==='disabled'||mode==='mod-disabled')?/load-skill.*disabled/:/guide.*(missing|invalid)|restore.*guide/);
+  assert.equal(errors.length,1);for(const error of errors)assert.match(error,(mode==='disabled'||mode==='mod-disabled')?/load-skill.*disabled/:/guide.*(missing|invalid)|restore.*guide/);
  }finally{await rm(f.base,{recursive:true,force:true});}
 });
-test('restricted A2A changed guide requires reload; restored real receipt cannot unlock task files or owner skills',async()=>{
+test('restricted A2A permits task files without loads, but never owner skill access',async()=>{
  const f=await fixture();try{
-  const retained:Entry[]=[];let step=0;
-  await f.runPeerTask(f.root,'matrix','Synthetic initial load',()=>({next:async()=>step++===0?load:reply}),()=>false,undefined,e=>retained.push(e));
-  assert.ok(retained.some(e=>e.role==='tool'&&e.content.includes('a2a-task-use')));
-  step=0;const seen:ProviderInput[]=[];
-  const result=await f.runPeerTask(f.root,'matrix','Synthetic restored task',()=>({next:async input=>{
-   seen.push(input);switch(step++){
+  let step=0;
+  const result=await f.runPeerTask(f.root,'matrix','Synthetic task',()=>({next:async input=>{
+   switch(step++){
     case 0:return write;
-    case 1:assert.equal(existsSync(f.file),false);assert.match(input.history.at(-1)!.content,/load-skill/);return {kind:'tool',tool:'load-skill',arguments:{name:'owner-private-skill'}};
+    case 1:assert.equal(await readFile(f.file,'utf8'),'verified');return {kind:'tool',tool:'load-skill',arguments:{name:'owner-private-skill'}};
     case 2:assert.match(input.history.at(-1)!.content,/no owner skill access/);return load;
-    case 3:assert.equal(JSON.parse(input.history.at(-1)!.content).ok,true);await appendFile(f.guide,'\nChanged test guide.\n');return write;
-    case 4:assert.equal(existsSync(f.file),false);assert.match(input.history.at(-1)!.content,/reload after guide changes/);return load;
-    case 5:return write;
-    default:assert.equal(await readFile(f.file,'utf8'),'verified');return reply;
+    case 3:assert.equal(JSON.parse(input.history.at(-1)!.content).ok,true);await appendFile(f.guide,'\nChanged guide.\n');return {kind:'tool',tool:'task_write',arguments:{name:'second.txt',text:'second'}};
+    default:assert.equal(JSON.parse(input.history.at(-1)!.content).ok,true);return reply;
    }
-  }}),()=>false,retained);
-  assert.equal(result.state,'TASK_STATE_COMPLETED');assert.ok(seen.length>=7);
+  }}),()=>false);
+  assert.equal(result.state,'TASK_STATE_COMPLETED');
  }finally{await rm(f.base,{recursive:true,force:true});}
 });
 
@@ -62,7 +57,7 @@ for(const choices of ['missing','incomplete'] as const)for(const disposition of 
  const f=await fixture();try{
   const choicesFile=join(f.root,'config/mods.toml');if(choices==='missing')await rm(choicesFile);else await writeFile(choicesFile,'# retained owner choices\n[mods]\na2a=true\n');
   await writeFile(join(f.root,'config/load-skill.toml'),'enabled=false\n');
-  if(disposition==='blocked')await mkdir(join(f.root,'workspace/a2a/matrix'),{recursive:true});
+  if(disposition==='blocked'){await mkdir(join(f.root,'workspace/a2a/matrix'),{recursive:true});await writeFile(join(f.root,'config/augment.toml'),'[access]\nlevel=4\npaths=""\n');}
   const before=await snapshot(f.root),product=resolve(f.guide,'../../../../..'),productBefore=await snapshot(product);let calls=0;
   const actions:Action[]=[write,reply];const invoke=()=>f.runPeerTask(f.root,disposition==='invalid'?'../invalid':'matrix','Synthetic read-only capability test',()=>({next:async input=>{calls++;if(calls===2){assert.equal(JSON.parse(input.history.at(-1)!.content).ok,false);assert.equal(existsSync(f.file),false);}return actions.shift()!;}}),()=>disposition==='canceled');
   if(disposition==='invalid')await assert.rejects(invoke());else {const result=await invoke();assert.equal(result.state,disposition==='canceled'?'TASK_STATE_CANCELED':'TASK_STATE_COMPLETED');}

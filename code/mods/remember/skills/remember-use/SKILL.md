@@ -6,7 +6,7 @@ Use remember search when prior decisions, preferences or work are absent from cu
 
 
 ## Load and search
-First call `load-skill({"name":"remember-use"})` this owner turn. Every action, including search, more and all, requires the current guide before opening the store. Catalog discovery is not a load.
+This guide is optional reference. Remember actions do not require prior guide reading.
 
 - `remember({"action":"search","query":"release decision"})` returns source-backed matches with attribution, warnings, message_id and conversation_id. Search literal evidence and read the original context; snippets are not independent verification.
 - `remember({"action":"more","reference":"m-12"})` expands an actual returned message ID. This example is a shape, not a real reference.

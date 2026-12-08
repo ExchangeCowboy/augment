@@ -34,9 +34,9 @@ async function verify(target:string,kept:Record<string,string>,modEnabled=true,t
  // Construct the actual combined registry first: the regression throws a duplicate collision here.
  const mods=new ModRegistry(join(target,'mods'),join(target,'config'));
  const tools=new ToolRegistry([join(target,'tools'),...mods.toolRoots()],join(target,'config'));
- assert.equal(tools.names().includes('cortex'),false);
- assert.equal(tools.names().filter(name=>name.startsWith('cortex-')).length,modEnabled?4:0);
- assert.equal(tools.specs().filter(spec=>spec.name.startsWith('cortex-')&&tools.enabled(spec.name)).length,modEnabled&&toolEnabled?4:0);
+ assert.equal(tools.names().includes('cortex'),modEnabled);
+ assert.equal(tools.names().filter(name=>name.startsWith('cortex-')).length,0);
+ assert.equal(tools.specs().filter(spec=>spec.name==='cortex'&&tools.enabled(spec.name)).length,modEnabled&&toolEnabled?1:0);
  assert.equal(tools.names().includes('custom'),true);
  for(const file of obsolete)assert.equal(existsSync(join(target,'tools/cortex',file)),false,file);
  for(const [name,bytes]of Object.entries(kept))assert.equal(await readFile(join(target,name),'utf8'),bytes,name);
@@ -65,18 +65,18 @@ test('preservation without the Cortex mod keeps the legacy tool intact',async()=
  }finally{await rm(f.root,{recursive:true,force:true});}
 });
 
-test('split retires the stock combined interface but retains edited guide and custom neighbors',async()=>{
+test('recombination retires focused interfaces but retains edited guide and custom neighbors',async()=>{
  const f=await fixture();try{
   const folder='mods/cortex';
-  await mkdir(join(f.installed,folder,'tools/cortex'),{recursive:true});await mkdir(join(f.installed,folder,'skills/cortex-use'),{recursive:true});
-  await writeFile(join(f.installed,folder,'tools/cortex/tool.json'),'{"name":"cortex"}');
-  await writeFile(join(f.installed,folder,'tools/cortex/owner.txt'),'owner tool notes');
-  await writeFile(join(f.installed,folder,'skills/cortex-use/SKILL.md'),'owner customized combined guide');
+  await mkdir(join(f.installed,folder,'tools/cortex-read'),{recursive:true});await mkdir(join(f.installed,folder,'skills/cortex-read-use'),{recursive:true});
+  await writeFile(join(f.installed,folder,'tools/cortex-read/tool.json'),'{"name":"cortex"}');
+  await writeFile(join(f.installed,folder,'tools/cortex-read/owner.txt'),'owner tool notes');
+  await writeFile(join(f.installed,folder,'skills/cortex-read-use/SKILL.md'),'owner customized combined guide');
   await preserveInstallation(f.installed,f.stage);
-  assert.equal(existsSync(join(f.stage,folder,'tools/cortex/tool.json')),false);
-  assert.equal(existsSync(join(f.stage,folder,'skills/cortex-use/SKILL.md')),false);
-  assert.equal(await readFile(join(f.stage,folder,'skills/cortex-use/SKILL.pre-mod.md'),'utf8'),'owner customized combined guide');
-  assert.equal(await readFile(join(f.stage,folder,'tools/cortex/owner.txt'),'utf8'),'owner tool notes');
+  assert.equal(existsSync(join(f.stage,folder,'tools/cortex-read/tool.json')),false);
+  assert.equal(existsSync(join(f.stage,folder,'skills/cortex-read-use/SKILL.md')),false);
+  assert.equal(await readFile(join(f.stage,folder,'skills/cortex-read-use/SKILL.pre-mod.md'),'utf8'),'owner customized combined guide');
+  assert.equal(await readFile(join(f.stage,folder,'tools/cortex-read/owner.txt'),'utf8'),'owner tool notes');
   await verify(f.stage,f.kept);
   await preserveInstallation(f.installed,f.stage);await verify(f.stage,f.kept);
  }finally{await rm(f.root,{recursive:true,force:true});}
@@ -86,10 +86,10 @@ for(const inventory of [false,true])test(`native Linux staged update retires shi
  const f=await fixture();try{
   await mkdir(join(f.stage,'app'),{recursive:true});
   await cp(join(product,'app/remaining-mods-migration.json'),join(f.stage,'app/remaining-mods-migration.json'));
-  await mkdir(join(f.installed,'mods/cortex/tools/cortex'),{recursive:true});
-  await writeFile(join(f.installed,'mods/cortex/tools/cortex/tool.json'),'{"name":"cortex"}');
-  await mkdir(join(f.installed,'mods/cortex/skills/cortex-use'),{recursive:true});
-  await writeFile(join(f.installed,'mods/cortex/skills/cortex-use/SKILL.md'),'owner customized combined guide');
+  await mkdir(join(f.installed,'mods/cortex/tools/cortex-read'),{recursive:true});
+  await writeFile(join(f.installed,'mods/cortex/tools/cortex-read/tool.json'),'{"name":"cortex"}');
+  await mkdir(join(f.installed,'mods/cortex/skills/cortex-read-use'),{recursive:true});
+  await writeFile(join(f.installed,'mods/cortex/skills/cortex-read-use/SKILL.md'),'owner customized combined guide');
   const result=spawnSync('python3',['-B','-c',`
 import hashlib, importlib.util, json, pathlib, sys
 spec = importlib.util.spec_from_file_location('updater', sys.argv[1])
@@ -113,8 +113,8 @@ u.update(root, incoming)
 `,join(product,'app/update.py'),f.installed,f.stage,String(inventory)],{encoding:'utf8'});
   assert.equal(result.status,0,result.stdout+result.stderr);
   await verify(f.installed,f.kept);
-  assert.equal(existsSync(join(f.installed,'mods/cortex/tools/cortex/tool.json')),false);
-  assert.equal(existsSync(join(f.installed,'mods/cortex/skills/cortex-use/SKILL.md')),false);
-  assert.equal(await readFile(join(f.installed,'mods/cortex/skills/cortex-use/SKILL.pre-mod.md'),'utf8'),'owner customized combined guide');
+  assert.equal(existsSync(join(f.installed,'mods/cortex/tools/cortex-read/tool.json')),false);
+  assert.equal(existsSync(join(f.installed,'mods/cortex/skills/cortex-read-use/SKILL.md')),false);
+  assert.equal(await readFile(join(f.installed,'mods/cortex/skills/cortex-read-use/SKILL.pre-mod.md'),'utf8'),'owner customized combined guide');
  }finally{await rm(f.root,{recursive:true,force:true});}
 });

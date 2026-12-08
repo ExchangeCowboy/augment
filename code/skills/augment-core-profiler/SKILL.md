@@ -38,7 +38,7 @@ temporary moods, credentials, and implementation instructions belong elsewhere.
 For an agreed personal name, preserve a single `Name: <personal name>` line in soul.md. The TUI reads this field (legacy explicit “Your/My name is …” prose also works); do not use an A2A ID or the owner’s name as your personal label.
 
 Use `update-soul` with the complete replacement text. The tool rejects empty
-content and requires this skill's current version to be loaded in this turn. Review
+content. This guide is optional reference. Review
 the tool result; an accepted edit is applied to subsequent model requests. If
 there is no meaningful improvement, leave the file unchanged.
 

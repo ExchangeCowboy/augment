@@ -1,6 +1,6 @@
 Id = "cortex"
 FriendlyName = "Cortex"
-FriendlyDescription = "Maintained local reference documents: search, read, create, update and automatic relevant context."
+FriendlyDescription = "Maintained local reference documents: search, read, create, update, delete and automatic relevant context."
 AugmentVersion = "1.0"
 Tools = true
 

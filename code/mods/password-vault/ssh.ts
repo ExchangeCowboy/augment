@@ -19,7 +19,6 @@ function mismatch(id:string,revision:number,t:ReturnType<typeof sshTarget>,oldKe
 function fingerprint(key:Buffer){return 'SHA256:'+createHash('sha256').update(key).digest('base64').replace(/=+$/,'');}
 async function guard(tools:Tools,host:string){
  if(!tools.enabled('run-command'))throw Error('SSH requires the run-command mod/tool to be enabled; no command executed.');
- if(tools.requiredCommandSkill)await tools.requireSkills([tools.requiredCommandSkill]);
  tools.checkAccess(tools.cwd);
  if(tools.access().settings.level!==5){
   const normalize=(address:string)=>address.replace(/^::ffff:/,'').split('%')[0];

@@ -57,7 +57,7 @@ description: "Use the hello demonstration tool."
 Call hello with an empty argument object for a local greeting.
 ```
 
-Every model-facing tool must declare its usage guide in tool.json (`"usageSkill":"hello-guide"`) and load it this turn before execution. Related tools may share a guide. Missing mapping or missing/invalid guide blocks that tool; only load-skill is exempt. Command consumers also declare `commandSkill: true` (all calls) or an array of exact action names so the configured extra command guide is checked before effects; this never replaces usageSkill. See [usage requirements and migration](../../design/TOOL-USAGE-SKILLS.md). The optional `load-skill` mod reads this file directly. Skills are instructions, not executables. Author custom `skills/custom/<name>/SKILL.md` with ordinary file/command tools; there is no save_skill tool or direct saving API. Load the skills-only `skill-management` guide when enabled for authoring, maintenance and custom-skill usage. Never shadow a package-local skill in main `skills/`; duplicate names fail.
+Tools may declare optional usageSkill metadata naming a guide. Tool dispatch does not require reading it. commandSkill metadata and --require-command-skill are retained as compatibility metadata only. Native access controls and argument validation remain mandatory.
 
 `widgets/note.toml`:
 

@@ -109,8 +109,8 @@ An explicitly selected Codex provider reuses ChatGPT login. HTTP providers use e
 Model: provider.model in the data directory's config/augment.toml; --model overrides it for one launch.
 Tools are discovered under tools/ and startup-enabled Mods. Configure each tool in config/<toolname>.toml.
 All belongings live inside this installation. AUGMENT_DATA_DIR can select an isolated root.
-Every model-facing tool requires its mapped usage guide this turn; load-skill is exempt.
---require-command-skill is retained for compatibility; command-runner-use is always required.
+Tool guides are optional reference; tool dispatch does not require prior skill reading.
+--require-command-skill is accepted for compatibility and has no gating effect; guides are optional.
 Every launch starts an empty conversation. --session labels a new transcript; it does not resume one.
 Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
 } else if(positionals[0]==="reset"){
