@@ -154,23 +154,43 @@ rather than hiding metadata over a dangling native store.
 
 ## Configuration, Activity and service lifecycle
 
-Admin's provider/model form is an owner-only adapter for `runConfig`, not a
-parallel configuration writer. It keeps the terminal's provider-first choices,
-configured reuse vs explicit Codex device sign-in, native catalog discovery,
-private-key file transaction and service question. Model-only reuse skips full
-setup/service changes and preserves the existing connection/key source. Only
-presence/source metadata is returned for saved keys. New keys are masked, never
-stored in browser storage, and reach only the runtime-owned setup transaction.
-Device sign-in exposes only the provider's bounded URL/code, not raw subprocess
-output. Configuration steps expire/cancel; refreshing resumes the current
-runtime-owned step without retaining answered secrets in the page.
+Admin has one **Save changes** action for its ordinary settings drafts: name,
+skin, effects, HTTP image capability, native access policy, login requirement,
+Mod selections and the provider/model draft. Changed settings enable the button
+in the selected accent color; unchanged settings leave it neutral and disabled.
+One `/api/settings` snapshot validates every field and original revision before
+using the native compare-before-write configuration transaction. Validation or
+conflict saves nothing and retains the page drafts. The native transaction stages
+the whole set and recovers handled I/O failures; it is not a crash-proof multi-file
+filesystem transaction. Password rotation/reset and the separate layout editor
+remain explicit operations, not ordinary configuration drafts.
+
+The provider/model form remains an owner-only adapter for `runConfig`, with the
+terminal's real provider-first choices, configured reuse vs explicit Codex device
+sign-in, native catalog discovery and private-key file transaction. Its completed
+configuration/key changes are staged in runtime memory until Save changes, rather
+than independently persisted. Model-only reuse preserves the connection/key source.
+Only presence/source metadata is returned for keys; private answers never enter
+browser storage, transcripts or Activity. Device sign-in exposes only the bounded
+provider URL/code, not raw subprocess output. External provider authentication can
+complete before saving and is not undone by cancelling the configuration draft.
+Refreshing resumes the runtime-owned step/draft without retaining answered secrets
+in the page; process exit loses an unsaved provider draft.
+
+Service setup is not silently discarded or started beside the running instance.
+The native setup action starts Augment immediately and can compete for this instance's
+listener/owner lock even after a turn drain. This WebUI has no safe process handoff. A selected service-setup draft therefore
+blocks the entire save before persistence, with all drafts retained. Deselect that
+explicit choice to save ordinary settings, or stop this instance and use native
+terminal setup. The browser does not install a replacement service or perform an
+implicit process-exit handoff.
 
 HTTP image capability remains an explicit `provider.vision` declaration for the
 configured model. Codex capability comes from its actual selected-model catalog.
 Config writes retain unrelated settings, identity, mod choices and comments.
-Mods saves require the current revision and reuse the native conflict validator;
-selected choices are distinct from the running set until Apply/restart. Mods use
-named right-aligned switches; their footer shows pending/applying/failure actions,
+Mod drafts require the original saved revision and valid native package choices;
+selected drafts do not change disk or the running set until Save changes. Mods use
+named right-aligned switches; their footer shows pending/applying/failure state,
 not routine provider/model chatter. Provider details remain in Configuration.
 
 Security's five-level slider writes the existing `[access]` policy through the
@@ -179,7 +199,8 @@ exposes native comma-separated `paths` and read-only `exclude` values; changing
 levels preserves custom inputs. No second WebUI policy exists. Level 5 remains
 unrestricted only within the existing OS account's rights, without automatic sudo.
 
-Apply freezes new mutations, drains admitted HTTP saves and Agent turns, then
+After persistence, Save changes freezes new mutations, drains admitted HTTP saves
+and Agent turns, then
 reconstructs the effective provider/settings and frozen ModRegistry. It preserves
 the listener, authenticated cookie and draft/history ownership, without killing
 or changing another CLI/A2A process. Explicit Stop still works during the drain.
@@ -188,18 +209,22 @@ Saved runtime changes (including external CLI/config edits, Mod choices and the
 active registry's native per-tool TOML files) are checked during polling and again
 at turn admission. Tool-setting edits participate in revisions and are rechecked
 while applying; they are not silently hot-loaded. Pending settings block new
-turns until Apply; already admitted work finishes unchanged. Presentation and
-onboarding refresh independently and do not require Apply. Ready means settings
+turns until Save changes applies them; already admitted work finishes unchanged.
+Presentation, onboarding and Clock's confirmed timezone are read live. In particular,
+Clock's valid legacy timezone migration at launch must not falsely mark the provider
+or registry stale. Invalid live settings still fail native parsing/admission. Ready means settings
 are applied, not that a provider has answered a model request; connection checks
 remain on the native send path and never select a fallback provider. An explicit
-`webui --model` launch override is reported separately; Apply uses the saved model.
-A failed reload refuses new turns but permits settings repair and another Apply. Hooks
+`webui --model` launch override is reported separately; Save changes uses the saved model.
+Persistence and application are separate outcomes: the UI reports saved-but-not-applied
+on reload failure, retains drafts and allows an explicit Save changes retry after repair.
+The retry pins current tool bytes, not the prior failed observation. Hooks
 may have partially run on failure; no work is replayed automatically. Other
 terminal/A2A consumers retain their current settings until their normal relaunch.
 In-process Remember disable retains loaded history without new native recording;
 reenabling preserves the original nonenumerable message identities. A recorded
 conversation cannot be deleted with its native store disabled: reenable it and
-Apply so source memory is disposed, rather than just hiding browser metadata.
+Save changes so source memory is disposed, rather than just hiding browser metadata.
 Disabled Remember still does not promise history across a complete process exit.
 
 Tool-use records and verified skill-created/updated notices appear only in

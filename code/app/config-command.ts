@@ -66,7 +66,7 @@ export async function configureService(root:string,data:string,options:{run?:imp
   await installService({cli:join(root,'app/cli.ts'),node:process.execPath,data,configHome:process.env.XDG_CONFIG_HOME??join(homedir(),'.config'),username:userInfo().username,mode:commissioned?'serve':'daemon',...options});
 }
 
-export async function runConfig(root:string,data:string,io:ConfigIO,options:{codex?:()=>Promise<void>;verifyCodex?:()=>Promise<void>;models?:()=>Promise<CodexModel[]>;service?:()=>Promise<void>}={}):Promise<void> {
+export async function runConfig(root:string,data:string,io:ConfigIO,options:{codex?:()=>Promise<void>;verifyCodex?:()=>Promise<void>;models?:()=>Promise<CodexModel[]>;service?:()=>Promise<void>;commit?:typeof commitConfiguration}={}):Promise<void> {
   const file=join(data,'config/augment.toml');
   const before=await readFile(file,'utf8');const current=await loadConfig(file);
   const type=await io.select();
@@ -144,7 +144,7 @@ export async function runConfig(root:string,data:string,io:ConfigIO,options:{cod
       if(!current.provider.type)saved.type='codex';
     } else saved.model=provider.model;
     const content=configText(before,structure,{refreshGuidance:false});
-    await commitConfiguration([{path:file,before,content}],join(data,'app/temp'));
+    await (options.commit??commitConfiguration)([{path:file,before,content}],join(data,'app/temp'));
     io.print('Model saved. Restart Augment to use it. Existing connection and service settings kept.');
     return;
   }
@@ -158,7 +158,7 @@ export async function runConfig(root:string,data:string,io:ConfigIO,options:{cod
   const changes:{path:string;before:string|null;content:string}[]=[];
   if(key) {const path=provider.api_key_file!;changes.push({path,before:await readFile(path,'utf8').catch(error=>{if(error.code==='ENOENT')return null;throw error;}),content:key});}
   changes.push({path:file,before,content});
-  await commitConfiguration(changes,join(data,'app/temp'));
+  await (options.commit??commitConfiguration)(changes,join(data,'app/temp'));
   if(service) {
     for(;;)try{await (options.service??(()=>configureService(root,data)))();io.print('Augment service configured.');break;}
     catch(error){io.print(error instanceof Error?error.message:'Service configuration failed.');

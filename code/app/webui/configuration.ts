@@ -17,8 +17,9 @@ type State={id:string;revision:number;state:'running'|'waiting-owner'|'completed
 type Runner=(root:string,data:string,io:ConfigIO,options:Parameters<typeof runConfig>[3])=>Promise<void>;
 /** A private owner form adapter for the *same* CLI configuration transaction.
  * Never retain answers, raw process output, keys or previous prompts in evidence. */
-export function configuration(root:string,data:string,options:{runner?:Runner;codex?:()=>Promise<void>;models?:NonNullable<Parameters<typeof runConfig>[3]>['models'];verifyCodex?:()=>Promise<void>;service?:()=>Promise<void>}={}){
+export function configuration(root:string,data:string,options:{draft?:boolean;runner?:Runner;codex?:()=>Promise<void>;models?:NonNullable<Parameters<typeof runConfig>[3]>['models'];verifyCodex?:()=>Promise<void>;service?:()=>Promise<void>}={}){
  let settling=false,state:State|undefined,pending:{resolve:(s:string)=>void;reject:(e:Error)=>void}|undefined,abort:AbortController|undefined,timer:ReturnType<typeof setTimeout>|undefined,finished:Promise<void>=Promise.resolve();
+ let draft:{id:string;changes:Parameters<typeof commitConfiguration>[0];service:boolean}|undefined;
  const snapshot=()=>state?structuredClone(state):null;
  const change=(fields:Partial<State>)=>{if(state){Object.assign(state,fields);state.revision++;}};
  const check=()=>{if(abort?.signal.aborted)throw new ConfigCancelled();};
@@ -38,11 +39,14 @@ export function configuration(root:string,data:string,options:{runner?:Runner;co
    child.once('close',status=>{buffer='';url='';code='';update({state:'running',device:undefined,notice:'Checking configuration…'});status===0?resolve():reject(Error('Provider setup failed or was cancelled. Nothing was saved.'));});
   });
  }
- async function get(){const source=await readFile(join(data,'config/augment.toml'),'utf8'),config=parseConfig(parse(source)),p=config.provider;return {revision:revision(source),provider:p.type??null,model:p.model??null,baseURL:p.base_url??null,keySource:p.api_key_file?'private file':p.api_key_env?'environment':'none',vision:p.vision===true,webui:config.webui!==false,flow:snapshot(),settling};}
+ async function get(){const source=await readFile(join(data,'config/augment.toml'),'utf8'),config=parseConfig(parse(draft?.changes.find(c=>c.path===join(data,'config/augment.toml'))?.content??source)),p=config.provider;return {revision:revision(source),provider:p.type??null,model:p.model??null,baseURL:p.base_url??null,keySource:p.api_key_file?'private file':p.api_key_env?'environment':'none',vision:p.vision===true,webui:config.webui!==false,flow:snapshot(),settling,draftId:draft?.id??null,serviceRequested:draft?.service??false};}
  function start(expected:unknown){if(settling||state&&['running','waiting-owner'].includes(state.state))throw invalid('Configuration already in progress or cancelling. Wait for it to close.',409);
   settling=true;abort=new AbortController();state={id:randomUUID(),revision:0,state:'running',prompt:null,notice:''};
   finished=(async()=>{const source=await readFile(join(data,'config/augment.toml'),'utf8');if(revision(source)!==expected)throw invalid('Configuration changed. Reload before starting; nothing was saved.',409);
-   await (options.runner??runConfig)(root,data,io,{...options,codex:options.codex??(()=>configureCodex(root,data,io,{execute})),service:options.service??(()=>configureService(root,data))});check();change({state:'completed',prompt:null,notice:'Configuration saved. Apply saved configuration to update this browser runtime. Other terminal sessions keep their settings until relaunched.'});
+   let changes:Parameters<typeof commitConfiguration>[0]=[],service=false;
+   await (options.runner??runConfig)(root,data,io,{...options,codex:options.codex??(()=>configureCodex(root,data,io,{execute})),...(options.draft?{commit:async value=>{changes=structuredClone(value);},service:async()=>{service=true;}}:{service:options.service??(()=>configureService(root,data))})});check();
+   if(options.draft&&changes.length)draft={id:randomUUID(),changes,service};
+   change({state:'completed',prompt:null,notice:options.draft?'Provider draft ready. Save changes persists and applies it with your other edits.'+(service?' Service setup requires an ordinary terminal handoff; this WebUI cannot safely start it. Deselect service setup before saving, or stop this instance and use native terminal setup.':''):'Configuration saved. Apply saved configuration to update this browser runtime. Other terminal sessions keep their settings until relaunched.'});
   })().catch(error=>{change({state:abort?.signal.aborted||error instanceof ConfigCancelled?'cancelled':'failed',prompt:null,device:undefined,notice:abort?.signal.aborted?'Configuration cancelled. Already completed writes are not undone.':'Configuration failed or changed concurrently. Nothing pending was applied. Check connection/sign-in or retry setup.'});}).finally(()=>{pending=undefined;clearTimeout(timer);settling=false;});
   timer=setTimeout(()=>cancel(),600000);timer.unref();return snapshot();
  }
@@ -69,5 +73,5 @@ export function configuration(root:string,data:string,options:{runner?:Runner;co
   const before=await readFile(join(data,'config/augment.toml'),'utf8');if(revision(before)!==value.revision)throw invalid('Configuration changed. Reload before saving permissions.',409);
   await saveAccessSettings(data,value.access,before);return permissions();
  }
- return {get,start,answer,cancel,vision,security,saveSecurity,permissions,savePermissions,snapshot,busy:()=>settling,async close(){cancel();await finished;}};
+ return {draft:()=>draft,clearDraft:(expected:string|null)=>{if(draft?.id!==expected)return;if(draft&&state?.state==='completed')change({notice:'Provider configuration saved. Runtime application is reported separately.'});draft=undefined;},get,start,answer,cancel,vision,security,saveSecurity,permissions,savePermissions,snapshot,busy:()=>settling,async close(){cancel();await finished;}};
 }

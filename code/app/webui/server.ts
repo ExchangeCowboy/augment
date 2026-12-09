@@ -23,6 +23,7 @@ import type { Provider, Event } from '../types.ts';
 import type { Entry } from '../types.ts';
 import { projectActivity,skillActivity,ActivityStore } from './activity.ts';
 import {configuration} from './configuration.ts';
+import {adminSettings} from './admin-settings.ts';
 import { messageTime, timedHistory, type MessageTime } from './message-times.ts';
 import { parse as parseToml } from '../dependencies/toml.ts';
 import {widgetSettings,validateSettings} from './widget-settings.ts';
@@ -56,11 +57,12 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const activityStore=new ActivityStore(join(directory,'activity.db'));
  const saveSkillActivity=(session:string,receipt:Parameters<typeof skillActivity>[0])=>activityStore.appendOnce(session,skillActivity(receipt));
  const saveReviewFailure=(failure:import('../review-diagnostics.ts').ReviewFailure)=>{const session=failure.session||'__system__';activityStore.save(session,[...activityStore.get(session),{id:randomUUID(),name:'Background skill review',input:'',output:failure.message,status:'failed'}]);};
- const settings=configuration(root,dataRoot);
+ const settings=configuration(root,dataRoot,{draft:true});
  const runtime={revision:0,state:'ready',error:null as string|null};let reload:Promise<void>|undefined;
- // Presentation and onboarding refresh independently; other saved settings must
- // never silently route a new turn through a stale provider or registry.
- const fingerprint=(value:Config)=>{const {terminal,agent_name,onboarding,...settings}=value;return JSON.stringify(settings,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b))):value);};
+ // Presentation, onboarding and Clock's confirmed timezone are read live.
+ // In particular, Clock may migrate a valid legacy timezone during launch;
+ // it is not a stale provider/registry input requiring runtime replacement.
+ const fingerprint=(value:Config)=>{const {terminal,agent_name,onboarding,user_timezone,...settings}=value;return JSON.stringify(settings,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b))):value);};
  // Native ToolRegistry snapshots per-tool TOML at construction. Those settings
  // must participate in Apply, not just augment.toml and mod enablement.
  const toolConfiguration=async(tools:Tools)=>{
@@ -71,12 +73,13 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   if(runtime.state==='reloading'||runtime.state==='failed')return;
   let pending=false,error:string|null=null,toolInputs=observedTools;
   try{toolInputs=await toolConfiguration(lifecycleTools);pending=toolInputs!==appliedTools||fingerprint(await loadConfig(join(dataRoot,'config/augment.toml')))!==fingerprint(appliedConfig)||mods.statuses().some(m=>m.pendingRestart);}
-  catch{pending=true;error='Saved settings are invalid or unavailable. Repair configuration and Apply before sending work.';}
+  catch{pending=true;error='Saved settings are invalid or unavailable. Repair configuration and use Save changes before sending work.';}
   const state=pending?'pending':'ready';
   if(runtime.state!==state||runtime.error!==error||toolInputs!==observedTools){runtime.state=state;runtime.error=error;observedTools=toolInputs;runtime.revision++;}
  }
 
  const modRevision=()=>createHash('sha256').update(JSON.stringify(mods.statuses().map(m=>[m.id,m.desired]))).digest('hex');
+ const drafts=adminSettings(dataRoot,()=>mods.statuses(),()=>settings.draft());
  const preferences=widgetSettings(directory,new Set(mods.allWidgetIds()));
  const effects=effectSettings(directory);
  const appearance=presentation(dataRoot);
@@ -97,7 +100,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const assets=new Map<string,[string,string]>([
   ['/',['index.html','text/html; charset=utf-8']],['/admin',['admin.html','text/html; charset=utf-8']],
   ['/assets/ui.css',['ui.css','text/css; charset=utf-8']],['/assets/ui.js',['ui.js','text/javascript; charset=utf-8']],
-  ['/assets/security.js',['security.js','text/javascript; charset=utf-8']],['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
+  ['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
   ['/assets/logo.png',['logo.png','image/png']],
   ['/assets/plex.ttf',['plex.ttf','font/ttf']],['/assets/space.ttf',['space.ttf','font/ttf']],
@@ -194,6 +197,39 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    active.delete(m.id);if(live.lease)gate?.leaveOwner(live.lease);turnTools?.finishTurn();
   }
  }
+ async function applyRuntime(v:{configRevision:unknown;modRevision:unknown}){
+     // Failed runtime snapshots are deliberately frozen by refreshRuntime. A
+     // retry must pin the current saved tool bytes, not that failed observation.
+     const expectedTools=await toolConfiguration(lifecycleTools);
+     if(draining||closing||runtime.state==='reloading')fail(409,'Runtime is already draining or reloading');
+     if(settings.busy())fail(409,'Finish or cancel provider setup and wait for it to close before applying');
+     runtime.state='reloading';runtime.revision++;runtime.error=null;
+     const admitted=[...requests],turns=[...active.values()].map(l=>l.promise);
+     // Start on the next event-loop turn: the apply handler must finish before
+     // awaiting admitted HTTP mutations. Never abort/replay an admitted tool.
+     reload=new Promise<void>(resolve=>setImmediate(resolve)).then(async()=>{
+      await Promise.allSettled(admitted);await sessionAdmission;await Promise.allSettled(turns);await Promise.allSettled([...active.values()].map(l=>l.promise));
+      if(closing||draining)return;
+      lease=gate!.enterOwner('web-runtime');
+      if(v.configRevision!==(await settings.get()).revision||v.modRevision!==modRevision()||expectedTools!==await toolConfiguration(lifecycleTools))throw Error('Saved settings changed during drain');
+      const next=await loadConfig(join(dataRoot,'config/augment.toml'));
+      if(next.webui===false)throw Error('WebUI is disabled; normal service restart required');
+      const registry=new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
+      if(registry.statuses().some(m=>m.error&&m.desired))throw Error('Invalid selected mod');
+      const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills/.revisions')),cwd:join(dataRoot,'workspace'),settings:next.tools,search:next.search,webRead:next.web_read,firstRun:next.onboarding?.first_run,mods:registry});
+      await closeReviews(dataRoot);await communicationSync?.close();communicationSync=undefined;
+      await tools.lifecycle('launch');const adapter=await tools.sessionPersistence();
+      // Keep already loaded conversation history visible when Remember is
+      // disabled; do not silently persist new history against the owner choice.
+      if(!adapter&&sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length){m.recorded=true;await persist(m);}const old:import('../session-persistence.ts').SessionPersistence=sessions.adapter!;sessions.adapter=undefined;await sessions.save(m.id,history);sessions.adapter=old;}}
+      if(adapter&&!sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length)await adapter.save(m.id,history,true);}}
+      if(expectedTools!==await toolConfiguration(lifecycleTools))throw Error('Native tool settings changed during Apply');
+      appliedTools=observedTools=await toolConfiguration(tools);
+      appliedConfig=next;config=next;mods=registry;lifecycleTools=tools;sessions.adapter=adapter;
+      communicationSync=await mods.extension<{close():Promise<void>}>('webSync',tools);
+      startReviews();runtime.state='ready';runtime.revision++;
+     }).catch(()=>{runtime.state='failed';runtime.error='Reload failed or inbound work is active. Saved settings were not confirmed effective. Inspect configuration and retry Save changes when work finishes; no work was replayed.';runtime.revision++;}).finally(()=>{if(lease){gate?.leaveOwner(lease);lease=undefined;}});
+ }
  const server=createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000},(req,res)=>{
   let releaseMutation:(()=>void)|undefined;
   const pending=(async()=>{
@@ -228,6 +264,19 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(req.method==='GET'&&assets.has(path)){
     const [file,type]=assets.get(path)!;let bytes:Buffer|string=await readFile(join(import.meta.dirname,'assets',file));if(type.startsWith('text/html')&&authenticated){const e=await effects.get();bytes=bytes.toString().replace('<body','<body data-effects-enabled="'+e.enabled+'" data-effects-preset="'+e.preset+'" data-effects-duration="'+e.duration+'"');}res.writeHead(200,{'Content-Type':type,...headers});res.end(bytes);return;
    }
+   if(path==='/api/settings'){
+    if(req.method==='GET'){send(res,200,await drafts.get());return;}
+    if(req.method==='POST'){
+     const value=await body(req);
+     if(settings.busy()||draining||closing||runtime.state==='reloading')fail(409,'Finish provider setup or the current apply before saving. Drafts retained.');
+     let saved;try{saved=await drafts.save(value);}catch(error){fail((error as {status?:number}).status??400,(error as Error).message);}
+     settings.clearDraft(saved.savedDraftId);saved=await drafts.get(false);
+     if(saved.values.passwordRequired!==passwordRequired){auth.revokeSessions();passwordRequired=saved.values.passwordRequired;if(passwordRequired)res.setHeader('Set-Cookie',auth.issueSession());}
+     await refreshRuntime();
+     try{await applyRuntime({configRevision:(await settings.get()).revision,modRevision:modRevision()});send(res,202,{saved:true,applied:false,settings:saved,runtime:{...runtime}});}
+     catch{send(res,200,{saved:true,applied:false,settings:saved,runtime:{...runtime},error:'Settings saved but not applied. Drafts retained. Ordinary restart or retry after work finishes is required.'});}return;
+    }
+   }
    if(path==='/api/configuration'){
     if(req.method==='GET'){send(res,200,await settings.get());return;}
     if(req.method==='POST'){const v=await body(req);if(Object.keys(v).join(',')!=='revision')fail(400,'Configuration revision required');if(v.revision!==(await settings.get()).revision)fail(409,'Configuration changed. Reload before starting.');if(settings.busy())fail(409,'Configuration already in progress or cancelling. Wait for the current setup to close.');send(res,202,settings.start(v.revision));return;}
@@ -237,37 +286,10 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(path==='/api/configuration/vision'&&req.method==='POST'){try{send(res,200,await settings.vision(await body(req)));}catch(error){fail((error as {status?:number}).status??400,'Invalid or conflicting HTTP image capability setting. Reload settings before retrying.');}return;}
    if(authenticated&&(path==='/api/runtime'||/^\/api\/sessions\/web-[0-9a-f-]+(?:\/turn)?$/.test(path)))await refreshRuntime();
    if(path==='/api/runtime'){
-    if(req.method==='GET'){send(res,200,{...runtime,pendingApply:runtime.state==='pending',modelOverride:config.provider.model!==appliedConfig.provider.model,modRevision:modRevision(),effectiveProvider:config.provider.type??(config.provider.model?'codex':null),effectiveModel:config.provider.model??null,activeTurns:active.size});return;}
+    if(req.method==='GET'){send(res,200,{...runtime,pendingApply:runtime.state==='pending'||runtime.state==='failed',modelOverride:config.provider.model!==appliedConfig.provider.model,modRevision:modRevision(),effectiveProvider:config.provider.type??(config.provider.model?'codex':null),effectiveModel:config.provider.model??null,activeTurns:active.size});return;}
     if(req.method==='POST'){
      const v=await body(req);if(Object.keys(v).sort().join(',')!=='configRevision,modRevision,revision'||v.revision!==runtime.revision||v.modRevision!==modRevision()||v.configRevision!==(await settings.get()).revision)fail(409,'Saved configuration or runtime changed. Refresh before applying; no work was interrupted.');
-     if(draining||closing||runtime.state==='reloading')fail(409,'Runtime is already draining or reloading');
-     if(settings.busy())fail(409,'Finish or cancel provider setup and wait for it to close before applying');
-     runtime.state='reloading';runtime.revision++;runtime.error=null;
-     const admitted=[...requests],turns=[...active.values()].map(l=>l.promise),expectedTools=observedTools;
-     // Start on the next event-loop turn: the apply handler must finish before
-     // awaiting admitted HTTP mutations. Never abort/replay an admitted tool.
-     reload=new Promise<void>(resolve=>setImmediate(resolve)).then(async()=>{
-      await Promise.allSettled(admitted);await sessionAdmission;await Promise.allSettled(turns);await Promise.allSettled([...active.values()].map(l=>l.promise));
-      if(closing||draining)return;
-      lease=gate!.enterOwner('web-runtime');
-      if(v.configRevision!==(await settings.get()).revision||v.modRevision!==modRevision()||expectedTools!==await toolConfiguration(lifecycleTools))throw Error('Saved settings changed during drain');
-      const next=await loadConfig(join(dataRoot,'config/augment.toml'));
-      if(next.webui===false)throw Error('WebUI is disabled; normal service restart required');
-      const registry=new ModRegistry(join(root,'mods'),join(dataRoot,'config'));
-      if(registry.statuses().some(m=>m.error&&m.desired))throw Error('Invalid selected mod');
-      const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills/.revisions')),cwd:join(dataRoot,'workspace'),settings:next.tools,search:next.search,webRead:next.web_read,firstRun:next.onboarding?.first_run,mods:registry});
-      await closeReviews(dataRoot);await communicationSync?.close();communicationSync=undefined;
-      await tools.lifecycle('launch');const adapter=await tools.sessionPersistence();
-      // Keep already loaded conversation history visible when Remember is
-      // disabled; do not silently persist new history against the owner choice.
-      if(!adapter&&sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length){m.recorded=true;await persist(m);}const old:import('../session-persistence.ts').SessionPersistence=sessions.adapter!;sessions.adapter=undefined;await sessions.save(m.id,history);sessions.adapter=old;}}
-      if(adapter&&!sessions.adapter){for(const m of metadata.values()){const history=await sessions.load(m.id);if(history.length)await adapter.save(m.id,history,true);}}
-      if(expectedTools!==await toolConfiguration(lifecycleTools))throw Error('Native tool settings changed during Apply');
-      appliedTools=observedTools=await toolConfiguration(tools);
-      appliedConfig=next;config=next;mods=registry;lifecycleTools=tools;sessions.adapter=adapter;
-      communicationSync=await mods.extension<{close():Promise<void>}>('webSync',tools);
-      startReviews();runtime.state='ready';runtime.revision++;
-     }).catch(()=>{runtime.state='failed';runtime.error='Reload failed or inbound work is active. Saved settings were not confirmed effective. Inspect configuration and retry Apply when work finishes; no work was replayed.';runtime.revision++;}).finally(()=>{if(lease){gate?.leaveOwner(lease);lease=undefined;}});
+     await applyRuntime(v as {configRevision:unknown;modRevision:unknown});
      send(res,202,{...runtime});return;
     }
    }
@@ -398,12 +420,12 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     const images=await media.infos(m.id,value.images??[]);if(!value.message.trim()&&!images.length)fail(400,'Message or image required');
     if(images.length&&!sessions.adapter?.supportsImages)fail(422,'Durable image messages require an enabled native image-capable conversation store (Remember). Your draft was not sent.');
     if(value.draftRevision!==undefined&&value.draftRevision!==(m.draftRevision??0))fail(409,'Draft changed in another tab; review before sending');
-    await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and Apply saved configuration before sending work.');
+    await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and use Save changes before sending work.');
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
     if(images.length||(await loadHistory(m.id)).some(e=>e.images?.length)){const probe=options.providerFactory?.()??createProvider(config.provider,{harness:'',compactionHarness:''});try{const capability=await probe.imageCapability?.();if(!capability?.supported)fail(422,capability?.reason??'Configured provider does not advertise image input');}finally{await probe.close?.();}}
     if(closing||draining)fail(503,'Service is draining current work');
     // Capability discovery may await another transport; recheck global capacity.
-    await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and Apply saved configuration before sending work.');
+    await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and use Save changes before sending work.');
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
     let turnLease:string;try{turnLease=gate!.enterOwner('web-turn:'+m.id);}catch{fail(409,'Inbound work is active or uncertain. Wait for it to finish or reconcile before sending; no turn was accepted.');}
     const live:Live={controller:new AbortController(),promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[],lease:turnLease};active.set(m.id,live);m.busy=true;m.error=null;m.ownerRequired=false;m.stateRevision=(m.stateRevision??0)+1;
