@@ -10,7 +10,7 @@ augment_install() (
   directory=$(mktemp -d) || exit 1
   trap 'rm -rf -- "$directory"' EXIT
   if ! curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 60 \
-    'https://github.com/ExchangeCowboy/augment/releases/download/v1-build-53/bootstrap.sh' -o "$directory/bootstrap.sh"; then
+    'https://github.com/ExchangeCowboy/augment/releases/download/v1-build-55/bootstrap.sh' -o "$directory/bootstrap.sh"; then
     printf 'Bootstrap download failed; nothing installed.\n' >&2; exit 1
   fi
   [[ -s $directory/bootstrap.sh ]] || { printf 'Empty bootstrap; nothing installed.\n' >&2; exit 1; }
