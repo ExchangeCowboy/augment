@@ -50,6 +50,29 @@ class Recovery(unittest.TestCase):
         done,result=self.request(location=parent);self.assertEqual(done.returncode,0,result)
         return Path(result['path'])
 
+    def test_live_capture_refuses_concurrent_mutation_even_with_restored_mtime(self):
+        original=b.capture
+        target=self.root/'workspace/owner'
+        before=target.stat()
+        def changed(root,stage,readers=None):
+            result=original(root,stage,readers)
+            target.write_text('changed!!!')
+            os.utime(target,ns=(before.st_atime_ns,before.st_mtime_ns))
+            return result
+        with patch.object(b,'capture',side_effect=changed):
+            with self.assertRaisesRegex(ValueError,'changed during snapshot capture'):
+                b.backup(self.root,None,0,live=True)
+        self.assertFalse(list((self.root/'backup').iterdir()),'uncertain capture published an archive or left a stage')
+
+    def test_live_capture_verifies_sqlite_without_freezing_and_omits_process_receipts(self):
+        jobs=self.root/'app/temp/command-jobs';jobs.mkdir();(jobs/'synthetic.json').write_text('runtime-only receipt')
+        with patch.object(b,'frozen',side_effect=AssertionError('live backup must not suspend chat')):
+            result=b.backup(self.root,None,0,live=True)
+        folder=Path(result['path']);b.validate(folder)
+        self.assertFalse((folder/'app/temp/command-jobs').exists())
+        with sqlite3.connect(folder/'memory/mainmemory.db') as db:
+            self.assertEqual(db.execute('select * from facts').fetchall(),[(42,)])
+
     def test_whole_installation_round_trip_preserves_collection_modes_and_version(self):
         folder=self.save();m=b.validate(folder)
         self.assertRegex(folder.name,r'^FixtureAgent-\d{8}-\d{4}$')

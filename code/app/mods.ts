@@ -4,15 +4,13 @@ import { dirname, join, relative, isAbsolute, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse, stringify } from "smol-toml";
 import type { Tools } from "./tools.ts";
-import {migrateModPackages} from './mod-data.ts';
+import {migrateModPackages,retireStockPaths} from './mod-data.ts';
 import {configText} from './config-text.ts';
 import { legacyToolNames } from "./tool-aliases.ts";
 import type { Entry } from "./types.ts";
 import { parseSkill } from "./skills.ts";
 
-export const VAULT_INTERFACE_CONFLICT='Password vault and Password vault Lite are alternative interfaces. Disable one before enabling the other, or switch both in augment mods; restart required. Nothing was saved.';
-const vaultConflict=(choices:Record<string,boolean>)=>choices['password-vault']===true&&choices['password-vault-lite']===true;
-const vaultAdapter=(id:string)=>id==='password-vault'||id==='password-vault-lite';
+const DEFAULT_MODS=new Set(['clock','cortex','diagnostics','dream','edit-file','load-skill','vault','remember','skill-management','run-command','update-soul','update-user','web']);
 const ID=/^[a-z][a-z0-9-]{0,62}$/;
 const WIDGET_ID=/^[a-z][a-z0-9-]{0,62}$/;
 const MAX_PACKAGES=128,MAX_MANIFEST=64_000,MAX_WIDGETS=32;
@@ -72,13 +70,14 @@ export class ModRegistry{
  constructor(root:string,configDirectory:string,options:{readOnly?:boolean}={}){
   this.root=root;
   if(!options.readOnly)migrateModPackages(dirname(root));
+  if(!options.readOnly&&existsSync(join(root,'vault/mod.toml'))&&['password-vault','password-vault-lite'].some(id=>existsSync(join(root,id,'mod.toml'))))retireStockPaths(dirname(root));
   if(!options.readOnly){mkdirSync(root,{recursive:true});mkdirSync(configDirectory,{recursive:true});}
   if(existsSync(root))directory(root,"Mods directory");if(existsSync(configDirectory))directory(configDirectory,"config directory");this.configFile=join(configDirectory,"mods.toml");
   if(options.readOnly&&!existsSync(root))return;
   const children=readdirSync(root,{withFileTypes:true}).filter(entry=>!entry.name.startsWith(".")&&!["AGENTS.md","AUTHORING.md"].includes(entry.name)).sort((a,b)=>a.name.localeCompare(b.name));if(children.length>MAX_PACKAGES)throw Error(`Mods contains more than ${MAX_PACKAGES} packages.`);
   for(const child of children){
    // An updated retired onboarding folder may contain only preserved inert owner guides.
-   if(child.name==="onboarding"&&child.isDirectory()&&!existsSync(join(root,child.name,"mod.toml")))continue;
+   if(["onboarding","password-vault","password-vault-lite"].includes(child.name)&&child.isDirectory()&&!existsSync(join(root,child.name,"mod.toml")))continue;
    const item:Package={id:child.name,folder:join(root,child.name),widgets:[],running:false};this.packages.push(item);
    try{
     if(child.isSymbolicLink()||!child.isDirectory()||!ID.test(child.name))throw Error(`Invalid mod package directory: ${child.name}.`);directory(item.folder,`${child.name} package`);contained(root,item.folder);
@@ -91,13 +90,17 @@ export class ModRegistry{
   }
   const choices=this.readChoices();let changed=!existsSync(this.configFile);for(const item of this.packages)if(item.manifest&&!item.error&&choices[item.id]===undefined){choices[item.id]=this.defaultEnabled(item.id,configDirectory);changed=true;}
   if(changed&&!options.readOnly)this.writeChoices(choices);
-  for(const item of this.packages)if(item.manifest&&!item.error&&choices[item.id]===true&&!(vaultConflict(choices)&&vaultAdapter(item.id))){item.running=true;this.running.add(item.id);}
+  for(const item of this.packages)if(item.manifest&&!item.error&&choices[item.id]===true){item.running=true;this.running.add(item.id);}
  }
  private defaultEnabled(id:string,configDirectory=join(this.configFile,"..")):boolean {
-  if(id==="skill-management")return false;
+  if(id==='vault'){
+   const choices=this.readChoices();
+   if(choices.vault!==undefined)return choices.vault;
+   if(choices['password-vault']!==undefined||choices['password-vault-lite']!==undefined)return (choices['password-vault']===true)!==(choices['password-vault-lite']===true);
+  }
   const migrated:Record<string,string>={"load-skill":"load-skill",a2a:"a2a","run-command":"run-command","edit-file":"edit-file","teach-agent":"teach-agent","update-soul":"update-soul","update-user":"update-user",onboarding:"onboarding-tool"};
   const earlier:Record<string,string>={clock:"clock",cortex:"cortex",dream:"dream",remember:"remember",web:"web_search"};
-  const name=Object.hasOwn(migrated,id)?migrated[id]:Object.hasOwn(earlier,id)?earlier[id]:undefined;if(!name)return false;
+  const name=Object.hasOwn(migrated,id)?migrated[id]:Object.hasOwn(earlier,id)?earlier[id]:undefined;if(!name)return DEFAULT_MODS.has(id);
   let known=false,enabled=true;
   for(const candidate of new Set([name,legacyToolNames[name]].filter(Boolean))){
    const file=join(configDirectory,`${candidate}.toml`);
@@ -107,7 +110,7 @@ export class ModRegistry{
   if(existsSync(main)){regular(main,"main settings");const value=parse(readFileSync(main,"utf8"));if(object(value.tools))for(const candidate of [name,legacyToolNames[name]])if(typeof value.tools[candidate]==="boolean"){known=true;if(value.tools[candidate]===false)enabled=false;}}
   // The bootstrap reader defaults on only when there is no saved choice.
   // Legacy per-tool/main-config false still wins; other mods retain their defaults.
-  return known?enabled:id==="load-skill";
+  return known?enabled:DEFAULT_MODS.has(id);
  }
  /** Running packages stay frozen; declarative component availability rereads durable owner state. */
  available(id:string):boolean{
@@ -142,7 +145,7 @@ export class ModRegistry{
   mkdirSync(join(this.configFile,".."),{recursive:true});
   writeFileSync(temp,content,{flag:"wx",mode:0o600});renameSync(temp,this.configFile);
  }
- statuses():ModStatus[]{const choices=this.readChoices();return this.packages.map(item=>{const manifest=item.manifest,desired=manifest&&!item.error?(choices[item.id]??this.defaultEnabled(item.id)):false;return{id:item.id,friendlyName:manifest?.FriendlyName??item.id,friendlyDescription:manifest?.FriendlyDescription??"Invalid mod package.",augmentVersion:manifest?.AugmentVersion??null,version:manifest?.Version??null,components:{skills:manifest?.Skills??false,tools:manifest?.Tools??false,widgets:manifest?.Widgets??false},desired,running:item.running,pendingRestart:desired!==item.running,error:item.error??(vaultConflict(choices)&&vaultAdapter(item.id)?VAULT_INTERFACE_CONFLICT:null)};});}
+ statuses():ModStatus[]{const choices=this.readChoices();return this.packages.map(item=>{const manifest=item.manifest,desired=manifest&&!item.error?(choices[item.id]??this.defaultEnabled(item.id)):false;return{id:item.id,friendlyName:manifest?.FriendlyName??item.id,friendlyDescription:manifest?.FriendlyDescription??"Invalid mod package.",augmentVersion:manifest?.AugmentVersion??null,version:manifest?.Version??null,components:{skills:manifest?.Skills??false,tools:manifest?.Tools??false,widgets:manifest?.Widgets??false},desired,running:item.running,pendingRestart:desired!==item.running,error:item.error??null};});}
  async setEnabled(id:string,enabled:boolean):Promise<ModStatus[]>{return this.setChoices({[id]:enabled});}
  /** Single atomic save shared by Admin and the terminal checklist. Running state stays frozen. */
  async setChoices(changes:Record<string,boolean>,expected?:Record<string,boolean>):Promise<ModStatus[]>{
@@ -152,7 +155,7 @@ export class ModRegistry{
    const item=this.packages.find(entry=>entry.id===id);if(!item?.manifest||item.error)throw Error("Unknown or invalid mod package.");
    if(expected&&(choices[id]??this.defaultEnabled(id))!==expected[id])throw Error("Mod choices changed while the menu was open. Reopen augment mods; nothing was saved.");
   }
-  Object.assign(choices,changes);if(vaultConflict(choices))throw Error(VAULT_INTERFACE_CONFLICT);this.writeChoices(choices);return this.statuses();
+  Object.assign(choices,changes);this.writeChoices(choices);return this.statuses();
  }
  async beforeTurn(tools:Tools,query:string):Promise<Entry[]>{
   const entries:Entry[]=[];

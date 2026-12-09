@@ -3,8 +3,8 @@ import {isIP} from 'node:net';
 import type {Tools} from '../../app/tools.ts';
 import type {Arguments,ToolSpec,ToolResult} from '../../app/types.ts';
 import {argumentIssues,argumentFeedback} from '../../app/tool-validation.ts';
-import {diagnosticResult} from '../password-vault/diagnostics.ts';
-import {Vault} from '../password-vault/store.ts';
+import {diagnosticResult} from './diagnostics.ts';
+import {Vault} from './store.ts';
 const reference=(e:{id:string;revision:number})=>({id:e.id,revision:e.revision});
 export async function executeLite(tools:Tools,name:string,args:Arguments,displaySpec?:ToolSpec):Promise<ToolResult>{
  const spec=JSON.parse(readFileSync(new URL('./legacy-specs/'+name+'.json',import.meta.url),'utf8')) as ToolSpec;
@@ -34,7 +34,7 @@ export async function executeLite(tools:Tools,name:string,args:Arguments,display
    return {ok:true,data:{status:entries.length===0?'none':entries.length===1?'one':'many',total:entries.length,entries:entries.map(e=>({...e,reference:reference(e)}))}};
   }
   if(name==='vault-add'){
-   const {privateForm}=await import('../password-vault/private-form.ts');
+   const {privateForm}=await import('./private-form.ts');
    const title=args.friendlyname as string,value=await tools.privateInteraction!(signal=>privateForm(title,target!,signal));
    if(!value)return fail('CANCELLED','Private entry cancelled; nothing saved.');
    mutationStarted=true;
@@ -50,7 +50,7 @@ export async function executeLite(tools:Tools,name:string,args:Arguments,display
    if(vault.get(ref.id)||vault.revision(ref.id)!==receipt.revision)return fail('READBACK_UNCERTAIN','Exact deletion tombstone not confirmed.','unknown');
    return {ok:true,data:{...receipt,reference:ref,verified:true,outcome:'applied'}};
   }
-  const {sshUse,sshReset}=await import('../password-vault/ssh.ts');
+  const {sshUse,sshReset}=await import('./ssh.ts');
   if(vault.revision(ref.id)!==ref.revision)return fail('REVISION_CONFLICT','Selected login changed during consumer loading; ask the owner and inspect before selecting again.');
   mutationStarted=true;
   const data=name==='vault-ssh-exec'?await sshUse(tools,vault,ref.id,args.command as string,args.timeout_ms as number|undefined,tools.turnSignal,args.private_input):await sshReset(tools,vault,ref.id,ref.revision,args.old_fingerprint as string,args.new_fingerprint as string);

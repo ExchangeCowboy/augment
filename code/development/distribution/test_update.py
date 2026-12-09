@@ -64,6 +64,46 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(list(self.home.glob('.augment-update-*')))
         u.ownership(self.root)
 
+    def qualify_vault_retirement(self, with_inventory):
+        old=Path(os.environ['AUGMENT_OLD_VAULT_PRODUCT']) if os.environ.get('AUGMENT_OLD_VAULT_PRODUCT') else self.home/'old-stock'
+        if not old.exists():
+            # An isolated legacy-layout fixture, never an owner installation.
+            for mod in ('password-vault','password-vault-lite'):
+                base=old/'mods'/mod;(base/'skills/vault-use').mkdir(parents=True)
+                (base/'mod.toml').write_text('Id="'+mod+'"\n')
+                (base/'skills/vault-use/SKILL.md').write_text('# Former stock guide\n')
+        stock=[]
+        for mod in ('password-vault','password-vault-lite'):
+            shutil.copytree(old/'mods'/mod,self.root/'mods'/mod,dirs_exist_ok=True)
+            for source in (old/'mods'/mod).rglob('*'):
+                if source.is_file():stock.append(dict(path=source.relative_to(old).as_posix(),sha256=u.hashlib.sha256(source.read_bytes()).hexdigest()))
+        if with_inventory:(self.root/u.SHIPPED).write_text(json.dumps(stock))
+        guide='mods/password-vault-lite/skills/vault-use/SKILL.md'
+        (self.root/guide).write_text('# Owner vault notes\n')
+        custom=self.root/'mods/password-vault-lite/custom.txt';custom.write_text('owner neighbor')
+        (self.root/'config/mods.toml').write_text('[mods]\npassword-vault-lite=false\npassword-vault=false\nclock=false\n')
+        key=self.root/'data/password-vault/key';key.parent.mkdir(parents=True);key.write_bytes(b'synthetic preserved encrypted-store key')
+        entries=json.loads((self.incoming/u.SHIPPED).read_text())
+        for name in ('mods/vault/mod.toml','mods/vault/tools/vault/tool.json','app/remaining-mods-migration.json','app/retired_paths.py','config/mods.toml'):
+            target=self.incoming/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(PRODUCT/name,target);entries.append(dict(path=name,sha256=u.hashlib.sha256(target.read_bytes()).hexdigest()))
+        (self.incoming/u.SHIPPED).write_text(json.dumps(entries))
+        choices=(self.root/'config/mods.toml').read_bytes()
+        for _ in range(2):
+            u.update(self.root,self.incoming)
+            self.assertEqual((self.root/'config/mods.toml').read_bytes(),choices)
+            self.assertEqual((self.root/(guide+'.pre-retirement')).read_text(),'# Owner vault notes\n')
+            self.assertEqual(custom.read_text(),'owner neighbor')
+            self.assertEqual(key.read_bytes(),b'synthetic preserved encrypted-store key')
+            self.assertFalse((self.root/'mods/password-vault/mod.toml').exists())
+            self.assertFalse((self.root/'mods/password-vault-lite/mod.toml').exists())
+            self.assertTrue((self.root/'mods/vault/tools/vault/tool.json').exists())
+
+    def test_vault_retirement_without_old_inventory(self):
+        self.qualify_vault_retirement(False)
+
+    def test_vault_retirement_with_old_inventory(self):
+        self.qualify_vault_retirement(True)
+
     def test_absent_network_config_does_not_disable_login_on_update(self):
         path = 'config/webui.toml'
         content = b'require_password = false\n'

@@ -9,9 +9,9 @@ import {createHash} from 'node:crypto';
 const product=resolve(process.env.AUGMENT_VAULT_PRODUCT??fileURLToPath(new URL('../../',import.meta.url)));
 const load=async(p:string)=>import(pathToFileURL(join(product,p)).href);
 const {Server}=createRequire(join(product,'app/package.json'))('ssh2');
-const {Vault,copiedID}=await load('mods/password-vault/store.ts');
+const {Vault,copiedID}=await load('mods/vault/store.ts');
 const {runtimeTools}=await load('mods/a2a/context.ts');
-const {sshUse,sshTrust,sshReset,sshTarget}=await load('mods/password-vault/ssh.ts');
+const {sshUse,sshTrust,sshReset,sshTarget}=await load('mods/vault/ssh.ts');
 const {stringify}=await load('app/dependencies/toml.ts');
 const evidence:any={product,synthetic:true,server:'ssh2 actual loopback SSH protocol + /bin/sh command execution',receipts:[],roots:[]};
 const secret='synthetic-'+crypto.randomUUID(),rotated='rotated-'+crypto.randomUUID();
@@ -110,7 +110,7 @@ test('all-off, run-command disabled and restricted local-host access remain enfo
  }finally{v.close();}
 });
 test('private-form credential -> two authenticated peers teach -> recipient actual SSH and stable-copy update',async()=>{
- const {remote}=await load('mods/password-vault/transport.ts');const s=await service(),teacher=fixture(),student=fixture();let c=cred(s.target);
+ const {remote}=await load('mods/vault/transport.ts');const s=await service(),teacher=fixture(),student=fixture();let c=cred(s.target);
  if(process.env.AUGMENT_VAULT_PRIVATE_FIXTURE){const input=new Vault(process.env.AUGMENT_VAULT_PRIVATE_FIXTURE);try{const meta=input.list();assert.equal(meta.length,1);c=input.use(meta[0].id,(entered:any)=>({...entered,target:s.target,username:'fixture-user'}));s.rotate(c.password);}finally{input.close();}}
  const secretValue=c.password;
  const env={...process.env,AUGMENT_VAULT_PRODUCT:product,AUGMENT_A2A_T_S:'synthetic-teacher-student',AUGMENT_A2A_S_T:'synthetic-student-teacher'};

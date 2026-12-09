@@ -8,7 +8,7 @@ import {Skills} from '../../app/skills.ts';
 import {parseAction} from '../../app/providers/protocol.ts';
 import {actionFields} from '../../app/action-fields.ts';
 import {RememberStore} from '../../mods/remember/store.ts';
-import {Vault} from '../../mods/password-vault/store.ts';
+import {Vault} from '../../mods/vault/store.ts';
 import {TeachStore} from '../../mods/teach-agent/tools/teach-agent/store.ts';
 import {A2AServer} from '../../mods/a2a/tools/a2a/server.ts';
 import {createDocument,readDocument} from '../../mods/cortex/store.ts';

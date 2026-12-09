@@ -1,6 +1,0 @@
-Id="password-vault-lite"
-FriendlyName="Password vault Lite"
-FriendlyDescription="A simpler add, find, delete and SSH-command interface using the same encrypted vault. Private password entry is terminal-only. Choose this or Password vault, not both; apply or restart to switch."
-AugmentVersion="1.0"
-Tools=true
-Skills=true

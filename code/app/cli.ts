@@ -258,6 +258,7 @@ Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
       firstRun: !values.demo && config.onboarding?.first_run,
       requiredCommandSkill: values["require-command-skill"] ? "command-runner-use" : undefined, mods });
     tools.backupDisplay={notice:message=>ui.notice(message),docked:()=>ui.docked};
+    tools.frontendTurnBoundary=true;
     await tools.lifecycle("launch");
     await renderAccess(dataRoot);
     const readyTrace=new DiagnosticTrace(await tools.diagnostics(),{providerId:randomUUID()}),providerKind=values.demo?"demo":config.provider.type==="openai-compatible"?"http":"codex";const readyStarted=performance.now();readyTrace.emit("provider_ready_started",{providerKind});
@@ -308,7 +309,7 @@ Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
       ui.begin();
       try { const reply=await agent.run(message,undefined,signal);if(ui instanceof ConsoleUI)ui.setName(await loadPersonalName(dataRoot));ui.reply(reply, agent.runs.at(-1));tools.frontendDelivery(values["avatar-stdio"]?"avatar":"terminal","completed",reply.length); }
       catch (error) { tools.frontendDelivery(values["avatar-stdio"]?"avatar":"terminal","failed");if(error instanceof TurnInterrupted)ui.interrupted(error.message);else {ui.error(error);process.exitCode = 1;} }
-      finally { currentTurn=undefined;ui.stop(); await sessions.save(session, agent.history, agent.runs); }
+      finally { currentTurn=undefined;ui.stop();try{await sessions.save(session, agent.history, agent.runs);}finally{tools.finishTurn();} }
     }
     async function runDream(id?: string): Promise<void> {
       if(shutdown.stopping)return;
@@ -485,7 +486,7 @@ Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
     else console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   } finally {
-    if(reviewRoot)await closeReviews(reviewRoot);
+    if(reviewRoot){await (await import('./managed-process.ts')).closeManagedProcesses(reviewRoot);await closeReviews(reviewRoot);}
     await activeProvider?.close?.();
     if(ownerLease)ownerGate?.leaveOwner(ownerLease);
     ownerGate?.close();

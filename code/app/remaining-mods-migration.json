@@ -60,22 +60,6 @@
       "mods/onboarding/tools/onboarding-tool/complete_onboarding.ts",
       "mods/onboarding/tools/onboarding-tool/complete-onboarding.ts",
       "mods/onboarding/tools/onboarding-tool/tool.json"
-    ],
-    "password-vault": [
-      "mods/password-vault/tools/password-vault/tool.json",
-      "mods/password-vault/tools/password-vault/password-vault.ts"
-    ],
-    "password-vault-lite": [
-      "mods/password-vault-lite/tools/vault-ssh-exec/tool.json",
-      "mods/password-vault-lite/tools/vault-ssh-exec/vault-ssh-exec.ts",
-      "mods/password-vault-lite/tools/vault-ssh-reset/tool.json",
-      "mods/password-vault-lite/tools/vault-ssh-reset/vault-ssh-reset.ts",
-      "mods/password-vault-lite/tools/vault-delete/vault-delete.ts",
-      "mods/password-vault-lite/tools/vault-delete/tool.json",
-      "mods/password-vault-lite/tools/vault-find/vault-find.ts",
-      "mods/password-vault-lite/tools/vault-find/tool.json",
-      "mods/password-vault-lite/tools/vault-add/tool.json",
-      "mods/password-vault-lite/tools/vault-add/vault-add.ts"
     ]
   },
   "guides": {
@@ -134,14 +118,6 @@
     "mods/onboarding/skills/onboarding-skill/SKILL.md": {
       "mod": "onboarding",
       "sha256": "d50e495f5b5ff217144b33cdedf9e806ff59ede2c299fbdab6957cd8afd7adac"
-    },
-    "mods/password-vault/skills/password-vault-use/SKILL.md": {
-      "mod": "password-vault",
-      "sha256": "82c5879479b82f8ad98b19b270ae45b70e8c1f8dc0963e9b79bc0375aca21793"
-    },
-    "mods/password-vault-lite/skills/vault-lite-use/SKILL.md": {
-      "mod": "password-vault-lite",
-      "sha256": "d95771122f888b01c5664d7bc97af310ccad697987a00dec3640d8dde6b12b19"
     }
   },
   "retiredApp": [
@@ -150,5 +126,51 @@
     "app/backchatter-cli.ts",
     "app/webui/communications.ts",
     "app/dependencies/a2a.ts"
-  ]
+  ],
+  "retiredFiles": {
+    "mods/password-vault-lite/legacy-specs/vault-add.json": "f34cb32abf6414f153fb1711ad6690a37d43f50b2c97678fc0065d9863f9d07a",
+    "mods/password-vault-lite/legacy-specs/vault-delete.json": "f5b18f92efef33cb8aa5cd9c1a2f42f8875fb874ccd64aae01d42b7c41f40f41",
+    "mods/password-vault-lite/legacy-specs/vault-find.json": "f7af19abccfdeeb52240fad7e0a6329659fd4f2707522919e61cdd63770cda16",
+    "mods/password-vault-lite/legacy-specs/vault-ssh-exec.json": "2cb48c341673209694be2f0788c076521b3857f82441dffc5d5082b1c3a85c47",
+    "mods/password-vault-lite/legacy-specs/vault-ssh-reset.json": "e547dcfac24a9c5daf8e98e8198489c2a96c819e16730d675f29ee57b36d376f",
+    "mods/password-vault-lite/lite.ts": "a39857af4fd6ca435ad20dd8482c87f57b68305198319548b438f5c08d879548",
+    "mods/password-vault-lite/mod.toml": "a56218c47f276b90ff8cef62c129b49f4b85c6a336c8167ef3fcd939938d7eae",
+    "mods/password-vault-lite/skills/vault-lite-use/SKILL.md": "d95771122f888b01c5664d7bc97af310ccad697987a00dec3640d8dde6b12b19",
+    "mods/password-vault-lite/skills/vault-use/SKILL.md": "4514845981d3e62d01385e817c692eb1666e565f4cbc8b1b83c73ee04c856f1a",
+    "mods/password-vault-lite/tools/vault-add/tool.json": "",
+    "mods/password-vault-lite/tools/vault-add/vault-add.ts": "",
+    "mods/password-vault-lite/tools/vault-delete/tool.json": "",
+    "mods/password-vault-lite/tools/vault-delete/vault-delete.ts": "",
+    "mods/password-vault-lite/tools/vault-find/tool.json": "",
+    "mods/password-vault-lite/tools/vault-find/vault-find.ts": "",
+    "mods/password-vault-lite/tools/vault-ssh-exec/tool.json": "",
+    "mods/password-vault-lite/tools/vault-ssh-exec/vault-ssh-exec.ts": "",
+    "mods/password-vault-lite/tools/vault-ssh-reset/tool.json": "",
+    "mods/password-vault-lite/tools/vault-ssh-reset/vault-ssh-reset.ts": "",
+    "mods/password-vault-lite/tools/vault/tool.json": "2206f4e25061bd2453c45cbbfd66e1177b56fe41ce9429ee365d94a8acd2c4f9",
+    "mods/password-vault-lite/tools/vault/vault.ts": "5df46ae60123c867b6e0a10f5f733a4bdd2475b5ec222496915ae9c693467423",
+    "mods/password-vault/README.md": "46cf544df2ef75ab7d95cd441df92eba646ee2c4949446e7b0e239c1c923ce11",
+    "mods/password-vault/capability.ts": "805ad5b3b1c3e026452c5cfac0ce8bae6eee96adfcddb143e0a9f0fa6d1f324e",
+    "mods/password-vault/combined.ts": "3fa9346725d8b968a839dd2277966d7fbcccabb5bd68309f0193b29690d1a223",
+    "mods/password-vault/diagnostics.ts": "41101341def137cfb947f8939019d72daaa5f80ec64781063690b64517482647",
+    "mods/password-vault/full-tool.json": "2bc065ee06e319859a09b5eabf7ab1ab3751f0f236b1d6e4608819feaa79746a",
+    "mods/password-vault/full.ts": "d15a3c1527d6caf7aa6cd47bf10637b171ca0cfccf5fc978e688ead0b5864102",
+    "mods/password-vault/http-transport.ts": "80a43afdfbab65800757fe9c536287ba51d2bf2da9628b9e31862d6b297899a6",
+    "mods/password-vault/http.ts": "82e65d5eb6bc80580cd472174f2b0910cb837c9836e33fc68a5fe7c80c5cd5d6",
+    "mods/password-vault/mod.toml": "ccd2e396effd4702502304feaf1a17388211968375399c699b4cecc54db0c085",
+    "mods/password-vault/mod.ts": "d1fa303b1a82b17332fec8fc652944e58e1ec2c522fda6dfd85aece66c96f064",
+    "mods/password-vault/private-form.ts": "7bf4709f4b08eec2b959f6b6d67ff2b5123cf1b668250b8df8191faa1490c115",
+    "mods/password-vault/process-input.ts": "3e58a390b73e67ee67a3ce03ed46cc654792de55e5f9e4d8704df56b3ca7ba42",
+    "mods/password-vault/skills/password-vault-use/SKILL.md": "82c5879479b82f8ad98b19b270ae45b70e8c1f8dc0963e9b79bc0375aca21793",
+    "mods/password-vault/skills/vault-use/SKILL.md": "d6edf02ba2b5d111f5976b008fc0213b14b469ef3422c91d3420e8ec8f14e135",
+    "mods/password-vault/ssh.ts": "a3ea8c98416feb10986ff177deaca8ed6c1968a72860554bd6edafc9dc8dbc6d",
+    "mods/password-vault/store.ts": "bf39526c402dc8d0479cd2d18f605f5eacf16ada3f206b434ff0b9ab119b44ea",
+    "mods/password-vault/tools/password-vault/password-vault.ts": "",
+    "mods/password-vault/tools/password-vault/tool.json": "",
+    "mods/password-vault/tools/vault/tool.json": "beb5fc4b73b54ca420076e6e46ac4b32e814a8b8addf8b67dde332e31352ce4d",
+    "mods/password-vault/tools/vault/vault.ts": "72977e92b6259ecd24519e3ddb983e8724eaddcf59d124afc5a956e14a35db02",
+    "mods/password-vault/transport.ts": "fd65d134c393a8c03e44eccd04a5c4ef4e4cdb28c8fad5e4e4bc444b3191fe93",
+    "tools/backup/tool.json": "f05fcc4acb8fd17edf4d497c7ea172bf4ce8f55e925bd3c890006e6055203c7c",
+    "tools/backup/backup.ts": "f1090ae8df1e099f1d0ffd0d9ca902536945438533e5f6dcf1a6714878968e17"
+  }
 }

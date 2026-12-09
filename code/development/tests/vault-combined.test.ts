@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const product=resolve(process.env.AUGMENT_VAULT_PRODUCT??new URL('../../',import.meta.url).pathname);
 const load=(p:string)=>import(pathToFileURL(join(product,p)).href);
-const {Vault}=await load('mods/password-vault/store.ts');
+const {Vault}=await load('mods/vault/store.ts');
 const {runtimeTools}=await load('mods/a2a/context.ts');
 const {parseAction}=await load('app/providers/protocol.ts');
 const {actionFields}=await load('app/action-fields.ts');
@@ -33,18 +33,20 @@ test('scope and per-operation disables survive consolidation; no form or transpo
  writeFileSync(join(r,'config/vault.toml'),'enabled=false\n');const off=runtimeTools(r,product);assert.equal(off.specs().some((s:any)=>s.name==='vault'),false);assert.equal((await off.execute('vault',{action:'find'})).ok,false);
  }finally{rmSync(r,{recursive:true,force:true});}
 });
-test('Full selection retains existing full actions and shared store without enabling remote capabilities',async()=>{
+test('regular selection migrates to canonical five-action interface without old full powers',async()=>{
  const r=fixture(true);let v:any;try{
- const t=runtimeTools(r,product),spec=t.specs().find((s:any)=>s.name==='vault');assert.ok(spec);for(const action of ['list','get','query','add','update','delete','ssh-exec','ssh-trust','ssh-reset','http-basic','http-form','http-login','http-request','http-logout','teach','remote-list','remote-get','remote-delete','find'])assert.ok(spec.parameters.properties.action.enum.includes(action));
+ const t=runtimeTools(r,product),spec=t.specs().find((s:any)=>s.name==='vault');assert.ok(spec);
+ assert.deepEqual(spec.parameters.properties.action.enum.slice().sort(),['add','delete','find','ssh-exec','ssh-reset']);
  v=new Vault(r);const e=v.save({title:'Full fixture',target:'https://fixture.invalid',username:'synthetic',password:'synthetic-only'});
- for(const active of [{action:'list'},{action:'get',id:e.id},{action:'query',query:'Full'},{action:'find',friendlyname:'Full fixture'}]){const a=parseAction(wire({...noise(spec,active.action,active),...active}),[spec]);assert.equal((await t.execute(a.tool,a.arguments)).ok,true);}
- assert.equal((await t.execute('vault',{action:'update',id:e.id,revision:1})).ok,false);assert.equal((await t.execute('vault',{action:'remote-list',peer:'unapproved'})).ok,false);assert.ok(v.get(e.id));
+ const found=await t.execute('vault',{action:'find',friendlyname:'Full fixture'});assert.equal(found.ok,true);assert.equal(found.data.entries[0].id,e.id);
+ for(const action of ['list','get','query','update','remote-list','http-login'])assert.equal((await t.execute('vault',{action,id:e.id,revision:1})).ok,false);
+ assert.ok(v.get(e.id));
  }finally{v?.close();rmSync(r,{recursive:true,force:true});}
 });
 
 test('combined capability retains exact private stdin reference/destination/channel binding',async()=>{
  const r=fixture(),t=runtimeTools(r,product),v=new Vault(r);try{
- const {withPrivateInput}=await load('mods/password-vault/process-input.ts');const e=v.save({title:'Local',target:'process://local',username:'synthetic',password:'synthetic-private-input'});const descriptor={reference:{id:e.id,revision:1},target:'process://local',channel:'stdin'};let calls=0;
+ const {withPrivateInput}=await load('mods/vault/process-input.ts');const e=v.save({title:'Local',target:'process://local',username:'synthetic',password:'synthetic-private-input'});const descriptor={reference:{id:e.id,revision:1},target:'process://local',channel:'stdin'};let calls=0;
  const use=async(input:any,target='process://local',username='synthetic')=>withPrivateInput(t,input,target,username,async(steps:any[],valid:any)=>{calls++;assert.equal(steps[0].value,'synthetic-private-input');assert.equal(valid(),true);return {lines:steps.length};},v);
  assert.deepEqual(await use([descriptor]),{lines:1});assert.equal(calls,1);
  for(const d of [{...descriptor,channel:'pty'},{...descriptor,reference:{id:e.id,revision:2}},{...descriptor,target:'ssh://fixture.invalid'}])await assert.rejects(use([d]));await assert.rejects(use([descriptor],'process://local','other'));assert.equal(calls,1);assert.equal(v.list().length,1);
@@ -54,13 +56,13 @@ test('combined capability retains exact private stdin reference/destination/chan
 test('supported repeated preservation retires stock splits, preserves custom inert guides/neighbors and encrypted entries',async()=>{
  const r=fixture();let current=r;try{
  const old=process.env.AUGMENT_OLD_VAULT_PRODUCT!;assert.ok(old);for(const name of ['password-vault','password-vault-lite'])cpSync(join(old,'mods',name),join(r,'mods',name),{recursive:true});
- const custom='# Preserved owner vault notes\n';writeFileSync(join(r,'mods/password-vault-lite/skills/vault-lite-use/SKILL.md'),custom);writeFileSync(join(r,'mods/password-vault-lite/tools/vault-find/custom.txt'),'custom neighbor');const v=new Vault(r),entry=v.save({title:'Retained',target:'process://local',username:'synthetic',password:'synthetic-retained'});v.close();
+ const custom='# Preserved owner vault notes\n';writeFileSync(join(r,'mods/password-vault-lite/skills/vault-use/SKILL.md'),custom);writeFileSync(join(r,'mods/password-vault-lite/tools/vault/custom.txt'),'custom neighbor');const v=new Vault(r),entry=v.save({title:'Retained',target:'process://local',username:'synthetic',password:'synthetic-retained'});v.close();
  const {preserveInstallation}=await load('app/installation-state.ts');const {ModRegistry}=await load('app/mods.ts');
  for(let i=0;i<2;i++){
   const stage=join(r,'stage-'+i);mkdirSync(stage);for(const d of ['config','identity','skills','tools','mods'])cpSync(join(product,d),join(stage,d),{recursive:true});await preserveInstallation(current,stage);
   for(const name of ['vault-add','vault-find','vault-delete','vault-ssh-exec','vault-ssh-reset'])assert.equal(existsSync(join(stage,'mods/password-vault-lite/tools',name,'tool.json')),false);
-  assert.ok(existsSync(join(stage,'mods/password-vault-lite/tools/vault/tool.json')));assert.equal(readFileSync(join(stage,'mods/password-vault-lite/tools/vault-find/custom.txt'),'utf8'),'custom neighbor');assert.equal(readFileSync(join(stage,'mods/password-vault-lite/skills/vault-lite-use/SKILL.pre-mod.md'),'utf8'),custom);
-  const registry=new ModRegistry(join(stage,'mods'),join(stage,'config'));assert.deepEqual(registry.statuses().filter((m:any)=>m.error),[]);assert.equal(registry.statuses().find((m:any)=>m.id==='password-vault-lite').running,true);const after=new Vault(stage);assert.equal(after.get(entry.id).revision,1);assert.equal(after.list().length,1);after.close();current=stage;
+  assert.ok(existsSync(join(stage,'mods/vault/tools/vault/tool.json')));assert.equal(readFileSync(join(stage,'mods/password-vault-lite/tools/vault/custom.txt'),'utf8'),'custom neighbor');assert.equal(readFileSync(join(stage,'mods/password-vault-lite/skills/vault-use/SKILL.md.pre-retirement'),'utf8'),custom);
+  const registry=new ModRegistry(join(stage,'mods'),join(stage,'config'));assert.deepEqual(registry.statuses().filter((m:any)=>m.error),[]);assert.equal(registry.statuses().find((m:any)=>m.id==='vault').running,true);assert.equal(registry.statuses().some((m:any)=>m.id==='password-vault'||m.id==='password-vault-lite'),false);const after=new Vault(stage);assert.equal(after.get(entry.id).revision,1);assert.equal(after.list().length,1);after.close();current=stage;
  }
  }finally{rmSync(r,{recursive:true,force:true});}
 });

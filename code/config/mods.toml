@@ -1,8 +1,17 @@
 # Owner mod choices. Use WebUI Admin Apply or restart Augment to apply changes.
 [mods]
+a2a = false
 clock = true
 cortex = true
+diagnostics = true
 dream = true
-diagnostics = false
+edit-file = true
+load-skill = true
 remember = true
+run-command = true
+skill-management = true
+teach-agent = false
+update-soul = true
+update-user = true
+vault = true
 web = true

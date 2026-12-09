@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {createServer} from 'node:net';
 const product=resolve(process.env.AUGMENT_VAULT_PRODUCT??new URL('../../',import.meta.url).pathname);
 const load=(p:string)=>import(pathToFileURL(join(product,p)).href);
-const {Vault}=await load('mods/password-vault/store.ts');
+const {Vault}=await load('mods/vault/store.ts');
 const {runtimeTools}=await load('mods/a2a/context.ts');
 test('disabled SSH is actionable not_applied without schema, network, private form or persisted mutation',async()=>{
  const r=mkdtempSync(join(process.env.TMPDIR!,'owner-trial-'));let connections=0,forms=0;const server=createServer(s=>{connections++;s.destroy();});await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));let v:any;

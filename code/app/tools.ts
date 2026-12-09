@@ -39,10 +39,15 @@ export class Tools {
   currentOwnerMessage?:string;
   afterDelivery?:(success:boolean)=>void;
   backupDisplay?:{notice:(message:string)=>void;docked:()=>boolean};
+  processEvent?:(event:Extract<import('./types.ts').Event,{type:'process_status'}>)=>void;
   reviewCapture?:(history:Entry[])=>Promise<void>;
   /** Installed only by interactive owner terminal. No model-visible secret arguments/results. */
   privateInteraction?: <T>(work:(signal?:AbortSignal)=>Promise<T>)=>Promise<T>;
   turnSignal?:AbortSignal;
+  turnActive=false;
+  frontendTurnBoundary=false;
+  afterTurn:(()=>void)[]=[];
+  finishTurn():void{this.turnActive=false;for(const release of this.afterTurn.splice(0))release();}
   private persistence?:Promise<import("./session-persistence.ts").SessionPersistence|undefined>;
   private diagnosticsRecorder?:Promise<DiagnosticsRecorder|undefined>;
   diagnosticTrace=new DiagnosticTrace();

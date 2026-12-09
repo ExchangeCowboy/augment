@@ -1,6 +1,6 @@
 # Private credential input to commands
 
-`vault-ssh-exec`, original `password-vault` action `ssh-exec`, and `run-command` accept optional `private_input`. The model selects current vault metadata and an explicit destination; the runtime decrypts and writes password lines directly to that invocation's stdin. No clipboard, string/placeholder substitution, secret-bearing argv/environment or separate command runner is used.
+`vault` action `ssh-exec` and foreground `run-command` accept optional `private_input`. The model selects current vault metadata and an explicit destination; the runtime decrypts and writes password lines directly to that invocation's stdin. No clipboard, string/placeholder substitution, secret-bearing argv/environment or separate command runner is used. Managed background commands do not retain private stdin.
 
 ## Password-required sudo over SSH
 
@@ -8,6 +8,7 @@ Find the selected login first. Copy its reference and **exact stored target**:
 
 ```json
 {
+  "action": "ssh-exec",
   "reference": {"id": "copy-from-find", "revision": 1},
   "command": "sudo -S -k -p AUGMENT_SUDO: id -u",
   "private_input": [{
@@ -19,7 +20,7 @@ Find the selected login first. Copy its reference and **exact stored target**:
 }
 ```
 
-For the original interface, use `action:"ssh-exec"` and top-level `id` instead of top-level `reference`; `private_input` is identical. SSH authentication and stdin are independent: the command still authenticates using the selected SSH login. A different stdin credential is allowed only when its exact target and username match that login. Both credentials' revisions are checked again before execution and during use. Host-key pinning/mismatch protections and run-command/required-skill/access gates remain in force. No sudoers or server-policy change is required or performed by this feature.
+The original regular/full interface is retired. SSH authentication and stdin are independent: the command still authenticates using the selected SSH login. A different stdin credential is allowed only when its exact target and username match that login. Both credentials' revisions are checked again before execution and during use. Host-key protections and Run Command/access checks remain in force; usage guides are optional. No sudoers or server-policy change is required or performed by this feature.
 
 A nonzero command exit is a command failure, not successful privilege escalation. Verify the actual requested action with readback. `sudo -S` must be supported by the destination's policy; requiretty policies, `/dev/tty`-only programs and arbitrary interactive shells are not supported by this pipe-only path.
 
@@ -38,7 +39,7 @@ Every controller owns exactly its new process/SSH exec channel. No global input 
 
 ## Local run-command
 
-Use a credential whose stored target is exactly `process://local`. Lite can add it with `{"type":"local","friendlyname":"Local sudo"}` (no host/port); the original add uses that target. Username/password entry remains owner-private. Copy its reference into `run-command.private_input`, with `target:"process://local"` and `channel:"stdin"`. It feeds only this invocation's policy-controlled shell stdin. It cannot select a stored remote SSH credential for local insertion. The vault interface must be enabled, and existing command tool/skill/access settings still apply. Credentials are not a bypass for the OS, shell policy or local sudo policy.
+Use a credential whose stored target is exactly `process://local`. Add it with `vault` and `{"action":"add","type":"local","friendlyname":"Local sudo"}` (no host/port). Username/password entry remains owner-private. Copy its reference into foreground `run-command.private_input`, with `target:"process://local"` and `channel:"stdin"`. It feeds only this invocation's policy-controlled shell stdin. It cannot select a stored remote SSH credential for local insertion. Vault and Run Command must be enabled, and existing access settings still apply. Credentials are not a bypass for the OS, shell policy or local sudo policy.
 
 ## Boundary and limits
 

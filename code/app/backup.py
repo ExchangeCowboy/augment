@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Same-machine whole-installation recovery. Only the JSON result is public.
 
-Linux process suspension is bounded by a separate pipe guardian: even SIGKILL of
-this worker resumes the exact stopped PID/start-time pairs. SQLite uses its own
-snapshot API, never a raw live main-file copy. Trusted external code is not a
-sandbox; unknown installation consumers cause refusal, not speculative signals.
+The CLI uses stable-window live capture: no terminal suspension, no automatic
+retry, and no publication if source metadata changes during the complete copy.
+SQLite read transactions and its snapshot API retain committed WAL contents.
+The legacy frozen-engine protocol retains its bounded guardian for compatibility;
+even SIGKILL resumes the exact stopped PID/start-time pairs. Neither is a sandbox.
 """
 import contextlib
 import datetime
@@ -238,7 +239,7 @@ def entries(root):
     def walk(folder):
         for p in sorted(folder.iterdir()):
             name = p.relative_to(root).as_posix()
-            if name == 'backup' or name == MANIFEST or any(name == lock + suffix for lock in RUNTIME for suffix in ('', '-wal', '-shm', '-journal')): continue
+            if name in ('backup', MANIFEST, 'app/temp/command-jobs') or any(name == lock + suffix for lock in RUNTIME for suffix in ('', '-wal', '-shm', '-journal')): continue
             s = p.lstat()
             if stat.S_ISSOCK(s.st_mode): continue
             if stat.S_ISDIR(s.st_mode):
@@ -260,11 +261,12 @@ def inventory(root):
     return result
 
 
-def sqlite_snapshot(source, target):
+def sqlite_snapshot(source, target, reader=None):
     deadline = time.monotonic() + 5
     def progress(status, remaining, total):
         if time.monotonic() > deadline: raise ValueError('SQLite snapshot is busy; no backup published.')
-    with contextlib.closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
+    connection = contextlib.nullcontext(reader) if reader is not None else contextlib.closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True, timeout=1))
+    with connection as db:
         with contextlib.closing(sqlite3.connect(target)) as out:
             db.backup(out, pages=1024, progress=progress, sleep=.02)
             if out.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
@@ -272,7 +274,7 @@ def sqlite_snapshot(source, target):
             out.execute('PRAGMA journal_mode=DELETE')
 
 
-def capture(root, stage):
+def capture(root, stage, readers=None):
     listing = entries(root)
     databases = set()
     for name, kind, _ in listing:
@@ -288,7 +290,7 @@ def capture(root, stage):
             target = os.readlink(src); os.symlink(target, dst)
             if not inside(root, (src.parent / target).resolve()): external.append(name)
         else:
-            if name in databases: sqlite_snapshot(src, dst)
+            if name in databases: sqlite_snapshot(src, dst, (readers or {}).get(name))
             else: shutil.copyfile(src, dst, follow_symlinks=False)
             os.chmod(dst, stat.S_IMODE(s.st_mode) & 0o777)
             with dst.open('rb') as f: os.fsync(f.fileno())
@@ -318,7 +320,41 @@ def validate(folder):
     return m
 
 
-def backup(root, destination, requester, quiescent=False):
+def source_stamp(root):
+    # Include directory membership and SQLite main/sidecar metadata. ctime catches
+    # in-place changes even when a writer restores size/mtime or original bytes.
+    listing = [('.', 'directory', root.stat()), *entries(root)]
+    return [(name, kind, s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+            for name, kind, s in listing]
+
+
+def capture_live(root, stage):
+    """Never suspend an open terminal. Publish only a demonstrably stable capture.
+
+    A concurrent mutation refuses this attempt, without retries or false success.
+    Once copied, verification is of the immutable stage; conversation can continue.
+    """
+    # Read-only WAL connections may create/delete sidecars themselves. Establish
+    # and retain real read transactions before measuring the stable-copy window;
+    # immutable=1 would incorrectly ignore committed WAL data.
+    with contextlib.ExitStack() as stack:
+        readers = {}
+        for name, kind, _ in entries(root):
+            if kind != 'file': continue
+            source = root / name
+            with source.open('rb') as file:
+                if file.read(16) != b'SQLite format 3\x00': continue
+            db = stack.enter_context(contextlib.closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True, timeout=1)))
+            db.execute('BEGIN'); db.execute('SELECT name FROM sqlite_schema LIMIT 1').fetchall()
+            readers[name] = db
+        before = source_stamp(root)
+        external = capture(root, stage, readers)
+        if source_stamp(root) != before:
+            raise ValueError('Installation changed during snapshot capture; no backup published. Inspect active work and choose a quiet capture window; do not retry automatically.')
+        return external
+
+
+def backup(root, destination, requester, quiescent=False, live=False):
     parent = Path(destination).expanduser().absolute() if destination else root / 'backup'
     if parent.resolve() != parent: raise ValueError('Backup destination must not traverse symlinks.')
     if inside(root, parent) and parent != root / 'backup': raise ValueError('Only the default backup/ collection may be inside Augment. Omit location to use it; do not choose a workspace subfolder. An explicit location must be a parent directory outside Augment permitted by the selected access level.')
@@ -333,12 +369,15 @@ def backup(root, destination, requester, quiescent=False):
         stage = Path(tempfile.mkdtemp(prefix='.augment-backup-', dir=parent))
         try:
             progress('destination ' + str(final))
-            progress('preparing a consistent snapshot; pausing background writers')
-            with frozen(root, requester, quiescent):
-                progress('copying whole installation; input briefly paused, chat stays open')
-                external = capture(root, stage)
-            progress('verifying copied files and SQLite snapshots; background writers resumed')
-            stamp = root / 'app/build-info.json'
+            if live:
+                progress('capturing installation without stopping chat; concurrent mutations will refuse publication')
+                external = capture_live(root, stage)
+            else:
+                progress('preparing a consistent snapshot; pausing background writers')
+                with frozen(root, requester, quiescent):
+                    external = capture(root, stage)
+            progress('snapshot captured; verifying copied files and SQLite snapshots')
+            stamp = stage / 'app/build-info.json'
             manifest = dict(version=1, format='augment-whole-installation', sourceRoot=str(root),
                             created=datetime.datetime.now(datetime.timezone.utc).isoformat(),
                             build=json.loads(stamp.read_text()) if stamp.exists() else None,
@@ -472,7 +511,7 @@ def main():
     if request.get('requester', 0) not in (0, os.getppid()): raise ValueError('Recovery requester is not the calling process.')
     if (root / 'backup').is_symlink():
         with admission(root): repair_collection(root)
-    if request['operation'] == 'backup': result = backup(root, request.get('location'), request.get('requester', 0), request.get('quiescent', False))
+    if request['operation'] == 'backup': result = backup(root, request.get('location'), request.get('requester', 0), request.get('quiescent', False), request.get('live', False))
     elif request['operation'] == 'validate': result = restore(root, request['location'], False)
     elif request['operation'] == 'restore': result = restore(root, request['location'], True)
     else: raise ValueError('Unknown recovery operation.')

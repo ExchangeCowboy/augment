@@ -7,7 +7,7 @@ class BoundaryTests(unittest.TestCase):
  def runform(self,controlling,setup_failure=False):
   master,slave=pty.openpty();before=termios.tcgetattr(slave)
   setup="const {ReadStream}=await import('node:tty');ReadStream.prototype.setRawMode=function(){throw Error('PRIVATE_SETUP_PAYLOAD')};" if setup_failure else ''
-  code=setup+f"const {{privateForm}}=await import({json.dumps(str(PRODUCT/'mods/password-vault/private-form.ts'))});try{{await privateForm('Synthetic','process://local');process.exitCode=2;}}catch(e){{console.log(JSON.stringify({{code:e.code,message:e.message}}));}}"
+  code=setup+f"const {{privateForm}}=await import({json.dumps(str(PRODUCT/'mods/vault/private-form.ts'))});try{{await privateForm('Synthetic','process://local');process.exitCode=2;}}catch(e){{console.log(JSON.stringify({{code:e.code,message:e.message}}));}}"
   def session():
    os.setsid()
    if controlling:fcntl.ioctl(slave,termios.TIOCSCTTY,0)

@@ -34,7 +34,7 @@ def run(root,env,*args):
 
 home,root,env=setup('cli-home');before=sha(root/'app/cli.ts');out=run(root,env,'backup');(a.work/'cli-backup.txt').write_text(out)
 folder=next(p for p in (root/'backup').iterdir() if p.is_dir());assert folder.name.startswith('FixtureAgent-')
-assert (folder/'app/node_modules/smol-toml/package.json').is_file();assert (folder/'mods/password-vault/mod.toml').is_file();assert not (folder/'Mods').exists()
+assert (folder/'app/node_modules/smol-toml/package.json').is_file();assert (folder/'mods/vault/mod.toml').is_file();assert not (folder/'Mods').exists()
 assert (folder/'skills/custom/probe/assets/file.txt').read_text()=='supporting file\n';checks.append('real extracted CLI backs up complete code/dependencies/mods/custom supporting files to default collection')
 (root/'workspace/owner.txt').write_text('changed after backup\n')
 # Actual owner prompt: no direct confirmed-engine shortcut.
@@ -60,13 +60,17 @@ assert 'augment backup' in run(root,env,'--help')
 home2,root2,env2=setup('agent-home');helper=a.work/'installed-agent.mjs'
 helper.write_text('''import {pathToFileURL} from 'node:url';import {join} from 'node:path';import {writeFile,readFile} from 'node:fs/promises';import assert from 'node:assert/strict';
 const root=process.argv[2],load=p=>import(pathToFileURL(join(root,p)).href);
-const {Tools}=await load('app/tools.ts'),{Skills}=await load('app/skills.ts'),{Agent}=await load('app/agent.ts'),{Vault}=await load('mods/password-vault/store.ts');
+const {Tools}=await load('app/tools.ts'),{Skills}=await load('app/skills.ts'),{Agent}=await load('app/agent.ts'),{Vault}=await load('mods/vault/store.ts');
 const vault=new Vault(root),entry=vault.save({title:'synthetic',target:'https://example.test',username:'owner',password:'synthetic-vault-secret'});vault.close();
-const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace'),mods:false,toolRoot:join(root,'tools')});
-assert.match(tools.specs().find(v=>v.name==='backup').description,/back yourself up/);let step=0,result;const execute=tools.execute.bind(tools);tools.execute=async(name,args)=>{result=await execute(name,args);return result;};
-const agent=new Agent({tools,personality:'Isolated test agent',maxSteps:3,provider:{async next(){return step++===0?{kind:'tool',tool:'backup',arguments:{}}:{kind:'reply',message:'Backup complete.'};}}});
-assert.equal(await agent.run('Back yourself up.'),'Backup complete.');assert.equal(result.ok,true,result.error);assert.ok(result.data.path);const backupVault=new Vault(result.data.path);assert.equal(backupVault.get(entry.id).title,'synthetic');backupVault.use(entry.id,c=>assert.equal(c.password,'synthetic-vault-secret'));backupVault.close();
-console.log(JSON.stringify({agentReply:'Backup complete.',backup:result.data.path,vaultRoundTrip:true,provider:'explicit offline deterministic fixture; no live model'}));
+await writeFile(join(root,'config/mods.toml'),'[mods]\\nrun-command=true\\nvault=true\\nremember=false\\ndiagnostics=false\\ncortex=false\\ndream=false\\nweb=false\\nclock=false\\nload-skill=false\\nskill-management=false\\nedit-file=false\\nupdate-user=false\\nupdate-soul=false\\n');
+const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace')});
+assert.equal(tools.specs().some(v=>v.name==='backup'),false);let step=0,result;const execute=tools.execute.bind(tools);tools.execute=async(name,args)=>{const value=await execute(name,args);if(args.command)result=value;return value;};
+const agent=new Agent({tools,personality:'Isolated test agent',maxSteps:3,provider:{async next(){return step++===0?{kind:'tool',tool:'run-command',arguments:{command:'augment backup',background:true}}:{kind:'reply',message:'Backup started; chat remains open.'};}}});
+assert.equal(await agent.run('Back yourself up.'),'Backup started; chat remains open.');assert.equal(result.ok,true,result.error);assert.equal(result.data.state,'queued');const id=result.data.id;
+assert.equal(await agent.run('Continue talking without repeating the backup.'),'Backup started; chat remains open.');
+let final;for(let i=0;i<1800;i++){const status=await tools.execute('run-command',{operation:'status',job_id:id});assert.equal(status.ok,true,status.error);if(!['queued','running'].includes(status.data.state)){final=status.data;break;}await new Promise(r=>setTimeout(r,100));}
+assert.equal(final?.state,'succeeded',JSON.stringify(final));const path=final.result.stdout.trim().split('\\n').findLast(line=>line.startsWith('/'));assert.ok(path);const backupVault=new Vault(path);assert.equal(backupVault.get(entry.id).title,'synthetic');backupVault.use(entry.id,c=>assert.equal(c.password,'synthetic-vault-secret'));backupVault.close();
+console.log(JSON.stringify({agentReply:'Backup started; chat remains open.',jobId:id,terminalState:final.state,backup:path,vaultRoundTrip:true,provider:'explicit offline deterministic fixture; no live model'}));
 ''')
 done=subprocess.run([str(a.node),str(helper),str(root2)],cwd=a.work,env=env2,capture_output=True,text=True,timeout=180);(a.work/'installed-agent.stdout').write_text(done.stdout);(a.work/'installed-agent.stderr').write_text(done.stderr);assert done.returncode==0,(done.stdout,done.stderr)
 result=json.loads(done.stdout.strip().split('\n')[-1]);assert result['vaultRoundTrip'];assert 'synthetic-vault-secret' not in done.stdout+done.stderr;checks.append('actual installed Agent and tool registry dispatch back up self without deadlock; copied vault/key decrypt matching credentials without outputting them')

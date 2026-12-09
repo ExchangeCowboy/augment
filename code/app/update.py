@@ -270,11 +270,14 @@ def update(root, incoming):
             newnames = {item['path'] for item in entries}
             for item in old:
                 name = item['path']
-                if name not in newnames and not name.startswith(PROTECTED) and name not in migration.get('guides', {}):
+                if name not in newnames and not name.startswith(PROTECTED) and name not in migration.get('guides', {}) and name not in migration.get('retiredFiles', {}):
                     p = safe_target(stage, name)
                     if p.exists():
                         p.unlink()
             # Skill conversion retires only the two exact legacy executables and manifests.
+            if 'mods/vault/mod.toml' in newnames:
+                from retired_paths import retire_stock_paths
+                retire_stock_paths(stage, migration_file)
             if 'mods/load-skill/mod.toml' in newnames:
                 for tool in ('load_skill', 'save_skill'):
                     for filename in ('tool.json', tool + '.ts'):

@@ -1,13 +1,13 @@
-# Augment v1 — combined vault
+# Augment v1 — interface context, Vault, defaults and backup
 
-Linux preview promoting the owner-accepted combined-vault experiment and its disabled-SSH diagnostic fix into the normal installation.
+Linux preview with four selected improvements:
 
-- One `vault` tool exposes action-based operations over the existing encrypted store. Lite and Full keep their existing saved selection and capability limits; no mod or operation is automatically enabled.
-- The selected action is resolved before provider and dispatch validation. Declared inactive fields are ignored even with wrong types; unknown fields/actions and malformed active fields are rejected.
-- Old stock split entrypoints and usage guides are retired through the supported updater. Custom adjacent content, encrypted credentials and create-only owner settings are preserved. `vault-use` is optional guidance, not authorization.
-- Disabled SSH execution returns `SSH_CAPABILITY_DISABLED` and `not_applied` before network or private input. Runtime failures do not append a syntax dump; malformed inputs still receive helpful syntax feedback. A saved SSH login authenticates SSH directly; optional private stdin is separate.
-- Existing permissions, revisions, private-entry, host-key/reset, private-input destination/channel, approved-peer and HTTP boundaries remain in force. Normal roots, launchers, ports, defaults and release identity remain unchanged; the private experiment stays separate.
+- Runtime request context identifies the actual communication surface, including distinct TUI and WebUI labels. User prose and saved identity do not select that label or grant permissions.
+- One **Vault** mod (`vault`) retains the current five-action combined API: add, find, delete, SSH execution and owner-confirmed SSH reset. The former regular/full HTTP, update and peer-transfer interface is retired, not merged into a broader API. Encrypted records of every existing type, keys, SSH pins and revisions remain intact. Old explicit enablement migrates deterministically; owner settings and custom content are retained.
+- Fresh-install enabled mods are exactly clock, cortex, diagnostics, dream, edit-file, load-skill, vault, remember, skill-management, run-command, update-soul, update-user and web. Other selectable stock mods default disabled. Existing explicit choices survive ordinary initialization and updates, except the intentional Vault-ID migration. No other general settings defaults change.
+- Wrapped retained TUI history and host-native scrollback preserve styling rather than stripping colors. Earlier-reading anchors, drafts, resize and terminal attributes remain functional.
+- Backup uses the existing Run Command process runner and the same native CLI/Python engine, not a dedicated model-facing backup tool. A backup requested during a turn is queued until the frontend's safe persistence boundary. Tracked job IDs, real progress, status/cancel and truthful terminal outcomes let conversation continue while work runs. Live capture does not suspend terminal chats: concurrent source mutations refuse publication without automatic retry. SQLite snapshots retain committed WAL data. Restore remains directly owner-confirmed and separate.
 
-Tim accepted the combined-vault experiment for formal promotion. Synthetic regression and retained private-form/SSH qualification evidence do not establish live-model performance. The privacy-filtered history does not prove the cause of the original reported two prompts. No Dream, backup or live-inference acceptance is claimed.
+Source qualification uses isolated stock/synthetic data, deterministic offline providers, native WebUI requests and controlling PTYs. It does not establish live-model performance or Windows acceptance. Exact-package qualification, publication and delivery are separate gates; no delivery is implied by this source note.
 
 Apache License 2.0; see NOTICE for attribution.

@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {actionFields,selectActionFields} from '../../app/action-fields.ts';
 import {parseAction} from '../../app/providers/protocol.ts';
-const specs=['clock','remember','a2a','teach-agent','password-vault'].map(mod=>JSON.parse(readFileSync(new URL(`../../mods/${mod}/tools/${mod==='password-vault'?'vault':mod}/tool.json`,import.meta.url),'utf8')));
+const specs=['clock','remember','a2a','teach-agent','vault'].map(mod=>JSON.parse(readFileSync(new URL(`../../mods/${mod}/tools/${mod}/tool.json`,import.meta.url),'utf8')));
 for(const [name,args,inactive] of [
  ['clock',{action:'resolve_zip',zip:'01001'},{timezone:{bad:true},confirmed:[]}],
  ['remember',{action:'search',query:'test'},{reference:[],receipt:{bad:true},reverse:false}],
  ['a2a',{action:'peers'},{peer:[],messageId:42,text:{bad:true},limit:'wrong'}],
  ['teach-agent',{action:'inspect',peer:'fixture',id:'fixture-id'},{paths:false,demonstration:[],requirements:42}],
- ['vault',{action:'list'},{id:[],revision:'wrong',private_input:{bad:true}}],
+ ['vault',{action:'find'},{reference:[],command:'wrong',private_input:{bad:true}}],
 ] as const){
  test(name+' provider selects action before inactive field validation',()=>{
  const spec=specs.find(s=>s.name===name)!;

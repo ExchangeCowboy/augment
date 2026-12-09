@@ -4,7 +4,7 @@ import { migrateCustomSkills } from "./custom-skills.ts";
 import { cp, mkdir, readdir, lstat, readFile, writeFile, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import {modDataDirectory,skillLearningDatabase} from './mod-data.ts';
+import {modDataDirectory,skillLearningDatabase,retireStockPaths} from './mod-data.ts';
 
 /** Defaults are code, never another root's bootstrapped login material. */
 export function packageInputAllowed(path:string):boolean {
@@ -55,6 +55,7 @@ export async function preserveInstallation(installed:string,stage:string):Promis
   if(await exists(join(installed,"Mods"))&&await exists(join(installed,"mods")))throw Error('Both Mods/ and mods/ exist; no conflicting case merge performed.');
   const oldMods=await exists(join(installed,"Mods"))?'Mods':'mods';
   if (await exists(join(installed,oldMods))) await cp(join(installed,oldMods),join(stage,"mods"),{recursive:true,force:false,errorOnExist:false});
+  if(await exists(join(stage,'mods/vault/mod.toml')))retireStockPaths(stage);
   for(const [name,legacy] of [['password-vault','private/password-vault'],['diagnostics','diagnostics'],['cortex','memory/cortex']])if(await exists(join(stage,legacy)))modDataDirectory(stage,name,legacy);
   for(const [name,files] of [['a2a',['a2a.db','backchatter.db']],['teach-agent',['teach.db']]] as const)if((await Promise.all(files.map(file=>exists(join(stage,'memory',file))))).some(Boolean))modDataDirectory(stage,name);
   if (await exists(join(stage,"mods","load-skill","mod.toml"))) {

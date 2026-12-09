@@ -17,6 +17,8 @@ export function runProcess(executable: string, args: string[], options: {
   signal?:AbortSignal;
   privateInput?:PrivateProcessInput[];
   inputValid?:()=>boolean;
+  onStart?:(pid:number)=>void;
+  onOutput?:(stream:'stdout'|'stderr',text:string)=>void;
 }): Promise<ProcessResult> {
   return new Promise((resolve, reject) => {
     if(options.signal?.aborted){reject(Error('Interrupted before process launch; no action executed.'));return;}
@@ -24,6 +26,7 @@ export function runProcess(executable: string, args: string[], options: {
       cwd: options.cwd, env: options.env ?? process.env,
       windowsHide: true, shell: false, stdio: "pipe", detached:process.platform!=="win32",
     });
+    child.once('spawn',()=>{if(child.pid)options.onStart?.(child.pid);});
     let stdout = "", stderr = "", timedOut = false, truncated = false;
     let settled=false,interrupted=false,credentialChanged=false,inputController:ReturnType<typeof privateInput>|undefined;
     const kill=()=>{if(process.platform!=="win32"&&child.pid){try{process.kill(-child.pid,"SIGKILL");}catch{}}else child.kill();};
@@ -39,8 +42,8 @@ export function runProcess(executable: string, args: string[], options: {
     };
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => { stdoutTotal += chunk.length; stdout = collect(stdout, chunk);inputController?.observe('stdout',chunk); });
-    child.stderr.on("data", (chunk: string) => { stderrTotal += chunk.length; stderr = collect(stderr, chunk);inputController?.observe('stderr',chunk); });
+    child.stdout.on("data", (chunk: string) => { stdoutTotal += chunk.length; stdout = collect(stdout, chunk);inputController?.observe('stdout',chunk);if(!options.privateInput)options.onOutput?.('stdout',chunk); });
+    child.stderr.on("data", (chunk: string) => { stderrTotal += chunk.length; stderr = collect(stderr, chunk);inputController?.observe('stderr',chunk);if(!options.privateInput)options.onOutput?.('stderr',chunk); });
     const timer = setTimeout(() => { timedOut = true; if(process.platform!=="win32"&&child.pid){try{process.kill(-child.pid,"SIGKILL");}catch{}}else child.kill(); }, options.timeoutMs ?? 30_000);
     child.on("error", error => { if(settled)return;settled=true;clearTimeout(timer);clearInterval(revisionWatch);inputController?.stop();options.signal?.removeEventListener('abort',abort); reject(options.privateInput?Error('Private-input process launch failed; inspect state before retrying.'):error); });
     child.on("close", (exitCode, signal) => {

@@ -1,7 +1,0 @@
-Id = "password-vault"
-FriendlyName = "Password vault"
-FriendlyDescription = "Save passwords in a private terminal form, use saved logins for websites and SSH without putting secrets in chat, and share encrypted copies with approved agents. Browser private entry is unavailable."
-AugmentVersion = "1.0"
-Version = "0.1.0"
-Tools = true
-Skills = true

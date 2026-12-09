@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 const product=resolve(process.env.AUGMENT_VAULT_PRODUCT??'.');
 const {runtimeTools}=await import(pathToFileURL(join(product,'mods/a2a/context.ts')).href);
-const {Vault}=await import(pathToFileURL(join(product,'mods/password-vault/store.ts')).href);
+const {Vault}=await import(pathToFileURL(join(product,'mods/vault/store.ts')).href);
 async function fixture(work:(tools:any,root:string)=>Promise<void>,lite=false){const root=mkdtempSync(join(tmpdir(),'vault-diagnostics-'));try{for(const d of ['config','workspace','identity','skills'])mkdirSync(join(root,d),{recursive:true});writeFileSync(join(root,'config/augment.toml'),'[access]\nlevel=5\n');writeFileSync(join(root,'config/mods.toml'),`[mods]\npassword-vault=${!lite}\npassword-vault-lite=${lite}\nload-skill=true\nrun-command=true\n`);const tools=runtimeTools(root,product);await tools.execute('load-skill',{name:lite?'vault-lite-use':'password-vault-use'});await work(tools,root);}finally{rmSync(root,{recursive:true,force:true});}}
 for(const lite of [false,true])test(`${lite?'Lite':'Original'} invalid/capability/cancelled diagnostics are safe and effect-free`,()=>fixture(async(tools,root)=>{
  const name=lite?'vault-add':'password-vault',args=lite?{type:'local',friendlyname:'Synthetic'}:{action:'add',title:'Synthetic',target:'process://local'};

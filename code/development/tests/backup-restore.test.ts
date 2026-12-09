@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {modDataDirectory,migrateModPackages} from '../../app/mod-data.ts';
 import {AccessPolicy} from '../../app/access.ts';
-import {Vault} from '../../mods/password-vault/store.ts';
+import {Vault} from '../../mods/vault/store.ts';
 import {Tools} from '../../app/tools.ts';
 import {Skills} from '../../app/skills.ts';
 import {ModRegistry} from '../../app/mods.ts';
@@ -38,14 +38,14 @@ test('dedicated database migration refuses live legacy writers and retains core 
  const data=modDataDirectory(root,'a2a'),moved=new DatabaseSync(join(data,'a2a.db'));assert.equal(moved.prepare('SELECT v FROM owner').get()!.v,17);moved.close();
  assert.equal(await readFile(join(root,'memory/mainmemory.db'),'utf8'),'core memory sentinel');await assert.rejects(lstat(join(root,'memory/a2a.db')),{code:'ENOENT'});
 });
-test('agent refuses data-only snapshots; shared engine captures requesting turn without deadlock',async()=>{
+test('no dedicated backup tool is advertised; shared CLI engine preserves opaque snapshots and symlinks',async()=>{
  const root=await mkdtemp(join(tmpdir(),'augment-agent-backup-'));
  for(const folder of ['app','config','identity','skills/custom/example','workspace'])await mkdir(join(root,folder),{recursive:true});
  await writeFile(join(root,'app/cli.ts'),'synthetic runnable entry');await writeFile(join(root,'identity/augment.md'),'# Augment');await writeFile(join(root,'identity/soul.md'),'Name: FixtureAgent');await writeFile(join(root,'config/augment.toml'),'[access]\nlevel=3\n');
  const tools=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:join(root,'workspace'),toolRoot:new URL('../../tools',import.meta.url).pathname,mods:new ModRegistry(new URL('../../mods',import.meta.url).pathname,join(root,'config'))});
- assert.match(tools.specs().find(v=>v.name==='backup')!.description,/back yourself up/);
+ assert.equal(tools.specs().some(v=>v.name==='backup'),false);
  await cp(new URL('../../skills/backup-use',import.meta.url),join(root,'skills/backup-use'),{recursive:true});const loaded=await tools.execute('load-skill',{name:'backup-use'});assert.equal(loaded.ok,true,loaded.error);
- const partial=await tools.execute('backup',{});assert.equal(partial.ok,false);assert.match(partial.error!,/code and data in the same Augment installation/);
+ const partial=await tools.execute('backup',{});assert.equal(partial.ok,false);assert.match(partial.error!,/Unknown tool/);
  await writeFile(join(root,'workspace/owner'),'retained');await symlink('owner',join(root,'workspace/link'));
  const {recovery}=await import('../../app/backup.ts');const result=await recovery(root,'backup',undefined,true);assert.equal(result.ok,true);assert.match(result.path!,/FixtureAgent-\d{8}-\d{4}$/);
  await assert.rejects(recovery(root,'backup',undefined,true),{message:'Backup is already in progress or too new. Wait 60 seconds and try again.'});

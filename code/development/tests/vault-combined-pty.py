@@ -50,7 +50,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Provider);threading.Thread(target=server.serve_forever,daemon=True).start()
 (ROOT/'config/augment.toml').write_text(f'[onboarding]\nfirst_run=false\n[provider]\ntype="openai-compatible"\nbase_url="http://127.0.0.1:{server.server_port}/v1"\nmodel="offline-ssh-fixture"\n[access]\nlevel=5\n[context]\ncompact_at_characters=450000\n[skill_learning]\nforeground=false\nbackground=false\n')
 ids=[re.search(r'^Id\s*=\s*"([^"]+)"',p.read_text(),re.M)[1] for p in (PRODUCT/'mods').glob('*/mod.toml')]
-(ROOT/'config/mods.toml').write_text('[mods]\n'+''.join(f'{i}={str(i in ["password-vault-lite","run-command","remember","diagnostics"]).lower()}\n' for i in ids))
+(ROOT/'config/mods.toml').write_text('[mods]\n'+''.join(f'{i}={str(i in ["vault","run-command","remember","diagnostics"]).lower()}\n' for i in ids))
 master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,100,0,0));before=termios.tcgetattr(slave)
 def controlling():os.setsid();fcntl.ioctl(slave,termios.TIOCSCTTY,0)
 child=subprocess.Popen([NODE,str(PRODUCT/'app/cli.ts')],stdin=slave,stdout=slave,stderr=slave,preexec_fn=controlling,env={**os.environ,'AUGMENT_DATA_DIR':str(ROOT),'TERM':'xterm-256color','NO_COLOR':'1'})

@@ -1,12 +1,16 @@
 {
   "name": "run-command",
-  "description": "Execute a host-shell command; return output and exit status. Load reading-output additionally for truncation guidance.",
+  "description": "Execute a policy-enforced host-shell command. background=true starts a tracked process and returns its id, NOT completion; operation=status or cancel with exact job_id observes/cancels that original job without replay. Native augment backup [destination] always runs as a tracked CLI job with the same backup permission checks, progress and verified terminal outcome; no separate backup tool. Disabled Run Command cannot back up. Unknown/in-flight outcomes require inspection, never automatic retry. Private stdin remains foreground-only. Optional backup-use and reading-output guides.",
   "parameters": {
     "type": "object",
     "properties": {
       "command": {
+        "description": "Shell command, or native augment backup [destination]. Omit only for status/cancel.",
         "type": "string"
       },
+      "background": {"type":"boolean","description":"Return a tracked process receipt instead of awaiting completion. Native augment backup is always managed."},
+      "operation": {"type":"string","enum":["status","cancel"],"description":"Inspect or cancel an existing exact job; supply job_id only, not command."},
+      "job_id": {"type":"string","description":"Exact id returned by the original managed invocation."},
       "goal": {
         "type": "string",
         "description": "Include a brief plain-language purpose for display, e.g. get files in directory; omit syntax and sensitive data."
@@ -88,9 +92,7 @@
         }
       }
     },
-    "required": [
-      "command"
-    ],
+    "required": [],
     "additionalProperties": false
   },
   "entry": "run_command.ts",

@@ -33,6 +33,7 @@ export class Agent {
     this.onboarding=new Onboarding(options.tools.root);
     this.provider = options.provider; this.tools = options.tools;
     this.history = options.history ?? []; this.onEvent = options.onEvent ?? (() => {});
+    this.tools.processEvent=event=>this.onEvent(event);
     this.maxSteps = options.maxSteps ?? DEFAULT_MAX_DECISIONS;
     if (!Number.isSafeInteger(this.maxSteps) || this.maxSteps < 1) throw new Error("maxSteps must be a positive safe integer.");
     this.personality = options.personality;
@@ -77,7 +78,7 @@ export class Agent {
   async run(message: string, admitted?: Entry, signal?:AbortSignal): Promise<string> {
     if(admitted&&(admitted.role!=='user'||admitted.content!==message))throw Error('Durably admitted owner input does not match the requested turn.');
     if(this.running)throw Error('A turn is already running; wait for its safe completion boundary.');
-    this.running=true;this.signal=signal;this.tools.turnSignal=signal;this.partial='';
+    this.running=true;this.signal=signal;this.tools.turnSignal=signal;this.tools.turnActive=true;this.partial='';
     try { return await this.measureRun(async provider => {
       this.tools.beginTurn();
       this.history.push(admitted??{ role: "user", content: message });
@@ -92,7 +93,7 @@ export class Agent {
         throw new TurnInterrupted();
       }
       throw error;
-    } finally {this.running=false;this.signal=undefined;this.tools.turnSignal=undefined;}
+    } finally {this.running=false;this.signal=undefined;this.tools.turnSignal=undefined;if(!this.tools.frontendTurnBoundary)this.tools.finishTurn();}
   }
   async startOnboarding(): Promise<string | undefined> {
     const skills=await this.tools.automaticSkills();if(!skills.length)return undefined;

@@ -6,7 +6,7 @@ export const actionFields:Record<string,Record<string,string[]>>={
  a2a:{inbox:['peer','taskId','limit','offset'],peers:[],discover:['peer'],send:['peer','messageId','text','contextId','taskId','requiredExtension','channel','publicText'],get:['peer','taskId'],cancel:['peer','taskId']},
  'teach-agent':{permit:['peer','id','paths','demonstration'],inspect:['peer','id','channel'],send:['peer','id','paths','requirements','channel'],status:['peer','id','channel']},
  'password-vault':{list:[],get:['id'],query:['query'],add:['title','target'],update:['id','revision','title','target'],delete:['id','revision'],'http-basic':['id','method','body'],'http-form':['id'],'http-login':['id'],'http-request':['id','path','method','body','fields'],'http-logout':['id'],'ssh-exec':['id','command','timeout_ms','private_input'],'ssh-trust':['id'],'ssh-reset':['id','revision','old_fingerprint','new_fingerprint'],teach:['id','peer','remote_id'],'remote-list':['peer'],'remote-get':['peer','remote_id'],'remote-delete':['peer','remote_id','revision']},
- vault:{"list": [], "get": ["id"], "query": ["query"], "add": ["title", "target", "type", "friendlyname", "host", "port"], "update": ["id", "revision", "title", "target"], "delete": ["id", "revision", "reference"], "http-basic": ["id", "method", "body"], "http-form": ["id"], "http-login": ["id"], "http-request": ["id", "path", "method", "body", "fields"], "http-logout": ["id"], "ssh-exec": ["id", "command", "timeout_ms", "private_input", "reference"], "ssh-trust": ["id"], "ssh-reset": ["id", "revision", "old_fingerprint", "new_fingerprint", "reference"], "teach": ["id", "peer", "remote_id"], "remote-list": ["peer"], "remote-get": ["peer", "remote_id"], "remote-delete": ["peer", "remote_id", "revision"], "find": ["query", "friendlyname", "target", "username"]},
+ vault:{add:['type','friendlyname','host','port'],find:['query','friendlyname','target','username'],delete:['reference'],'ssh-exec':['reference','command','timeout_ms','private_input'],'ssh-reset':['reference','old_fingerprint','new_fingerprint']},
 };
 export function selectActionFields(name:string,args:Arguments,declaredFields?:string[]):Arguments{
  if(!Object.hasOwn(actionFields,name))return args;
@@ -16,8 +16,7 @@ export function selectActionFields(name:string,args:Arguments,declaredFields?:st
  if(Object.keys(args).some(key=>!declared.has(key)))throw Error(`Unknown ${name} argument.`);
  const selected=Object.fromEntries([['action',action],...actions[action].filter(key=>Object.hasOwn(args,key)).map(key=>[key,args[key]])]);
  if(name==='vault'&&declaredFields){
-  const lite=declaredFields.includes('reference');
-  const required:Record<string,string[]>={list:[],find:[],get:['id'],query:['query'],add:lite?['type','friendlyname']:['title','target'],update:['id','revision'],delete:lite?['reference']:['id','revision'],'ssh-exec':lite?['reference','command']:['id','command'],'ssh-reset':lite?['reference','old_fingerprint','new_fingerprint']:['id','revision','old_fingerprint','new_fingerprint'],'ssh-trust':['id'],'http-basic':['id'],'http-form':['id'],'http-login':['id'],'http-request':['id','path'],'http-logout':['id'],teach:['id','peer'],'remote-list':['peer'],'remote-get':['peer','remote_id'],'remote-delete':['peer','remote_id','revision']};
+  const required:Record<string,string[]>={find:[],add:['type','friendlyname'],delete:['reference'],'ssh-exec':['reference','command'],'ssh-reset':['reference','old_fingerprint','new_fingerprint']};
   for(const key of required[action]??[])if(!Object.hasOwn(selected,key)||selected[key]===null)throw Error('Required active vault field: '+key+'. Use the selected action schema; no operation executed.');
  }
  return selected;

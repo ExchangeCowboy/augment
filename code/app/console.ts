@@ -175,6 +175,7 @@ export class ConsoleUI {
     this.clearActivity();
   }
   event(event: Event): void {
+    if(event.type==='process_status'){this.lines(`Run Command ${event.id} · ${event.state}: ${event.text}`,'dim');return;}
     if(event.type==="skill_change"){this.notice(event.text);return;}
     this.stop();
     if (event.type === "reply_preview") {

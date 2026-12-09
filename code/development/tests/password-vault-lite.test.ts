@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const product=resolve(process.env.AUGMENT_VAULT_PRODUCT??new URL('../../',import.meta.url).pathname);
 const load=(p:string)=>import(pathToFileURL(join(product,p)).href);
-const {Vault}=await load('mods/password-vault/store.ts');
+const {Vault}=await load('mods/vault/store.ts');
 const {runtimeTools}=await load('mods/a2a/context.ts');
 const {ModRegistry}=await load('app/mods.ts');
 const {Agent}=await load('app/agent.ts');

@@ -79,7 +79,7 @@ try:
   for p in ROOT.rglob('*'):
    if p.is_file():assert b'unfinished-password' not in p.read_bytes()
   checks.append('SIGTERM during private update restores terminal and leaves prior entry unchanged')
-  probe=subprocess.run([NODE,'--input-type=module','-e',f"import {{Vault}} from {json.dumps(str(PRODUCT/'mods/password-vault/store.ts'))};const v=new Vault({json.dumps(str(ROOT))});console.log(JSON.stringify(v.list()));v.close();"],capture_output=True,text=True,check=True)
+  probe=subprocess.run([NODE,'--input-type=module','-e',f"import {{Vault}} from {json.dumps(str(PRODUCT/'mods/vault/store.ts'))};const v=new Vault({json.dumps(str(ROOT))});console.log(JSON.stringify(v.list()));v.close();"],capture_output=True,text=True,check=True)
   remaining=json.loads(probe.stdout);assert len(remaining)==1 and remaining[0]['revision']==1
   (RESULTS/'result.json').write_text(json.dumps({'product':str(PRODUCT),'passed':len(checks),'checks':checks,'interrupted':True,'remaining':remaining},indent=2)+'\n')
   print(json.dumps({'passed':len(checks),'interrupted':True}));sys.exit(0)

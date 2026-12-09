@@ -9,9 +9,12 @@ export function legacyVaultSettings(tools:Tools,name:string):Record<string,unkno
  return existsSync(path)?{...defaults,...parse(readFileSync(path,'utf8'))}:defaults;
 }
 export function vaultScopeEnabled(tools:Tools,mode:'full'|'lite',action?:string):boolean{
- const mod=mode==='full'?'password-vault':'password-vault-lite';
- if(!tools.enabled('vault')||!tools.mods?.available(mod))return false;
- const legacy=mode==='full'?'password-vault':'vault-'+action;
- if(mode==='lite'&&!action)return false;
- try{return tools.settings[legacy]!==false&&legacyVaultSettings(tools,legacy).enabled===true;}catch{return false;}
+ if(mode==='full'||!action||!tools.enabled('vault')||!tools.mods?.available('vault'))return false;
+ const legacy='vault-'+action;
+ try{
+  const choices=parse(readFileSync(join(tools.root,'config/mods.toml'),'utf8')).mods as Record<string,unknown>;
+  // Preserve a regular installation's explicit global tool denial on migration.
+  if(choices?.['password-vault']===true&&choices?.['password-vault-lite']!==true&&(tools.settings['password-vault']===false||legacyVaultSettings(tools,'password-vault').enabled!==true))return false;
+  return tools.settings[legacy]!==false&&legacyVaultSettings(tools,legacy).enabled===true;
+ }catch{return false;}
 }

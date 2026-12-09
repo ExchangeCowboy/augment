@@ -22,42 +22,17 @@ Concurrent requests and requests less than 60 seconds apart are refused with:
 
 > Backup is already in progress or too new. Wait 60 seconds and try again.
 
-The agent has a discoverable `backup` tool. “Back yourself up to <path>” is enough;
-it need not invent a shell command, elevate filesystem grants or expose keys in
-chat. The destination must be inside the owner's selected filesystem scope. At
-restricted access levels, snapshots and vault data remain opaque to ordinary
-model file/shell operations. The owner may use the CLI directly. The tool's
-result includes only operational metadata, not file contents or credentials.
-For the normal default, send `{}` (omit location), not a guessed workspace folder.
-The default works at Levels 2, 3 and 5, and Level 4 with the installation granted.
-Level 1/workspace-only Level 4 cannot authorize a whole-installation backup: ask
-the owner to run `augment backup` directly or adjust scope. The tool never raises
-permissions. Explicit destinations outside the installation still require grants;
-the only allowed destination inside it is the exact installation `backup/`.
-Code and data must be in the same installation. Split development roots selected
-with `AUGMENT_DATA_DIR` refuse rather than publishing an incomplete data-only backup.
+The agent requests backup through **Run Command** using `{"command":"augment backup"}` (or a quoted owner-approved destination). There is no dedicated backup tool and no mandatory backup-guide reading gate. The native CLI form always returns a tracked job receipt, not completion. Copy its `id` into `{"operation":"status","job_id":"..."}` to inspect that exact job or use `operation:"cancel"` to cancel its original handle. Do not append `&`, invent completion or relaunch after an uncertain result. Disabling Run Command removes agent backup capability; the direct owner CLI remains available.
+
+The same backup permission checks apply before launch and at managed admission. Snapshots and encrypted vault state remain opaque to restricted ordinary file/shell tools. The default works at Levels 2, 3 and 5, and Level 4 with installation scope; Level 1 or workspace-only Level 4 must ask the owner to run the CLI or change scope. No automatic elevation occurs. Explicit outside destinations require grants; the only destination inside the installation is its exact `backup/` collection. Code and data must be in the same installation; split development data roots refuse rather than claiming a whole-installation copy.
 
 ## Consistency and publication
 
-Linux recovery shares the updater's admission/serialization lock. New normal CLI
-writers are refused while recovery runs. The calling Node process synchronously
-waits for the engine: its JavaScript writers cannot run, but the foreground job
-stays alive and retains terminal ownership. It is never sent SIGSTOP. Other open
-terminal chats must close normally first; recovery refuses rather than suspending
-them and handing their terminal to Bash. Registered nonterminal installation
-processes and the caller's children are briefly suspended with PID/start-time
-identity; unknown file-owning processes cause refusal. A separate pipe guardian
-resumes paused processes even if the recovery worker is killed. SIGINT/SIGTERM
-clean up the worker's admission and staging; a five-minute worker timeout bounds
-the synchronous wait. Busy/recent refusals still require the full 60 seconds.
-Before the synchronous wait, the runtime names the destination and explains that
-input pauses briefly but the chat stays open. The worker reports real copy,
-verification and publication phases, with entry counts/continuing hash or sync
-activity during longer work (no guessed percentages). In the TUI these use the
-reserved activity row; the final verified path or actionable failure is retained
-in chat output independently of the model's next response.
-No provider request is replayed. Trusted third-party code remains trusted account
-code, not a sandbox; close unsupported external writers before recovery.
+Linux recovery shares the updater's serialization lock. New CLI writers are refused while a recovery admission is held; existing terminal/WebUI chats remain open. Agent backup jobs are queued until the admitted turn and frontend persistence complete, then use the existing process-group runner outside that chat execution window. The same direct-owner CLI waits for its result without blocking an Agent event loop.
+
+Live capture establishes SQLite read transactions before measuring the source's complete path/type/inode/size/mtime/ctime inventory. It copies once and verifies that inventory again; any concurrent mutation refuses publication, including writes that restore the original mtime. Once the source copy is complete, hash/layout/integrity verification operates on the immutable stage and conversation can continue. This is a stable-copy window, not an atomic multi-database snapshot under continuously changing writes. A refused capture requires a quiet window, not automatic retry. The legacy frozen-engine protocol remains internal compatibility, not the native CLI's live path.
+
+Real phases/counts are exposed as runtime events in terminal output and per-conversation WebUI Activity. Generic process receipts live in `app/temp/command-jobs/`; they and the exact coordination databases are not backup data. Queued, running, succeeded, failed, cancelled, timed_out and unknown are distinct states. A process/receipt recovered without its original live handle becomes unknown and is never replayed or signalled by a guessed PID. Graceful frontend shutdown cancels and reaps that runtime's outstanding jobs. Timeout/cancellation can leave partial effects or staging; only the verified terminal CLI result permits a success claim. No provider request is replayed.
 
 SQLite databases use SQLite's snapshot API and integrity check, incorporating
 committed WAL transactions. A busy/unrecoverable database refuses the capture.

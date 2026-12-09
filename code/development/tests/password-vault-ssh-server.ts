@@ -5,7 +5,7 @@ import {mkdtempSync,readFileSync} from 'node:fs';
 import {spawn,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 const [product,root]=process.argv.slice(2),{Server}=createRequire(join(product,'app/package.json'))('ssh2');
-const {Vault}=await import(pathToFileURL(join(product,'mods/password-vault/store.ts')).href);
+const {Vault}=await import(pathToFileURL(join(product,'mods/vault/store.ts')).href);
 const service=mkdtempSync(join(process.env.TMPDIR!,'augment-ssh-pty-service-'));
 if(spawnSync('ssh-keygen',['-q','-t','ed25519','-N','','-f',join(service,'host-key')]).status!==0)throw Error('key generation failed');
 const clients=new Set<any>(),children=new Set<any>();

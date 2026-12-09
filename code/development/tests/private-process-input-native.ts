@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 const input=JSON.parse(readFileSync(0,'utf8'));
 const product=resolve(process.argv[2]),root=resolve(process.argv[3]),results=resolve(process.argv[4]);
 const load=(p:string)=>import(pathToFileURL(join(product,p)).href);
-const {Vault}=await load('mods/password-vault/store.ts');const {runtimeTools}=await load('mods/a2a/context.ts');const {sshUse}=await load('mods/password-vault/ssh.ts');
+const {Vault}=await load('mods/vault/store.ts');const {runtimeTools}=await load('mods/a2a/context.ts');const {sshUse}=await load('mods/vault/ssh.ts');
 const v=new Vault(root),entry=v.list().find((e:any)=>e.target===input.target&&e.username===input.user);assert.ok(entry);
 const tools=runtimeTools(root,product),reference={id:entry.id,revision:entry.revision};
 const descriptor=(ref=reference,target=input.target)=>({reference:ref,target,channel:'stdin',prompt:{stream:'stderr',text:'AUGMENT_SUDO:'}});

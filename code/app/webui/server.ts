@@ -27,9 +27,10 @@ import { messageTime, timedHistory, type MessageTime } from './message-times.ts'
 import { parse as parseToml } from '../dependencies/toml.ts';
 import {widgetSettings,validateSettings} from './widget-settings.ts';
 import {effectSettings,validateEffects} from './effect-settings.ts';
-import {ModRegistry,VAULT_INTERFACE_CONFLICT} from '../mods.ts';
+import {ModRegistry} from '../mods.ts';
 import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
 import {conversationUsage,type RunUsage} from '../usage.ts';
+import {processJobs} from '../managed-process.ts';
 
 export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -134,10 +135,12 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   if(!activityStore.get(m.id).length){const reconstructed=projectActivity(live?.history??history);if(reconstructed.length)activityStore.save(m.id,reconstructed);}
   const skillChanges=receipts(dataRoot,m.id);
   for(const receipt of skillChanges)saveSkillActivity(m.id,receipt);
-  return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history))],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
+  const managed=processJobs(dataRoot,m.id).map(job=>({id:'process:'+job.id,name:'Run Command job '+job.id,input:'',output:job.state+': '+(job.error??job.progress??'')+(job.result?'\n'+job.result.stdout+'\n'+job.result.stderr:''),status:['queued','running'].includes(job.state)?'requested':job.state==='succeeded'?'completed':'failed'}));
+  return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
+  let turnTools:Tools|undefined;
   const check=()=>{if(live.controller.signal.aborted)throw new Error('Turn interrupted. Completed actions are not undone.');};
   try {
    const harness=await loadHarness(join(root,'app','prompts','harness.md'));
@@ -148,7 +151,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    // Onboarding is mutable lifecycle state, unlike restart-only runtime settings.
    const onboarding=(await loadConfig(join(dataRoot,'config','augment.toml'))).onboarding;
    const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:onboarding?.first_run,mods});
-   tools.sessionId=m.id;sessions.adapter=await tools.sessionPersistence();
+   tools.frontendTurnBoundary=true;turnTools=tools;tools.sessionId=m.id;sessions.adapter=await tools.sessionPersistence();
    const originalExecute=tools.execute.bind(tools);
    tools.execute=async(name,args)=>{check();const call={role:'assistant' as const,content:JSON.stringify({kind:'tool',tool:name,arguments:args})};const prior=activityStore.get(m.id),row=projectActivity([call])[0];row.id=randomUUID();activityStore.save(m.id,[...prior,row]);try{const result=await originalExecute(name,args);if(!result.ok&&result.error?.startsWith('Private entry requires'))m.ownerRequired=true;const evidence=projectActivity([call,{role:'tool',content:JSON.stringify({name,...result})}])[0];activityStore.save(m.id,activityStore.get(m.id).map(r=>r.id===row.id?{...evidence,id:row.id}:r));return result;}catch(error){activityStore.save(m.id,activityStore.get(m.id).map(r=>r.id===row.id?{...row,status:'failed',output:'Operation failed. Inspect state before retrying.'}:r));throw error;}};
    const personality=()=>loadPersonality(join(dataRoot,'identity'));
@@ -162,7 +165,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     reviewFactory:()=>options.providerFactory?.()??createProvider(config.provider,{harness,compactionHarness,dreamHarness:reviewHarness}),
     surface:'WebUI',maxSteps:config.agent?.max_decisions,compactAt:config.context?.compact_at_characters,promptOverhead:Math.max(harness.length,compactionHarness.length),
     runtimeGuidance:{compacted:await loadGuidance(join(root,'app','prompts','runtime','compacted.md')),exhausted:await loadGuidance(join(root,'app','prompts','runtime','decision-limit.md'))},
-    onEvent:(event:Event)=>{live.history=agent.history;if(event.type==='skill_change'){if(event.receipt)saveSkillActivity(event.session||m.id,event.receipt);else if(event.failure){const session=event.session||m.id;activityStore.save(session,[...activityStore.get(session),{id:randomUUID(),name:'Background skill review',input:'',output:event.text,status:'failed'}]);}}if(event.type==='reply_preview'){live.preview=event.text.slice(0,64000);return;}live.preview=undefined;if(event.type==='tool_requested')live.currentTool=event.name;if(event.type==='tool_result')live.currentTool=undefined;live.events.push({type:event.type,...('name'in event?{name:event.name}:{}),...('phase'in event?{phase:event.phase}:{})});if(live.events.length>100)live.events.shift();},
+    onEvent:(event:Event)=>{live.history=agent.history;if(event.type==='process_status')return;if(event.type==='skill_change'){if(event.receipt)saveSkillActivity(event.session||m.id,event.receipt);else if(event.failure){const session=event.session||m.id;activityStore.save(session,[...activityStore.get(session),{id:randomUUID(),name:'Background skill review',input:'',output:event.text,status:'failed'}]);}}if(event.type==='reply_preview'){live.preview=event.text.slice(0,64000);return;}live.preview=undefined;if(event.type==='tool_requested')live.currentTool=event.name;if(event.type==='tool_result')live.currentTool=undefined;live.events.push({type:event.type,...('name'in event?{name:event.name}:{}),...('phase'in event?{phase:event.phase}:{})});if(live.events.length>100)live.events.shift();},
    });
    live.history=agent.history;
    // Each admitted input is durable before inference. No automatic replay after restart.
@@ -173,7 +176,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    }catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
    live.runs=agent.runs;
    const turnStart=agent.history.length;let deliveredSuccessfully=false;
-   try {await agent.run(message,admittedInput);check();deliveredSuccessfully=true;successful=!agent.history.slice(turnStart).some(entry=>{if(entry.role!=='tool')return false;try{return JSON.parse(entry.content).ok===false;}catch{return true;}});}
+   try {await agent.run(message,admittedInput,live.controller.signal);check();deliveredSuccessfully=true;successful=!agent.history.slice(turnStart).some(entry=>{if(entry.role!=='tool')return false;try{return JSON.parse(entry.content).ok===false;}catch{return true;}});}
    finally {
     // A provider reply can be withheld by native guards. Only label a reply that
     // actually entered history at that exact position, never an inferred old time.
@@ -188,7 +191,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    m.busy=false;m.stateRevision=(m.stateRevision??0)+1;m.updated=new Date().toISOString();
    if(successful&&!m.error)m.completed=live.completedBefore+1;
    try{await persist(m);}catch{m.messageTimes=live.messageTimes;m.completed=live.completedBefore;m.error='History metadata save failed; inspect local storage before retrying.';}
-   active.delete(m.id);if(live.lease)gate?.leaveOwner(live.lease);
+   active.delete(m.id);if(live.lease)gate?.leaveOwner(live.lease);turnTools?.finishTurn();
   }
  }
  const server=createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000},(req,res)=>{
@@ -290,7 +293,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    }
    if(path==='/api/mods'){
     if(req.method==='GET'){send(res,200,{revision:modRevision(),restartRequired:true,supportedAugmentVersions:['1.0'],mods:mods.statuses()});return;}
-    if(req.method==='POST'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='enabled,id,revision'||typeof value.id!=='string'||typeof value.enabled!=='boolean'||typeof value.revision!=='string')fail(400,'Expected mod id, enabled state and revision');if(value.revision!==modRevision())fail(409,'Mod choices changed in another tab or terminal. Reload choices; nothing was saved.');try{const rows=await mods.setEnabled(value.id as string,value.enabled as boolean);send(res,200,{revision:modRevision(),restartRequired:true,supportedAugmentVersions:['1.0'],mods:rows});}catch(error){fail(400,error instanceof Error&&error.message===VAULT_INTERFACE_CONFLICT?VAULT_INTERFACE_CONFLICT:'Unknown or invalid mod package');}return;}
+    if(req.method==='POST'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='enabled,id,revision'||typeof value.id!=='string'||typeof value.enabled!=='boolean'||typeof value.revision!=='string')fail(400,'Expected mod id, enabled state and revision');if(value.revision!==modRevision())fail(409,'Mod choices changed in another tab or terminal. Reload choices; nothing was saved.');try{const rows=await mods.setEnabled(value.id as string,value.enabled as boolean);send(res,200,{revision:modRevision(),restartRequired:true,supportedAugmentVersions:['1.0'],mods:rows});}catch(error){fail(400,'Unknown or invalid mod package');}return;}
    }
    if(path==='/api/mod-widgets'&&req.method==='GET'){send(res,200,{widgets:mods.widgets()});return;}
    if((path==='/api/backchatter'||path.startsWith('/api/backchatter?'))&&req.method==='GET'){
@@ -481,7 +484,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   await Promise.allSettled([...active.values()].map(l=>l.provider?.close?.()));
   await Promise.allSettled([...active.values()].map(l=>l.promise));await stopped;
   await closeReviews(dataRoot);
-  activityStore.close();auth.close();if(lease)gate?.leaveOwner(lease);gate?.close();lock?.exec('ROLLBACK');lock?.close();
+  await (await import('../managed-process.ts')).closeManagedProcesses(dataRoot);activityStore.close();auth.close();if(lease)gate?.leaveOwner(lease);gate?.close();lock?.exec('ROLLBACK');lock?.close();
  })();}};
  return web;
 }

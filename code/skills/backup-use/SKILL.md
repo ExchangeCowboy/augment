@@ -1,12 +1,13 @@
 ---
 name: backup-use
-description: Back up this Augment installation on explicit owner request without exposing its contents.
+description: Optional Run Command and CLI guide for whole-installation backup, progress and status.
 ---
-## Purpose and invocation
-Only when the owner asks to back yourself up, call `backup({})`. Omitting location selects this installation's backup/ collection. Do not invent a workspace backup folder or final name. `{"location":"/owner-approved/parent"}` selects an explicitly authorized external parent; the exact absolute installation backup/ collection is also allowed.
+# Backup
 
-## Results and boundaries
-The tool returns only a verified backup path, never contents. The backup contains code, dependencies, mods, configuration, identity, memory, workspace, custom skills and encrypted vault/key; treat it as sensitive. Files outside Augment are not copied; external symlinks stay links. This is not OS/service/provider-login migration.
+On the owner's backup request, use Run Command with `{"command":"augment backup"}`. It starts a tracked native CLI process and returns an `id`, not a completed backup. An optional quoted absolute destination selects an owner-approved external parent; omit it for this installation's `backup/` collection. Never invent the final folder name or append shell `&`.
 
-## Recovery and limits
-Existing access grants apply: default works at Levels 2, 3, 5 and Level 4 with installation scope. If denied, ask the owner to run augment backup or adjust scope; never elevate yourself. Other terminal chats must close normally, never be suspended. Busy/recent requests must wait 60 seconds, not retry in a loop. Inspect exact errors/path before retrying uncertain writes. Restore requires the owner's interactive `augment restore <backup-folder>`, stops services and requires a fresh chat; reinstall first if the installation is lost.
+Continue the conversation while it runs. Real progress and terminal outcomes appear in runtime status/Activity. Inspect the original job using Run Command `{"operation":"status","job_id":"<returned id>"}`; `operation:"cancel"` cancels that original tracked process. Only `succeeded` with the verified CLI result means complete. Failure, cancellation, timeout or `unknown` can leave effects; inspect, never automatically relaunch. Busy/recent attempts are refused for 60 seconds. Live capture never suspends terminal chats: concurrent installation changes refuse publication; choose a quiet capture window rather than retrying in a loop.
+
+Run Command must be enabled and existing backup filesystem permissions must permit the installation/destination. Do not enable it or raise permissions automatically. The owner can run `augment backup [destination]` directly even with Run Command disabled. No dedicated backup tool or guide-reading gate exists.
+
+The sensitive backup includes code, dependencies, config, identity, memory, custom content and the encrypted vault/key. External symlinks remain links, not copied targets. Do not open/export backup contents into chat. Restore remains separate, directly owner-confirmed: `augment restore <backup-folder>` stops affected services and requires a fresh chat. No agent approval argument substitutes for that confirmation.

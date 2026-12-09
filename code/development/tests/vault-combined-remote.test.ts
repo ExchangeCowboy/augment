@@ -6,9 +6,9 @@ import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 const product=resolve(process.env.AUGMENT_VAULT_PRODUCT??'.');
 const load=async(p:string)=>import(pathToFileURL(join(product,p)).href);
-const {Vault}=await load('mods/password-vault/store.ts');
+const {Vault}=await load('mods/vault/store.ts');
 const {runtimeTools}=await load('mods/a2a/context.ts');
-const {receive,EXTENSION}=await load('mods/password-vault/transport.ts');
+const {receive,EXTENSION}=await load('mods/vault/transport.ts');
 const {stringify}=await load('app/dependencies/toml.ts');
 type Stage='preflight'|'mutation'|'confirmation'|'none';
 async function scenario(action:'teach'|'delete',denial:Stage,failure:'denial'|'network'='denial'){

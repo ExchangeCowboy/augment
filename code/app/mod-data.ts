@@ -47,3 +47,10 @@ export function migrateModPackages(root:string):void{
  if(lstatSync(old).isSymbolicLink()||!lstatSync(old).isDirectory())throw Error('Unsafe legacy Mods directory.');
  renameSync(old,target);
 }
+
+/** Retire only declared stock interface paths; preserve every edit inertly. */
+export function retireStockPaths(root:string):void{
+ const env:NodeJS.ProcessEnv={...process.env,PYTHONDONTWRITEBYTECODE:'1'};delete env.PYTHONHOME;delete env.PYTHONPATH;
+ const done=spawnSync('/usr/bin/python3',[fileURLToPath(new URL('./retired_paths.py',import.meta.url)),root,fileURLToPath(new URL('./remaining-mods-migration.json',import.meta.url))],{encoding:'utf8',env,timeout:30000,cwd:'/'});
+ if(done.status!==0||done.error)throw Error(done.stderr?.trim()||'Vault interface retirement failed; original content retained.');
+}

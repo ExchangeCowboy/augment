@@ -8,13 +8,13 @@ import {createServer} from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 const product=resolve(process.env.AUGMENT_VAULT_PRODUCT??fileURLToPath(new URL('../../',import.meta.url)));
 const load=async(p:string)=>import(pathToFileURL(join(product,p)).href);
-const {Vault,copiedID,seal,unseal,digest}=await load('mods/password-vault/store.ts');
+const {Vault,copiedID,seal,unseal,digest}=await load('mods/vault/store.ts');
 const {runtimeTools}=await load('mods/a2a/context.ts');
 const {ModRegistry}=await load('app/mods.ts');
 const {AccessPolicy}=await load('app/access.ts');
 const {parseA2AConfig}=await load('mods/a2a/tools/a2a/config.ts');
-const {remote}=await load('mods/password-vault/transport.ts');
-const {httpUse}=await load('mods/password-vault/http.ts');
+const {remote}=await load('mods/vault/transport.ts');
+const {httpUse}=await load('mods/vault/http.ts');
 const {stringify}=await load('app/dependencies/toml.ts');
 // Optional chained acceptance: consume a synthetic password actually entered through
 // the real CLI private form, without ever exporting its value to the harness/model.
@@ -193,7 +193,7 @@ test('session expiry, rejection, bounded projection, redirects and concurrent re
  const f=fixture(),v=new Vault(f.root);let mode='ok',requests=0;const ticket='ticket-'+crypto.randomUUID(),csrf='csrf-'+crypto.randomUUID();
  const service=createServer((req,res)=>{requests++;if(mode==='deny'){res.writeHead(403);res.end('{}');}else if(mode==='redirect'){res.writeHead(302,{location:'http://example.invalid/'});res.end();}else if(mode==='large')res.end(JSON.stringify({data:'x'.repeat(270000)}));else if(mode==='race'){v.save(cred(newSecret),entry.id,1);res.end('{"data":{"value":1}}');}else res.end(JSON.stringify({data:{value:1,encoded:Buffer.from(ticket).toString('base64'),csrf}}));});
  await new Promise<void>(r=>service.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+(service.address() as any).port,entry=v.save({...cred(),target:origin+'/api2/json/access/ticket'});
- const {httpRequest}=await load('mods/password-vault/http.ts');const seed=(expires=Date.now()+10000)=>v.saveSession(entry.id,1,{origin,ticket,csrf,expires});
+ const {httpRequest}=await load('mods/vault/http.ts');const seed=(expires=Date.now()+10000)=>v.saveSession(entry.id,1,{origin,ticket,csrf,expires});
  try{seed(Date.now()-1);await assert.rejects(httpRequest(v,entry.id,'/api2/json/nodes'));assert.equal(requests,0);seed();
   await assert.rejects(httpRequest(v,entry.id,'/api2/json/nodes','GET',undefined,['/data/encoded']));
   mode='large';await assert.rejects(httpRequest(v,entry.id,'/api2/json/nodes','GET',undefined,['/data']));
