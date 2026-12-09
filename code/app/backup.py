@@ -334,8 +334,9 @@ def capture_live(root, stage):
     A concurrent mutation refuses this attempt, without retries or false success.
     Once copied, verification is of the immutable stage; conversation can continue.
     """
-    # Read-only WAL connections may create/delete sidecars themselves. Establish
-    # and retain real read transactions before measuring the stable-copy window;
+    # Initialize read-only connections/sidecars before measuring, but do not retain
+    # a backup snapshot yet. An implicit metadata read completes before the guard;
+    # keeping connections open avoids sidecar creation/removal at snapshot pinning.
     # immutable=1 would incorrectly ignore committed WAL data.
     with contextlib.ExitStack() as stack:
         readers = {}
@@ -345,9 +346,14 @@ def capture_live(root, stage):
             with source.open('rb') as file:
                 if file.read(16) != b'SQLite format 3\x00': continue
             db = stack.enter_context(contextlib.closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True, timeout=1)))
-            db.execute('BEGIN'); db.execute('SELECT name FROM sqlite_schema LIMIT 1').fetchall()
+            db.execute('SELECT name FROM sqlite_schema LIMIT 1').fetchall()
             readers[name] = db
         before = source_stamp(root)
+        # The stability window includes acquisition of every retained read snapshot,
+        # not just copying: a commit between pinning and the baseline could otherwise
+        # publish an old database beside new files while both metadata stamps agree.
+        for db in readers.values():
+            db.execute('BEGIN'); db.execute('SELECT name FROM sqlite_schema LIMIT 1').fetchall()
         external = capture(root, stage, readers)
         if source_stamp(root) != before:
             raise ValueError('Installation changed during snapshot capture; no backup published. Inspect active work and choose a quiet capture window; do not retry automatically.')

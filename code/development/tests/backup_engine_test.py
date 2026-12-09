@@ -50,6 +50,72 @@ class Recovery(unittest.TestCase):
         done,result=self.request(location=parent);self.assertEqual(done.returncode,0,result)
         return Path(result['path'])
 
+    def test_live_capture_guards_snapshot_acquisition_before_initial_stamp(self):
+        self.snapshot_acquisition_race(write_before_stamp=True)
+
+    def test_live_capture_refuses_wal_commit_between_guard_and_snapshot_pin(self):
+        self.snapshot_acquisition_race(write_before_stamp=False)
+
+    def snapshot_acquisition_race(self,write_before_stamp):
+        path=self.root/'memory/generation.db';text=self.root/'workspace/generation'
+        with contextlib.closing(sqlite3.connect(path)) as writer:
+            writer.execute('pragma journal_mode=wal');writer.execute('pragma wal_autocheckpoint=0')
+            writer.execute('create table generation(v)');writer.execute('insert into generation values(1)');writer.commit()
+            text.write_text('1')
+            original=b.source_stamp;calls=0
+            def scheduled_stamp(root):
+                nonlocal calls
+                calls+=1
+                if calls==1:
+                    baseline=None if write_before_stamp else original(root)
+                    # Only schedule a real separate-connection commit at the reviewer's
+                    # exact boundary; snapshot, copy, stamps and validation stay real.
+                    with contextlib.closing(sqlite3.connect(path)) as concurrent:
+                        concurrent.execute('update generation set v=2');concurrent.commit()
+                    if write_before_stamp:text.write_text('2')
+                    if baseline is not None:return baseline
+                return original(root)
+            result=None;refusal=None
+            with patch.object(b,'source_stamp',side_effect=scheduled_stamp):
+                try:result=b.backup(self.root,None,0,live=True)
+                except ValueError as error:refusal=str(error)
+            with contextlib.closing(sqlite3.connect(path)) as current:
+                self.assertEqual(current.execute('select v from generation').fetchone()[0],2)
+            self.assertEqual(text.read_text(),'2' if write_before_stamp else '1');self.assertGreaterEqual(calls,1)
+            if not write_before_stamp:self.assertIsNotNone(refusal,'WAL commit after the guard must refuse publication')
+            if refusal is not None:
+                self.assertIn('changed during snapshot capture',refusal)
+                self.assertEqual(list((self.root/'backup').iterdir()),[])
+                print('snapshot-acquisition regression: real generation-2 commit refused; no snapshot published',flush=True)
+            else:
+                self.assertTrue(result['ok']);folder=Path(result['path']);b.validate(folder)
+                with contextlib.closing(sqlite3.connect(folder/'memory/generation.db')) as copied:
+                    generation=copied.execute('select v from generation').fetchone()[0]
+                file_generation=(folder/'workspace/generation').read_text()
+                print(json.dumps({'ok':result['ok'],'published':True,'validate':'passed','backup_db':generation,'backup_file':file_generation,'live_db':2,'source_stamp_calls':calls}),flush=True)
+                self.assertEqual(str(generation),file_generation,'published mixed DB/file generations after snapshot acquisition race')
+
+    def test_live_capture_initializes_sidecars_without_losing_committed_wal(self):
+        # Cold mainmemory.db has no sidecars; an orphaned WAL and an open writer
+        # exercise both other real SQLite layouts in the same stable capture.
+        cold=self.root/'memory/mainmemory.db';self.assertFalse(Path(str(cold)+'-wal').exists())
+        orphan=self.root/'memory/orphan.db'
+        producer='import sqlite3,os,sys;c=sqlite3.connect(sys.argv[1]);c.executescript("pragma journal_mode=wal; pragma wal_autocheckpoint=0; create table x(v); insert into x values(73);");c.commit();os._exit(0)'
+        subprocess.run([sys.executable,'-c',producer,str(orphan)],check=True)
+        self.assertTrue(Path(str(orphan)+'-wal').exists())
+        active=self.root/'memory/active.db'
+        with contextlib.closing(sqlite3.connect(active)) as writer:
+            writer.executescript('pragma journal_mode=wal; pragma wal_autocheckpoint=0; create table x(v); insert into x values(91);');writer.commit()
+            with patch.object(b,'frozen',side_effect=AssertionError('live backup must not suspend chat')):
+                result=b.backup(self.root,None,0,live=True)
+            folder=Path(result['path']);b.validate(folder)
+            for name,value in [('orphan.db',73),('active.db',91)]:
+                with contextlib.closing(sqlite3.connect(folder/'memory'/name)) as copied:
+                    self.assertEqual(copied.execute('select v from x').fetchone()[0],value)
+                self.assertFalse((folder/'memory'/(name+'-wal')).exists())
+            with contextlib.closing(sqlite3.connect(folder/'memory/mainmemory.db')) as copied:
+                self.assertEqual(copied.execute('select v from facts').fetchone()[0],42)
+
     def test_live_capture_refuses_concurrent_mutation_even_with_restored_mtime(self):
         original=b.capture
         target=self.root/'workspace/owner'
