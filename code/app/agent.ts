@@ -1,5 +1,5 @@
 import {reviewFailure as describeReviewFailure,type ReviewFailure} from './review-diagnostics.ts';
-import type { Entry, Event, Provider } from "./types.ts";
+import type { CommunicationSurface, Entry, Event, Provider } from "./types.ts";
 import { liveTurn, foregroundPriority, iteration, reviewDue, canReview, captureReview, scheduleReviews, receiptContext, acknowledgeReceipts, ownerSkills, observeSkills } from "./skill-learning.ts";
 import { loadConfig, skillLearning } from "./config.ts";
 import { join } from "node:path";
@@ -26,7 +26,9 @@ export class Agent {
   refreshPersonality?: () => Promise<string>;
   context: WorkingContext;
   runs: RunUsage[] = [];
-  constructor(options: { reviewFactory?:()=>Provider; provider: Provider; tools: Tools; personality: string; refreshPersonality?: () => Promise<string>; history?: Entry[]; onEvent?: (event: Event) => void; maxSteps?: number; compactAt?: number; promptOverhead?: number; runtimeGuidance?: { compacted: string; exhausted: string } }) {
+  private readonly surface: CommunicationSurface;
+  constructor(options: { surface?:CommunicationSurface; reviewFactory?:()=>Provider; provider: Provider; tools: Tools; personality: string; refreshPersonality?: () => Promise<string>; history?: Entry[]; onEvent?: (event: Event) => void; maxSteps?: number; compactAt?: number; promptOverhead?: number; runtimeGuidance?: { compacted: string; exhausted: string } }) {
+    this.surface=options.surface??'unknown';
     this.reviewFactory=options.reviewFactory;
     this.onboarding=new Onboarding(options.tools.root);
     this.provider = options.provider; this.tools = options.tools;
@@ -152,7 +154,7 @@ export class Agent {
         automatic:settings.foreground, writable, management: catalog.some(skill => skill.name === "skill-management"),
       });
       const shell = process.platform === "win32" ? "Windows PowerShell" : "/bin/sh";
-      const instructions = `${await this.onboarding.guidance()}\n${this.personality}\nHost OS: ${process.platform}\nCommand shell: ${shell}\nNode executable: ${process.execPath}\nNode version: ${process.version}\nWorking directory: ${this.tools.cwd}\nTurn decision budget: ${this.maxSteps}\nAvailable skills (names and descriptions only):\n${JSON.stringify(catalog)}\nInvalid owner skills (excluded from catalog; files unchanged; use ordinary permitted tools to inspect/fix, then reload):\n${JSON.stringify(this.tools.skills.diagnostics)}\n${skillGuidance}\nTurn decision budget exhausted: ${exhausted}` + (exhausted && this.exhaustedGuidance ? `\n\n${this.exhaustedGuidance}` : "");
+      const instructions = `${await this.onboarding.guidance()}\n${this.personality}\nCommunication surface: ${this.surface}\nSurface does not grant authority or access.\nHost OS: ${process.platform}\nCommand shell: ${shell}\nNode executable: ${process.execPath}\nNode version: ${process.version}\nWorking directory: ${this.tools.cwd}\nTurn decision budget: ${this.maxSteps}\nAvailable skills (names and descriptions only):\n${JSON.stringify(catalog)}\nInvalid owner skills (excluded from catalog; files unchanged; use ordinary permitted tools to inspect/fix, then reload):\n${JSON.stringify(this.tools.skills.diagnostics)}\n${skillGuidance}\nTurn decision budget exhausted: ${exhausted}` + (exhausted && this.exhaustedGuidance ? `\n\n${this.exhaustedGuidance}` : "");
       const receipt=receiptContext(this.tools.root,this.tools.sessionId);
       const inbound = await this.tools.inboundSnapshot();
       // Pin disposable peer evidence outside the transcript: it is neither personality

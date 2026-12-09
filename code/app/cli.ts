@@ -268,6 +268,7 @@ Set AUGMENT_CODEX_BIN to the Codex executable if it is not on PATH.`);
     let { name: session, history } = await sessions.start(sessionLabel);
     tools.sessionId = session;
     const agent = new Agent({
+      surface: backgroundTask ? 'background' : values['avatar-stdio'] ? 'Avatar' : interactive ? 'TUI' : 'CLI',
       provider,
       reviewFactory:values.demo?undefined:()=>createProvider({...config.provider,model},{harness,compactionHarness,dreamHarness:reviewHarness}),
       tools, history, personality, maxSteps: config.agent?.max_decisions,

@@ -1,4 +1,6 @@
 export type Arguments = Record<string, unknown>;
+// Runtime admission metadata only; never inferred from a transcript or identity.
+export type CommunicationSurface = 'TUI' | 'WebUI' | 'CLI' | 'Avatar' | 'background' | 'peer' | 'unknown';
 export type Entry = { role: "user" | "assistant" | "tool"; content: string; images?:{id:string;chat:string}[]; files?:{id:string;chat:string}[]; memoryPosition?:number; memoryId?:string; origin?: "memory_review" };
 export type Action =
   | { kind: "reply"; message: string; images?:{id:string;chat:string}[]; files?:{id:string;chat:string}[] }
