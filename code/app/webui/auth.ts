@@ -42,7 +42,10 @@ export async function ownerAuth(configDirectory:string,lifetimeSeconds:number){
   if(values.length!==1)return '';const value=values[0].slice('augment_owner='.length);return /^[A-Za-z0-9_-]{43}$/.test(value)?value:'';
  };
  const prune=()=>{db.prepare('DELETE FROM sessions WHERE expires <= ? OR credential != ?').run(Date.now(),fingerprint);const now=Date.now();for(const [key,item]of attempts)if(now-item.start>=60000)attempts.delete(key);};
- const authenticated=(req:IncomingMessage)=>{if(closed)return false;prune();return !!db.prepare('SELECT hash FROM sessions WHERE hash=? AND expires>? AND credential=?').get(digest(token(req)),Date.now(),fingerprint);};
+ // Authentication is a validity read, never session housekeeping: a backup's
+ // rollback-journal reader must not turn a valid GET into a blocked DELETE.
+ // Expiry/fingerprint are checked below; bounded cleanup stays on login/issuance.
+ const authenticated=(req:IncomingMessage)=>{if(closed)return false;return !!db.prepare('SELECT hash FROM sessions WHERE hash=? AND expires>? AND credential=?').get(digest(token(req)),Date.now(),fingerprint);};
  const issueSession=()=>{
   if(closed||changing)throw Error('Authentication unavailable');
   prune();db.exec('BEGIN IMMEDIATE');try{
