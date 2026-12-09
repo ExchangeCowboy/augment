@@ -7,6 +7,27 @@ import { ConsoleDock, inputViewport, sessionStatus } from "../../app/console-doc
 import { ConsoleInput } from "../../app/console-input.ts";
 import { CONTEXT_LIMIT, WorkingContext, contextSize } from "../../app/context.ts";
 import {print} from './core-fixture.ts';
+import {wrapStyledLines} from '../../app/terminal-layout.ts';
+
+test('styled wrapping keeps per-span SGR semantics and resets each independently painted row',()=>{
+  const rows=wrapStyledLines('\x1b[31mred words \x1b[1;34mblue words\x1b[0m plain',10);
+  assert.deepEqual(rows.map(row=>row.replace(/\x1b\[[0-9;:]*m/g,'')),['red words','blue','words','plain']);
+  assert.match(rows[0],/^\x1b\[31mred words\x1b\[0m$/);
+  assert.match(rows[1],/\x1b\[1;34mblue/);
+  assert.match(rows[2],/\x1b\[1;34mwords/);
+  assert.ok(rows.every(row=>row.endsWith('\x1b[0m')));
+  assert.deepEqual(wrapStyledLines('world 漢字 e\u0301 hello',8),['world','漢字 e\u0301','hello']);
+});
+
+test('dock keeps SGR in both wrapped retained rows and host scrollback',()=>{
+ let output='';const dock=new ConsoleDock(text=>output+=text,()=>({rows:12,columns:30}),()=>'',()=>true);
+ dock.print('\x1b[31mCOLORED '+ 'long words '.repeat(8)+'\x1b[0m\n');
+ assert.ok([...dock.rendered.values()].some(row=>row.includes('\x1b[31m')));
+ output='';dock.print('plain\n'.repeat(15));
+ assert.match(output,/\x1b\[31mCOLORED/);
+ dock.scroll(1000);assert.ok([...dock.rendered.values()].some(row=>row.includes('\x1b[31mCOLORED')));
+ dock.close();
+});
 
 test("console command goals are brief single-line labels in both output modes", () => {
   for (const interactive of [false, true]) {

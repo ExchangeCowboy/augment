@@ -1,4 +1,4 @@
-import { displayWidth, fitLine, wrapLines } from "./terminal-layout.ts";
+import { displayWidth, fitLine, wrapStyledLines } from "./terminal-layout.ts";
 import type { RunUsage } from "./usage.ts";
 import { accentCodes } from "./terminal-theme.ts";
 
@@ -145,8 +145,7 @@ export class ConsoleDock {
       if(through>this.archivedThrough){
         const {rows,columns}=this.dimensions();
         for(const line of this.history.slice(this.archivedThrough,through)){
-          const plain=line.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'');
-          for(const row of wrapLines(plain,Math.max(1,columns-1)))this.write(at(1)+erase+row+at(rows)+'\n');
+          for(const row of wrapStyledLines(line,Math.max(1,columns-1)))this.write(at(1)+erase+row+at(rows)+'\n');
         }
         this.archivedThrough=through;this.rendered.clear();
       }
@@ -170,8 +169,7 @@ export class ConsoleDock {
     this.wrapped.length = logical.length;
     return logical.flatMap((line, source) => {
       if (this.wrapped[source]?.line !== line) {
-        const plain = line.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
-        this.wrapped[source] = { line, rows: displayWidth(plain) < columns ? [line] : wrapLines(plain, columns - 1) };
+        this.wrapped[source] = { line, rows: wrapStyledLines(line, columns - 1) };
       }
       return this.wrapped[source].rows.map((text, part) => ({ text, source, part }));
     });

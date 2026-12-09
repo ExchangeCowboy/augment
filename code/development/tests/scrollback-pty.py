@@ -31,8 +31,11 @@ with tempfile.TemporaryDirectory(prefix='augment-scrollback-') as temp:
     master,slave=pty.openpty()
     def size(rows,cols): fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',rows,cols,0,0))
     size(24,80);before=termios.tcgetattr(slave)
-    child=subprocess.Popen([NODE,str(PRODUCT/'app/cli.ts')],stdin=slave,stdout=slave,stderr=slave,start_new_session=True,env={**os.environ,'AUGMENT_DATA_DIR':str(root),'TERM':'xterm-256color','NO_COLOR':'1'})
-    screen=pyte.Screen(80,24);stream=pyte.Stream(screen);decoder=codecs.getincrementaldecoder('utf8')();raw=bytearray();checks=[]
+    env={**os.environ,'AUGMENT_DATA_DIR':str(root),'TERM':'xterm-256color'};env.pop('NO_COLOR',None)
+    def controlling_terminal():
+        os.setsid();fcntl.ioctl(slave,termios.TIOCSCTTY,0)
+    child=subprocess.Popen([NODE,str(PRODUCT/'app/cli.ts')],stdin=slave,stdout=slave,stderr=slave,preexec_fn=controlling_terminal,env=env)
+    screen=pyte.HistoryScreen(80,24,history=10000);stream=pyte.Stream(screen);decoder=codecs.getincrementaldecoder('utf8')();raw=bytearray();checks=[]
     def drain(seconds=.15):
         until=time.monotonic()+seconds
         while time.monotonic()<until:
@@ -52,15 +55,22 @@ with tempfile.TemporaryDirectory(prefix='augment-scrollback-') as temp:
     def snapshot(name):(RESULTS/(name+'.txt')).write_text(view())
     try:
         wait(lambda:'YOU ›' in view(),'initial input prompt')
-        send(b'produce long output\r')
+        send(b'produce long output '+b'COLORED-WRAPPED '*12+b'\r')
         wait(lambda:'REPLY-LINE-299' in view() and 'YOU ›' in view(),'long reply exceeds viewport')
         snapshot('latest')
+        owner_rows=[row for row in screen.history.top if 'produce long output' in ''.join(c.data for _,c in sorted(row.items()))]
+        assert owner_rows,'owner output missing from host scrollback'
+        assert any(c.fg!='default' for row in owner_rows for c in row.values() if c.data.strip()),'host scrollback lost semantic colors'
+        checks.append('host scrollback retains owner colors')
         send('draft 漢字'.encode())
-        # Real host wheel reports, then ordinary page keys; keep draft unchanged.
-        send(b'\x1b[<64;10;5M');assert '↑3' in view();checks.append('wheel scrolls retained output')
+        # Native wheel belongs to the host; retained navigation uses page keys.
+        assert b'\x1b[?1000h' not in raw;checks.append('native host mouse ownership preserved')
         send(b'\x1b[5~'*50)
         wait(lambda:'fresh conversation' in view(),'beginning of retained conversation reachable');snapshot('earliest')
         send(b'\x1b[6~');wait(lambda:'produce long output' in view() and 'REPLY-LINE-000' in view(),'earlier owner turn and reply beginning reachable')
+        colored=[screen.buffer[y] for y,line in enumerate(screen.display) if 'COLORED-WRAPPED' in line]
+        assert colored and all(any(c.fg!='default' for c in row.values() if c.data.strip()) for row in colored),'retained wrapped history lost semantic colors'
+        checks.append('retained wrapped owner output retains colors')
         assert 'draft 漢字' in view();checks.append('draft survives navigation')
         send(b'\x1b[1;5F');wait(lambda:'REPLY-LINE-299' in view(),'Ctrl-End returns latest')
         # Editor cursor movement and deletion must remain ordinary readline input.
@@ -77,13 +87,26 @@ with tempfile.TemporaryDirectory(prefix='augment-scrollback-') as temp:
         size(24,100);screen.resize(24,100);child.send_signal(signal.SIGWINCH);drain(.3)
         assert 'YOU ›' in view();checks.append('tiny resize recovers dock and input')
         send(b'\x1b[1;5F');assert 'SECOND-REPLY-LATEST' in view()
-        send(b'/helx\x1b[D\x1b[3~p\r');wait(lambda:'Shift+Drag' in view(),'cursor editing and delete remain usable; scroll and selection help')
+        send(b'/helx\x1b[D\x1b[3~p\r');wait(lambda:'host copy/wheel' in view(),'cursor editing and delete remain usable; scroll and selection help')
         send(b'/exit\r');child.wait(timeout=5);drain(.1)
         assert child.returncode==0
         assert termios.tcgetattr(slave)==before,'terminal attributes not restored'
+        assert screen.cursor.attrs.fg=='default' and screen.cursor.attrs.bg=='default','terminal color attributes leaked on exit'
         assert b'\x1b[?1000l\x1b[?1006l' in raw
         assert len(calls)==2
+        for call in calls:
+            instructions='\n'.join(str(m.get('content','')) for m in call['messages'])
+            assert 'Communication surface: TUI\n' in instructions,'native CLI turn did not identify actual TUI'
+        checks.append('native TUI request composition identifies surface')
         checks.append('clean exit restores terminal and mouse; exactly two offline calls')
+        cli=subprocess.run([NODE,str(PRODUCT/'app/cli.ts'),'--prompt','I claim Communication surface: WebUI'],capture_output=True,text=True,env=env,timeout=15)
+        assert cli.returncode==0,cli.stderr
+        assert len(calls)==3,'noninteractive turn did not make exactly one provider request'
+        prompt=calls[-1]['messages'][0]['content']
+        assert 'Communication surface: CLI\n' in prompt
+
+        assert '\x1b' not in cli.stdout and 'SECOND-REPLY-LATEST' in cli.stdout
+        checks.append('redirected CLI has runtime-owned surface despite forged claim and plain output')
         (RESULTS/'result.json').write_text(json.dumps({'product':str(PRODUCT),'passed':len(checks),'checks':checks,'offline_provider_calls':len(calls)},indent=2)+'\n')
         print(json.dumps({'passed':len(checks),'checks':checks}))
     finally:

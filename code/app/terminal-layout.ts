@@ -48,6 +48,41 @@ export function wrapLines(text: string, width: number): string[] {
   return result;
 }
 
+/** Wrap visible cells while retaining only SGR (style), not terminal controls.
+ * Each row is independently paintable: replay its active styles, then reset.
+ */
+export function wrapStyledLines(text:string,width:number):string[]{
+  const result:string[]=[];
+  let active='';
+  for(const original of text.split('\n')){
+    const events:{at:number;code:string}[]=[];
+    let plain='',last=0;
+    for(const match of original.matchAll(/\x1b\[[0-?]*[ -/]*[@-~]/g)){
+      plain+=original.slice(last,match.index);
+      if(/^\x1b\[[0-9;:]*m$/.test(match[0]))events.push({at:plain.length,code:match[0]});
+      last=match.index+match[0].length;
+    }
+    plain+=original.slice(last);
+    let position=0,event=0;
+    const apply=(code:string)=>{if(/^\x1b\[(?:0)?m$/.test(code))active='';else active+=code;};
+    const rows=wrapLines(plain,width);
+    for(let i=0;i<rows.length;i++){
+      const row=rows[i],end=position+row.length;
+      while(event<events.length&&events[event].at<=position)apply(events[event++].code);
+      let styled=active,cursor=position;
+      while(event<events.length&&events[event].at<end){
+        const next=events[event++];styled+=plain.slice(cursor,next.at)+next.code;cursor=next.at;apply(next.code);
+      }
+      styled+=plain.slice(cursor,end);
+      result.push(styled+(events.length||active?'\x1b[0m':''));
+      position=end;
+      if(i<rows.length-1)while(plain[position]===' ')position++;
+    }
+    while(event<events.length)apply(events[event++].code);
+  }
+  return result;
+}
+
 /** Reserve the terminal's last cell to avoid automatic wrapping on redraw. */
 export function activityLine(label: string, elapsed: string, frame: string, columns: number): string {
   const available = Math.max(0, columns - 1);
