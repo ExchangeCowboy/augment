@@ -11,7 +11,7 @@ export type DiagnosticEventName =
   | "provider_request_started" | "provider_response_received" | "provider_parse_completed" | "provider_parse_failed"
   | "tool_dispatch_started" | "tool_dispatch_completed" | "tool_dispatch_failed"
   | "memory_write_started" | "memory_write_completed" | "memory_write_failed"
-  | "frontend_delivery";
+  | "frontend_delivery" | "runtime_state";
 
 export type SafeDiagnosticError = {
   name: string;
@@ -19,6 +19,7 @@ export type SafeDiagnosticError = {
   fingerprint: string;
   summary: string;
   statusCode?: number;
+  limitBoundary?:'answer'|'reasoning'|'frame'|'wire'|'body';
   frames: string[];
 };
 
@@ -78,8 +79,10 @@ export function safeDiagnosticError(error: unknown): SafeDiagnosticError {
     frames.push(`${file}:${match[2]}:${match[3]}`);
     if (frames.length === 6) break;
   }
+  const boundary=(value as Error&{limitBoundary?:unknown}).limitBoundary;
   return {
     name: diagnosticLabel(value.name, "Error"), category,
+    ...(typeof boundary==='string'&&['answer','reasoning','frame','wire','body'].includes(boundary)?{limitBoundary:boundary as SafeDiagnosticError['limitBoundary']} : {}),
     fingerprint: createHash("sha256").update(`${value.name}\0${raw}`).digest("hex").slice(0,16),
     summary: summaries[category], ...(status ? {statusCode:Number(status)} : {}), frames,
   };

@@ -20,7 +20,7 @@ test('WebUI reports actual background review lifecycle without marking the conve
   const {startReview}=await import('../../app/skill-learning.ts');let started!:()=>void;const entered=new Promise<void>(r=>started=r),held=new Promise<void>(r=>release=r);
   job=startReview({tools,session:id,history:[],factory:()=>({async next(){started();await held;return {kind:'reply',message:'{"changes":[]}'};},async close(){release();}}),notice:()=>assert.fail(),failure:()=>assert.fail()});await entered;
   const get=async(path:string)=>(await fetch(server!.url+path)).json() as Promise<any>;
-  const during=await get('/api/sessions');assert.equal(during.work.backgroundReviews,1);assert.equal(during.work.working,true);assert.equal(during.sessions[0].busy,false);
+  const during=await get('/api/sessions');assert.equal(during.work.backgroundReviews,1);assert.equal(during.work.working,true);assert.equal(during.sessions[0].busy,false);assert.equal(during.sessions[0].backgroundReview,true);
   assert.equal((await get('/api/sessions/'+id)).backgroundReview,true);
   release();await job.done;assert.equal((await get('/api/sessions')).work.working,false);assert.equal((await get('/api/sessions/'+id)).backgroundReview,false);
  }finally{release?.();await job?.done;await server?.close();await rm(root,{recursive:true,force:true});}

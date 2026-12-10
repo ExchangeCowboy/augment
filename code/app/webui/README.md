@@ -205,6 +205,13 @@ reconstructs the effective provider/settings and frozen ModRegistry. It preserve
 the listener, authenticated cookie and draft/history ownership, without killing
 or changing another CLI/A2A process. Explicit Stop still works during the drain.
 Runtime revision/state/errors distinguish pending, reloading, ready and failed.
+The read-only runtime response includes closed `pendingReasons`: main settings,
+native tool settings, mod choices, invalid/unavailable saved settings, or a failed
+reload. When Diagnostics is enabled, bounded `runtime_state` records retain
+startup, observed state changes and Apply start/outcome with those cause flags,
+revision and active-turn count. Failed Apply adds the existing sanitized error
+category/fingerprint/frames. No configuration values, input hashes, prompts or
+provider payloads are logged; a missing historical snapshot cannot be reconstructed.
 Saved runtime changes (including external CLI/config edits, Mod choices and the
 active registry's native per-tool TOML files) are checked during polling and again
 at turn admission. Tool-setting edits participate in revisions and are rechecked
@@ -247,7 +254,11 @@ Admitted background reviews light the same working pendant as foreground WebUI
 turns; the owning conversation shows **Reviewing skills** without disabling Send
 or exposing Stop for an already-completed turn. Quiet timers and deferred reviews
 are not active work. This reports only reviews owned by this process, not inferred
-activity in unrelated CLI/A2A processes.
+activity in unrelated CLI/A2A processes. Foreground busy metadata and controls are
+rendered before optional effects/filter/history refreshes. A successful native
+turn admission updates Working immediately; an older polling response cannot
+overwrite that newer admission. Neither merely clicking Send nor a rejected
+admission is reported as accepted work.
 
 The isolated reviewer uses the advertised reply-action envelope with a JSON
 proposal in its message. Only a completed malformed read-only proposal can receive
@@ -259,7 +270,9 @@ HTTP streaming accounts for the decoded answer separately from repeated SSE
 metadata: answer, reasoning and individual frames retain 2,000,000-byte bounds;
 the whole streamed transport is bounded at 64,000,000 bytes. Nonstreamed bodies
 retain the 2,000,000-byte bound. A size refusal now names that boundary rather
-than reporting a generic malformed response; completed actions and uncertain
+than reporting a generic malformed response. The public error and closed diagnostic
+`limitBoundary` distinguish answer, reasoning, frame, wire and nonstreamed body;
+no limits are raised by that classification. Completed actions and uncertain
 effects retain their no-replay warnings.
 
 Actual curated tool evidence lives independently in private

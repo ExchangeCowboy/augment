@@ -60,7 +60,9 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const saveSkillActivity=(session:string,receipt:Parameters<typeof skillActivity>[0])=>activityStore.appendOnce(session,skillActivity(receipt));
  const saveReviewFailure=(failure:import('../review-diagnostics.ts').ReviewFailure)=>{const session=failure.session||'__system__';activityStore.save(session,[...activityStore.get(session),{id:randomUUID(),name:'Background skill review',input:'',output:failure.message,status:'failed'}]);};
  const settings=configuration(root,dataRoot,{draft:true});
- const runtime={revision:0,state:'ready',error:null as string|null};let reload:Promise<void>|undefined;
+ const runtime={revision:0,state:'ready',error:null as string|null,pendingReasons:[] as string[]};let reload:Promise<void>|undefined;
+ let runtimeTrace=new DiagnosticTrace();
+ const reportRuntime=(reason:'startup'|'observe'|'apply',error?:unknown)=>runtimeTrace.emit('runtime_state',{status:runtime.state,reason,runtimeRevision:runtime.revision,activeTurns:active.size,mainSettingsChanged:runtime.pendingReasons.includes('main_settings_changed'),toolSettingsChanged:runtime.pendingReasons.includes('tool_settings_changed'),modChoicesChanged:runtime.pendingReasons.includes('mod_choices_changed'),invalidSavedSettings:runtime.pendingReasons.includes('invalid_saved_settings'),...(error?{error:safeDiagnosticError(error)}:{})});
  // Presentation, onboarding and Clock's confirmed timezone are read live.
  // In particular, Clock may migrate a valid legacy timezone during launch;
  // it is not a stale provider/registry input requiring runtime replacement.
@@ -73,11 +75,14 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  let appliedTools='',observedTools='';
  async function refreshRuntime(){
   if(runtime.state==='reloading'||runtime.state==='failed')return;
-  let pending=false,error:string|null=null,toolInputs=observedTools;
-  try{toolInputs=await toolConfiguration(lifecycleTools);pending=toolInputs!==appliedTools||fingerprint(await loadConfig(join(dataRoot,'config/augment.toml')))!==fingerprint(appliedConfig)||mods.statuses().some(m=>m.pendingRestart);}
-  catch{pending=true;error='Saved settings are invalid or unavailable. Repair configuration and use Save changes before sending work.';}
-  const state=pending?'pending':'ready';
-  if(runtime.state!==state||runtime.error!==error||toolInputs!==observedTools){runtime.state=state;runtime.error=error;observedTools=toolInputs;runtime.revision++;}
+  let error:string|null=null,toolInputs=observedTools;const reasons:string[]=[];
+  try{toolInputs=await toolConfiguration(lifecycleTools);const saved=await loadConfig(join(dataRoot,'config/augment.toml'));
+   if(fingerprint(saved)!==fingerprint(appliedConfig))reasons.push('main_settings_changed');
+   if(toolInputs!==appliedTools)reasons.push('tool_settings_changed');
+   if(mods.statuses().some(m=>m.pendingRestart))reasons.push('mod_choices_changed');
+  }catch{reasons.push('invalid_saved_settings');error='Saved settings are invalid or unavailable. Repair configuration and use Save changes before sending work.';}
+  const state=reasons.length?'pending':'ready';
+  if(runtime.state!==state||runtime.error!==error||toolInputs!==observedTools||JSON.stringify(runtime.pendingReasons)!==JSON.stringify(reasons)){runtime.state=state;runtime.error=error;runtime.pendingReasons=reasons;observedTools=toolInputs;runtime.revision++;reportRuntime('observe');}
  }
 
  const modRevision=()=>createHash('sha256').update(JSON.stringify(mods.statuses().map(m=>[m.id,m.desired]))).digest('hex');
@@ -126,7 +131,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const loadHistory=async(id:string)=>{
   return sessions.load(id);
  };
- const visibleMetadata=(m:Metadata)=>{const {messageTimes,draft,draftImages,draftRevision,deleting,...visible}=m;return {...visible,busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
+ const visibleMetadata=(m:Metadata)=>{const {messageTimes,draft,draftImages,draftRevision,deleting,...visible}=m;return {...visible,backgroundReview:activeReviews(dataRoot).includes(m.id),busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
  const details=async(m:Metadata)=>{
   const live=active.get(m.id),history=await loadHistory(m.id),projected=[];
   let usage=conversationUsage([]);
@@ -141,7 +146,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   const skillChanges=receipts(dataRoot,m.id);
   for(const receipt of skillChanges)saveSkillActivity(m.id,receipt);
   const managed=processJobs(dataRoot,m.id).map(job=>({id:'process:'+job.id,name:'Run Command job '+job.id,input:'',output:job.state+': '+(job.error??job.progress??'')+(job.result?'\n'+job.result.stdout+'\n'+job.result.stderr:''),status:['queued','running'].includes(job.state)?'requested':job.state==='succeeded'?'completed':'failed'}));
-  return {...visibleMetadata(m),backgroundReview:activeReviews(dataRoot).includes(m.id),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
+  return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
@@ -205,7 +210,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      const expectedTools=await toolConfiguration(lifecycleTools);
      if(draining||closing||runtime.state==='reloading')fail(409,'Runtime is already draining or reloading');
      if(settings.busy())fail(409,'Finish or cancel provider setup and wait for it to close before applying');
-     runtime.state='reloading';runtime.revision++;runtime.error=null;
+     runtime.state='reloading';runtime.revision++;runtime.error=null;reportRuntime('apply');
      const admitted=[...requests],turns=[...active.values()].map(l=>l.promise);
      // Start on the next event-loop turn: the apply handler must finish before
      // awaiting admitted HTTP mutations. Never abort/replay an admitted tool.
@@ -229,8 +234,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
       appliedTools=observedTools=await toolConfiguration(tools);
       appliedConfig=next;config=next;mods=registry;lifecycleTools=tools;sessions.adapter=adapter;
       communicationSync=await mods.extension<{close():Promise<void>}>('webSync',tools);
-      startReviews();runtime.state='ready';runtime.revision++;
-     }).catch(()=>{runtime.state='failed';runtime.error='Reload failed or inbound work is active. Saved settings were not confirmed effective. Inspect configuration and retry Save changes when work finishes; no work was replayed.';runtime.revision++;}).finally(()=>{if(lease){gate?.leaveOwner(lease);lease=undefined;}});
+      startReviews();runtime.state='ready';runtime.pendingReasons=[];runtime.revision++;reportRuntime('apply');
+     }).catch(error=>{runtime.state='failed';runtime.pendingReasons=['reload_failed'];runtime.error='Reload failed or inbound work is active. Saved settings were not confirmed effective. Inspect configuration and retry Save changes when work finishes; no work was replayed.';runtime.revision++;reportRuntime('apply',error);}).finally(()=>{if(lease){gate?.leaveOwner(lease);lease=undefined;}});
  }
  const server=createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000},(req,res)=>{
   let releaseMutation:(()=>void)|undefined;
@@ -478,6 +483,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   lifecycleTools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:config.onboarding?.first_run,mods});
   appliedTools=observedTools=await toolConfiguration(lifecycleTools);
   await lifecycleTools.lifecycle('launch');
+  runtimeTrace=new DiagnosticTrace(await lifecycleTools.diagnostics());
+  await refreshRuntime();reportRuntime('startup');
   sessions.adapter=await lifecycleTools.sessionPersistence();
   for(const m of metadata.values())if(m.deleting)await dispose(m);else {const history=await loadHistory(m.id);if(sessions.adapter&&history.length&&!m.recorded){m.recorded=true;await persist(m);}if(!m.recorded||sessions.adapter)await media.prune(m.id,new Set([...(m.draftImages??[]),...history.flatMap(e=>e.images?.map(i=>i.id)??[])]));}
  }catch(error){

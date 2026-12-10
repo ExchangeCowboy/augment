@@ -10,14 +10,15 @@ const SEGMENT_BYTES=2*1024*1024,TOTAL_BYTES=20*1024*1024,MAX_FILES=20,SAMPLE_MS=
 const identifiers=new Set(["runId","sessionId","turnId","decisionId","providerId","toolId"]);
 const fields=new Set([
  "type",...identifiers,"operation","mode","status","phase","reason","providerKind","actionKind","toolName","frontend",
+ "runtimeRevision","activeTurns","mainSettingsChanged","toolSettingsChanged","modChoicesChanged","invalidSavedSettings",
  "durationMs","decision","attempt","httpStatus","instructionsCharacters","historyEntries","historyCharacters","toolCount","pinnedEntries","contextCharacters",
  "baseInstructionsCharacters","conversationCharacters","promptCharacters","responseCharacters","requestBytes","responseBytes","argumentKeyCount","replyCharacters",
  "inputTokens","cachedInputTokens","outputTokens","beforeCharacters","afterCharacters","complete","ok","error",
 ]);
 const safeText=/^[a-zA-Z][a-zA-Z0-9_.:-]{0,127}$/;
 const stringValues:Record<string,Set<string>>={
- type:new Set(["turn_started","turn_completed","turn_failed","decision_started","decision_completed","decision_failed","context_assembled","compaction_started","compaction_retrying","compaction_completed","provider_call_started","provider_call_completed","provider_call_failed","provider_ready_started","provider_ready_completed","provider_ready_failed","provider_attempt_started","provider_attempt_completed","provider_attempt_failed","provider_correction","provider_request_started","provider_response_received","provider_parse_completed","provider_parse_failed","tool_dispatch_started","tool_dispatch_completed","tool_dispatch_failed","memory_write_started","memory_write_completed","memory_write_failed","frontend_delivery"]),
- operation:new Set(["conversation"]),mode:new Set(["decision","compaction","memory","dream","skill-review"]),status:new Set(["completed","failed","interrupted","process_exit"]),phase:new Set(["started","retrying","completed"]),reason:new Set(["validation","invalid_action"]),providerKind:new Set(["codex","http","demo","fixture"]),actionKind:new Set(["reply","tool"]),frontend:new Set(["terminal","webui","avatar"]),
+ type:new Set(["turn_started","turn_completed","turn_failed","decision_started","decision_completed","decision_failed","context_assembled","compaction_started","compaction_retrying","compaction_completed","provider_call_started","provider_call_completed","provider_call_failed","provider_ready_started","provider_ready_completed","provider_ready_failed","provider_attempt_started","provider_attempt_completed","provider_attempt_failed","provider_correction","provider_request_started","provider_response_received","provider_parse_completed","provider_parse_failed","tool_dispatch_started","tool_dispatch_completed","tool_dispatch_failed","memory_write_started","memory_write_completed","memory_write_failed","frontend_delivery","runtime_state"]),
+ operation:new Set(["conversation"]),mode:new Set(["decision","compaction","memory","dream","skill-review"]),status:new Set(["completed","failed","interrupted","process_exit","ready","pending","reloading"]),phase:new Set(["started","retrying","completed"]),reason:new Set(["validation","invalid_action","startup","observe","apply"]),providerKind:new Set(["codex","http","demo","fixture"]),actionKind:new Set(["reply","tool"]),frontend:new Set(["terminal","webui","avatar"]),
 };
 const errorSummaries:Record<string,string>={rate_limit:"Service rate limit",timeout:"Operation timed out",authentication:"Authentication or authorization failure",connection:"Connection or child process failure",invalid_response:"Invalid or unreadable provider response",context_limit:"Context or size limit failure",tool:"Tool dispatch failure",persistence:"Persistence failure",access:"Access denied",filesystem:"Filesystem failure",unknown:"Unclassified failure"};
 type Marker={version:1;runId:string;pid:number;processStart:string;startedAt:string;log:string};
@@ -63,7 +64,7 @@ class Recorder implements DiagnosticsRecorder {
   if(this.closed)return;const clean:Record<string,unknown>={};
   for(const [key,value] of Object.entries(event)){
    if(!fields.has(key)||value===undefined)continue;
-   if(key==="error"){if(safeError(value)){const e=value as SafeDiagnosticError;clean[key]={name:["Error","TypeError","RangeError","SyntaxError","AggregateError"].includes(e.name)?e.name:"Error",category:e.category,fingerprint:e.fingerprint,summary:errorSummaries[e.category],...(Number.isInteger(e.statusCode)&&e.statusCode!>=100&&e.statusCode!<=599?{statusCode:e.statusCode}:{}),frames:[...e.frames]};}continue;}
+   if(key==="error"){if(safeError(value)){const e=value as SafeDiagnosticError;clean[key]={name:["Error","TypeError","RangeError","SyntaxError","AggregateError"].includes(e.name)?e.name:"Error",category:e.category,fingerprint:e.fingerprint,summary:errorSummaries[e.category],...(Number.isInteger(e.statusCode)&&e.statusCode!>=100&&e.statusCode!<=599?{statusCode:e.statusCode}:{}),frames:[...e.frames],...(e.limitBoundary&&['answer','reasoning','frame','wire','body'].includes(e.limitBoundary)?{limitBoundary:e.limitBoundary}:{})};}continue;}
    if(typeof value==="number"){if(Number.isFinite(value)&&value>=0)clean[key]=value;continue;}
    if(typeof value==="boolean"||value===null){clean[key]=value;continue;}
    if(typeof value!=="string")continue;

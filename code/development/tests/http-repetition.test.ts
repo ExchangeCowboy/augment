@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {HttpProvider} from '../../app/providers/http.ts';
 import {turnFailureMessage} from '../../app/providers/failure.ts';
+import {safeDiagnosticError} from '../../app/diagnostics.ts';
 const input={instructions:'Synthetic fixture',history:[],tools:[]};
 test('valid small answer survives more than 2MB of SSE framing and reasoning overhead',async()=>{
  const message=Array.from({length:40000},(_,i)=>String.fromCharCode(33+(i*17+i*i)%90)).join('');
@@ -14,14 +15,17 @@ test('valid small answer survives more than 2MB of SSE framing and reasoning ove
  },async(p,calls)=>{assert.deepEqual(await p.next({...input,timeoutMs:10000}),{kind:'reply',message});assert.ok(wire>2_000_000);assert.equal(calls(),1);});
 });
 test('oversized decoded action still cancels without replay',async()=>{
- await fixture(res=>{res.writeHead(200,{'Content-Type':'text/event-stream'});for(let i=0;i<2200;i++)event(res,{choices:[{delta:{content:JSON.stringify({n:i,value:'x'.repeat(980)})}}]});},async(p,calls)=>{await assert.rejects(p.next({...input,timeoutMs:10000}),e=>(e as any).kind==='response-limit');assert.equal(calls(),1);});
+ await fixture(res=>{res.writeHead(200,{'Content-Type':'text/event-stream'});for(let i=0;i<2200;i++)event(res,{choices:[{delta:{content:JSON.stringify({n:i,value:'x'.repeat(980)})}}]});},async(p,calls)=>{await assert.rejects(p.next({...input,timeoutMs:10000}),e=>{assert.equal((e as any).kind,'response-limit');assert.equal((safeDiagnosticError(e) as any).limitBoundary,'answer');assert.match(turnFailureMessage(e),/answer/);return true;});assert.equal(calls(),1);});
+});
+test('nonstreamed body limit reports a safe body boundary without replay',async()=>{
+ await fixture(res=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'x'.repeat(2_000_001)}}]}));},async(p,calls)=>{await assert.rejects(p.next({...input,timeoutMs:10000}),e=>{assert.equal((e as any).kind,'response-limit');assert.equal(safeDiagnosticError(e).limitBoundary,'body');assert.match(turnFailureMessage(e),/body/);return true;});assert.equal(calls(),1);});
 });
 for(const limit of ['frame','reasoning','wire'])test(`HTTP stream retains independent ${limit} budget without replay`,async()=>{
  await fixture(res=>{res.writeHead(200,{'Content-Type':'text/event-stream'});
   if(limit==='frame')res.write('data: '+ ' '.repeat(2_000_001));
   if(limit==='reasoning')for(let n=0;n<2001;n++)event(res,{choices:[{delta:{reasoning_content:'r'.repeat(1000)}}]});
   if(limit==='wire'){const block=(':'+ '.'.repeat(1020)+'\n\n').repeat(256);for(let n=0;n<245;n++)res.write(block);}
- },async(p,calls)=>{await assert.rejects(p.next({...input,timeoutMs:10000}),e=>(e as any).kind==='response-limit');assert.equal(calls(),1);});
+ },async(p,calls)=>{await assert.rejects(p.next({...input,timeoutMs:10000}),e=>{assert.equal((e as any).kind,'response-limit');assert.equal((safeDiagnosticError(e) as any).limitBoundary,limit);assert.match(turnFailureMessage(e),new RegExp(limit));assert.match(turnFailureMessage(e),/No automatic replay/);return true;});assert.equal(calls(),1);});
 });
 test('HTTP streaming requests final usage and records the usage-only terminal event',async()=>{
  let received:any;

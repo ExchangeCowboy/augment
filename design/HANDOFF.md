@@ -1,5 +1,13 @@
 # Current handoff
 
+## Foreground feedback and recurrence diagnostics — source candidate
+
+Foreground busy state no longer waits behind effects/filter/history refreshes, and native accepted-admission feedback is immediate. Stale polling responses cannot erase a newer admission. Focused DOM timing/race regressions reproduce the old failures and pass after repair; no owner action is optimistically reported or replayed.
+
+Read-only runtime pending reasons and bounded cause-only startup/observe/Apply diagnostics now distinguish main/tool/mod drift, invalid saved state and reload failure without exposing settings values. Response size failures distinguish answer/reasoning/frame/wire/body without changing limits or cancellation. Native drift, Apply, privacy and HTTP boundary checks pass. Retained incident evidence does not establish the historical Admin-save-only startup cause or every reported hang; these remain explicitly unknown, not refuted by stock fixture passes.
+
+Source checks precede canonical build allocation. No divergent reservation or redundant unnumbered package is produced; exact-package qualification and owner live acceptance remain pending after the allocation handoff.
+
 ## Review protocol and streamed-response accounting — source candidate
 
 The skill-review harness now matches the providers' reply-action envelope. A dedicated read-only review mode validates the proposal structure and permits at most two corrections of completed malformed responses within the original review deadline; transport failures and owner actions are never replayed. Skill publication, cancellation and partial-save safeguards remain enforced. Native offline HTTP/Codex regressions retain malformed fixtures and verify correction, exhaustion and actual skill readback.

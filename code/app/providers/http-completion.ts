@@ -26,7 +26,7 @@ export async function readCompletion(response:Response,signal?:AbortSignal):Prom
   const guard=repetitionGuard();
   let buffer='',content='',finish:any=null,usage:any,refusal=false,bytes=0,contentBytes=0,reasoningBytes=0,done=false,complete=false;
   function frame(frame:string){
-    if(Buffer.byteLength(frame)>MAX_CONTENT_BYTES)throw new ProviderFailure('response-limit');
+    if(Buffer.byteLength(frame)>MAX_CONTENT_BYTES)throw new ProviderFailure('response-limit',undefined,'frame');
     const data=frame.split('\n').filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n');
     if(!data)return;
     if(data==='[DONE]'){done=true;return;}
@@ -36,10 +36,10 @@ export async function readCompletion(response:Response,signal?:AbortSignal):Prom
     if(choice?.index!==undefined&&choice.index!==0)throw new ProviderFailure('invalid-response');
     if(choice?.delta?.refusal)refusal=true;
     for(const key of ['reasoning_content','reasoning'])if(typeof choice?.delta?.[key]==='string')reasoningBytes+=Buffer.byteLength(choice.delta[key]);
-    if(reasoningBytes>MAX_CONTENT_BYTES)throw new ProviderFailure('response-limit');
+    if(reasoningBytes>MAX_CONTENT_BYTES)throw new ProviderFailure('response-limit',undefined,'reasoning');
     if(typeof choice?.delta?.content==='string'){
       contentBytes+=Buffer.byteLength(choice.delta.content);
-      if(contentBytes>MAX_CONTENT_BYTES)throw new ProviderFailure('response-limit');
+      if(contentBytes>MAX_CONTENT_BYTES)throw new ProviderFailure('response-limit',undefined,'answer');
       guard(choice.delta.content);
       content+=choice.delta.content;
     }
@@ -54,11 +54,11 @@ export async function readCompletion(response:Response,signal?:AbortSignal):Prom
       let part;try{part=await reader.read();}catch(error){throw transportFailure(error,signal);}
       if(part.done)break;
       bytes+=part.value.byteLength;
-      if(bytes>(streaming?MAX_WIRE_BYTES:MAX_CONTENT_BYTES))throw new ProviderFailure('response-limit');
+      if(bytes>(streaming?MAX_WIRE_BYTES:MAX_CONTENT_BYTES))throw new ProviderFailure('response-limit',undefined,streaming?'wire':'body');
       buffer+=decoder.decode(part.value,{stream:true});
       if(streaming){
         buffer=buffer.replace(/\r\n/g,'\n');consume();
-        if(Buffer.byteLength(buffer)>MAX_CONTENT_BYTES)throw new ProviderFailure('response-limit');
+        if(Buffer.byteLength(buffer)>MAX_CONTENT_BYTES)throw new ProviderFailure('response-limit',undefined,'frame');
         // DONE terminates the protocol, not the TCP connection. Reject any
         // already-buffered non-whitespace trailer; never wait for later bytes.
         if(done){if(buffer.trim())throw new ProviderFailure('invalid-response');await reader.cancel();break;}
