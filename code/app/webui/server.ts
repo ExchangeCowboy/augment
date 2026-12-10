@@ -26,6 +26,7 @@ import {configuration} from './configuration.ts';
 import {adminSettings} from './admin-settings.ts';
 import { messageTime, timedHistory, type MessageTime } from './message-times.ts';
 import { parse as parseToml } from '../dependencies/toml.ts';
+import {memoryMap} from './memory-map.ts';
 import {widgetSettings,validateSettings} from './widget-settings.ts';
 import {effectSettings,validateEffects} from './effect-settings.ts';
 import {ModRegistry} from '../mods.ts';
@@ -98,7 +99,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const writes=new Map<string,Promise<void>>();
  const persist=(m:Metadata)=>{const bytes=JSON.stringify(m),target=join(directory,m.id+'.json');const previous=writes.get(m.id)??Promise.resolve();const next=previous.catch(()=>{}).then(async()=>{await writeFile(target+'.tmp',bytes,{mode:0o600});await rename(target+'.tmp',target);});writes.set(m.id,next);void next.finally(()=>{if(writes.get(m.id)===next)writes.delete(m.id);}).catch(()=>{});return next;};
  const assets=new Map<string,[string,string]>([
-  ['/',['index.html','text/html; charset=utf-8']],['/admin',['admin.html','text/html; charset=utf-8']],
+  ['/',['index.html','text/html; charset=utf-8']],['/mem-map/',['memory-map.html','text/html; charset=utf-8']],['/assets/memory-map.js',['memory-map.js','text/javascript; charset=utf-8']],['/admin',['admin.html','text/html; charset=utf-8']],
   ['/assets/ui.css',['ui.css','text/css; charset=utf-8']],['/assets/ui.js',['ui.js','text/javascript; charset=utf-8']],
   ['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
@@ -253,7 +254,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    }
    const authenticated=!passwordRequired||auth.authenticated(req);
    if(!authenticated&&!['/login','/assets/login.js','/assets/ui.css','/assets/logo.png','/assets/plex.ttf','/assets/space.ttf'].includes(path)){
-    if(req.method==='GET'&&(path==='/'||path==='/admin')){res.writeHead(302,{...headers,Location:'/login'});res.end();return;}
+    if(req.method==='GET'&&(path==='/'||path==='/admin'||path==='/mem-map/')){res.writeHead(302,{...headers,Location:'/login'});res.end();return;}
     fail(401,'Sign in required');
    }
    if(path==='/api/logout'&&req.method==='POST'){
@@ -328,6 +329,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     if(req.method==='GET'){send(res,200,await effects.get());return;}
     if(req.method==='POST'){const value=await body(req);try{validateEffects(value);}catch{fail(400,'Invalid text effects');}try{send(res,200,await effects.save(value));}catch(error){if((error as {status?:number}).status===409)fail(409,(error as Error).message);throw error;}return;}
    }
+   if(path==='/api/memory-map'&&req.method==='GET'){send(res,200,await memoryMap(dataRoot));return;}
    if(path==='/api/widgets'){
     if(req.method==='GET'){send(res,200,await preferences.get());return;}
     if(req.method==='POST'){const value=await body(req);try{validateSettings(value,new Set(mods.allWidgetIds()));}catch{fail(400,'Invalid widget settings');}try{send(res,200,await preferences.save(value));}catch(error){if((error as {status?:number}).status===409)fail(409,(error as Error).message);throw error;}return;}

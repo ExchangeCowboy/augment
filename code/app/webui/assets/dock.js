@@ -6,7 +6,7 @@ window.AugmentDock=(()=>{
  function move(tree,id,target,position){if(id===target)return tree;if(!ids(tree).includes(target)||!['top','bottom','left','right'].includes(position))throw Error('Invalid destination');const rest=prune(tree,id);const insert=t=>{if(t===target){const before=position==='top'||position==='left';return {axis:position==='top'||position==='bottom'?'y':'x',ratio:.5,first:before?id:t,second:before?t:id};}return typeof t==='string'?t:{...t,first:insert(t.first),second:insert(t.second)};};return insert(rest);}
  const defaults=()=>({revision:0,layout:{axis:'x',ratio:.17,first:'conversations',second:{axis:'x',ratio:.745,first:'chat',second:'activity'}},appearances:{}});
  const colors=['#f97316','#ef4444','#f59e0b','#eab308','#84cc16','#22c55e','#14b8a6','#06b6d4','#0ea5e9','#3b82f6','#6366f1','#8b5cf6','#a855f7','#d946ef','#ec4899','#94a3b8'];
- const names={chat:'Conversation',agents:'Agents',conversations:'Conversations',activity:'Activity',backchatter:'Backchatter'};
+ const names={chat:'Conversation',agents:'Agents',conversations:'Conversations',activity:'Activity',backchatter:'Backchatter','memory-map':'Memory Map'};
  async function init(api){
  const retained=new Map([...document.querySelectorAll('[id]')].map(el=>[el.id,el]));const $=id=>document.getElementById(id)||retained.get(id),host=$('dock');if(!host)return;
   let settings=defaults(),draft=null,self='Augment',displayName='Augment',editing=false,dragged=null,saving=false,knownAgents=['Augment'];const nodes=new Map(),sides={left:innerWidth<900,right:innerWidth<900};let narrow=innerWidth<900;
