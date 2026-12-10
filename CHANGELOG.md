@@ -1,5 +1,13 @@
 # Patch notes
 
+## The Memory Stack update — Build 59 fixes · Linux preview
+
+- Corrects the skill-review response contract and bounded malformed-proposal correction without replaying owner work.
+- Separates SSE framing overhead from finite answer/reasoning budgets; preserves cancellation, repetition and strict-action guards and reports the exceeded size boundary.
+- Restores immediate foreground work feedback, rejects stale admission/poll state and shows active background reviews without blocking Send.
+- Adds safe runtime pending/Apply diagnostics. The historical Admin-save-only startup cause and broad intermittent hanging are not claimed resolved.
+- Final extracted Linux archive passed39 focused checks, including native HTTP/offline Codex reviewers, progress races, startup/login and a native CLI first turn. Live-model/browser acceptance remains separate.
+
 ## The Memory Stack update — Build 58 · Linux preview
 
 - Adds streaming HTTP completion decoding and early repetitive-output recovery, retaining usage counters, strict action validation, Stop and no automatic action replay.
