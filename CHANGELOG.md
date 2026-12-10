@@ -1,5 +1,18 @@
 # Patch notes
 
+## A Little More Alive — Build 61 · Linux preview
+
+- Adds independently varying decorative Memory Map work lights during admitted foreground thinking and tools, in both widget and standalone views; response completion and Stop clear the activity, and background review is excluded.
+- Keeps the ordinary native WebUI composer available while working. Accepted updates are durably ordered before cooperative interruption and continuation with the original task and completed results; no magic keywords or automatic side-effect replay.
+- Retains dedicated Stop semantics and adds a private-form return to the composer without moving credentials into chat.
+- Qualified with isolated offline runtime/browser fixtures; guest and live-model acceptance remain the owner's boundary. Four existing vault-owner-trial typecheck diagnostics remain known.
+
+## Vault in the WebUI — Build 60 · Linux preview
+
+- Routes vault private entry through the calling native WebUI conversation, retaining the existing terminal private form for terminal conversations.
+- Keeps passwords out of chat/model input and activity, with authenticated same-origin conversation-bound prompt IDs, masked fields, cancellation and no private-answer replay.
+- Existing offline browser/private-form and controlling-terminal checks cover the calling-interface boundary; live-model acceptance is separate.
+
 ## The Memory Stack update — Build 59 fixes · Linux preview
 
 - Corrects the skill-review response contract and bounded malformed-proposal correction without replaying owner work.
