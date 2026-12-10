@@ -1,12 +1,12 @@
 import { InvalidActionResponse } from './protocol.ts';
 
-export type ProviderFailureKind = 'timeout' | 'network' | 'invalid-response' | 'http' | 'cancelled' | 'rejected';
+export type ProviderFailureKind = 'timeout' | 'network' | 'invalid-response' | 'http' | 'cancelled' | 'rejected' | 'repetition';
 /** Closed public categories: never project exception text or provider payloads. */
 export class ProviderFailure extends Error {
   readonly kind:ProviderFailureKind;
   readonly httpStatus?:number;
   constructor(kind: ProviderFailureKind, httpStatus?: number) {
-    super(kind === 'timeout' ? 'Provider request timed out.' : kind === 'network' ? 'Provider connection failed.' : kind === 'cancelled' ? 'Provider request interrupted.' : kind === 'rejected' ? 'Provider rejected the model request.' : kind === 'http' ? `Provider HTTP ${httpStatus}.` : 'Provider returned an invalid or incomplete response.');
+    super(kind === 'repetition' ? 'Provider generated excessive repetitive output; generation was stopped before action execution.' : kind === 'timeout' ? 'Provider request timed out.' : kind === 'network' ? 'Provider connection failed.' : kind === 'cancelled' ? 'Provider request interrupted.' : kind === 'rejected' ? 'Provider rejected the model request.' : kind === 'http' ? `Provider HTTP ${httpStatus}.` : 'Provider returned an invalid or incomplete response.');
     this.kind=kind;this.httpStatus=httpStatus;
   }
 }

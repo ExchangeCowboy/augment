@@ -7,6 +7,7 @@ import { ACTION_SCHEMA, actionSchema, correctedAction, InvalidActionResponse, pa
 import { safeDiagnosticError } from "../diagnostics.ts";
 import { Agent, fetch, type Response } from 'undici';
 import { ProviderFailure, transportFailure } from './failure.ts';
+import { readCompletion } from './http-completion.ts';
 
 /** Explicit HTTP transport; never discovers Codex or falls back to another service. */
 export class HttpProvider implements Provider {
@@ -55,7 +56,7 @@ export class HttpProvider implements Provider {
     try {
       response = await fetch(this.settings.base_url!.replace(/\/$/, "") + "/chat/completions", {
         method: "POST", headers, redirect: "error", signal, dispatcher:this.transport,
-        body: JSON.stringify({ model: this.settings.model, stream: false,
+        body: JSON.stringify({ model: this.settings.model, stream: true,
           messages: [{ role: "user", content: input.images?.length ? [{type:"text",text:prompt},...input.images.flatMap(image=>[{type:"text",text:`Image ${image.id}, conversation entry ${image.index}`},{type:"image_url",image_url:{url:`data:${image.mime};base64,${Buffer.from(image.bytes).toString("base64")}`}}])] : prompt }],
           response_format: { type: "json_schema", json_schema: { name: "augment_response", strict: true, schema } },
         }),
@@ -69,23 +70,10 @@ export class HttpProvider implements Provider {
     // Bound streamed response size, including memory batches. Never echo raw service errors.
     let body = "";
     try {
-      if (!response.body) throw new Error();
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let bytes = 0;
-      try {
-        while (true) {
-          let part;try{part=await reader.read();}catch(error){throw transportFailure(error,signal);}
-          if (part.done) break;
-          bytes += part.value.byteLength;
-          if (bytes > 2_000_000) { await reader.cancel(); throw new Error(); }
-          body += decoder.decode(part.value, { stream: true });
-        }
-        body += decoder.decode();
-      } finally { reader.releaseLock(); }
-      const data = JSON.parse(body);
+      const data = await readCompletion(response,signal);
       const choice = data.choices?.[0];
       if (choice?.finish_reason !== "stop" || choice.message?.refusal || typeof choice.message?.content !== "string") throw new Error();
+      body = choice.message.content;
       const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
       input.onUsage?.({ input: count(data.usage?.prompt_tokens), output: count(data.usage?.completion_tokens), cachedInput: count(data.usage?.prompt_tokens_details?.cached_tokens) });
       input.diagnostics?.emit("provider_response_received",{providerKind:"http",status:"completed",httpStatus:response.status,responseCharacters:choice.message.content.length,responseBytes:body.length});
