@@ -9,6 +9,10 @@ const {loadConfig}=await import(pathToFileURL(join(stock,'app/config.ts')).href)
 const {startWebUI}=await import(pathToFileURL(join(stock,'app/webui/server.ts')).href);
 const root=await mkdtemp(join(tmpdir(),'augment-activity-browser-'));
 await initializeData(stock,root);
+if(process.env.AUGMENT_BROWSER_DENSE==='1'){
+ const {RememberStore}=await import(pathToFileURL(join(stock,'mods/remember/store.ts')).href);
+ await new RememberStore(root).save('synthetic-density',Array.from({length:23500},(_,i)=>({role:i%2?'assistant':'user',content:'Offline synthetic density '+i})));
+}
 await writeFile(join(root,'config/webui.toml'),'bind="127.0.0.1"\nrequire_password=false\n');
 await writeFile(join(root,'config/mods.toml'),'[mods]\nload-skill=true\nrun-command=true\nedit-file=true\nclock=true\nremember=true\nvault=true\ndiagnostics=true\n');
 await writeFile(join(root,'config/augment.toml'),'webui=true\n[access]\nlevel=5\n[onboarding]\nfirst_run=false\n[skill_learning]\nbackground=false\nforeground=true\n');
@@ -20,6 +24,7 @@ const server=await startWebUI({root:stock,dataRoot:root,port:0,config:await load
   // File gates hold native foreground inference for offline Memory Map acceptance.
   // The existing vault branch separately holds a real tool's private interaction.
   if(query==='map tool')return step++===0?{kind:'tool',tool:'load-skill',arguments:{name:'command-runner-use'}}:step===2?{kind:'tool',tool:'run-command',arguments:{command:'printf once >> map-effect; sleep 30; printf duplicate >> map-effect',goal:'Offline cancellable tool',timeout_ms:60000}}:{kind:'reply',message:'Offline command complete.'};
+  if(query==='Hey there')return {kind:'reply',message:'Hello from the offline fixture.'};
   if(query.startsWith('map ')){
    await writeFile(join(root,'map-calls'),String(++mapCalls));
    while(!input.signal?.aborted){try{await readFile(join(root,'map-release'));break;}catch{}await new Promise(r=>setTimeout(r,40));}

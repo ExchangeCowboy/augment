@@ -1,5 +1,43 @@
 # Current handoff
 
+## Memory Build 2: Electric Boogaloo — qualified Build62 candidate
+
+Tim supplied this exact title. Clean public Build61 baseline was verified at
+`24279ac372b3673d7648fa47724354f333be6ff6`, including matching frozen runtime
+inputs. Build61's composer steering and private vault implementation are retained.
+
+Work feedback now travels along actual existing edges: bright heads, short fading
+tails, endpoint flashes and connected branching. Native accepted admission sends
+an immediate content-free burst notification to both widget and standalone;
+the existing foreground-only activity read remains authoritative. Root firing
+ramps with elapsed work time over 18 seconds, not frame count, with independent
+path, onset and travel-speed randomness. At most 160 travelers and 160 endpoint
+flashes exist. Completion/Stop/failure stop spawning, leaving in-flight paths to
+finish. Dense geometry bytes and within-layer/date edges match the baseline;
+only a fixed streaming GPU buffer changes each frame. Canvas2D uses the same
+travel geometry. Inventory refreshes retain elapsed work age and remap only paths
+that still exist. Reduced motion is static; hidden/offscreen canvases suspend.
+No new dependencies, exact memory-use telemetry, labels or counters were added.
+
+Before allocation, eight selected native/renderer tests passed, plus nine focused
+actual Chromium/native offline browser checks: immediate `Hey there` admission,
+held thinking and tool work, increasing overlapping/branching travel, endpoint
+flashes, completion, Stop with a once-only partial command effect, failure,
+reduced motion, hidden/offscreen suspension and Canvas2D. Dense fixture has over
+23,500 inventory points. Geometry parity also passed on 23,564 points and 84,828
+mixed-layer edges. Evidence is ignored under
+`testing/results/build62-electric/`. SwiftShader is a slow software renderer;
+its adaptive resolution and bounded CPU submission were observed, not claimed
+to demonstrate physical-GPU frame rate. Existing physical-GPU static-geometry,
+composer steering, vault/PTY, background-review exclusion and installer evidence
+are reused. No guest, live-model, broad-suite, backup or Dream tests were run.
+Known historical typecheck diagnostics were not broadly rerun.
+
+Final approved release notes precede immutable allocation. Exact numbered archive,
+extracted checks and credential-free payload handoff will be recorded below.
+Nothing is pushed, published or deployed by this preparation; Bishop owns
+publication and Trip delivery. Tim owns live acceptance.
+
 ## A Little More Alive — Build 61 prepared, not published
 
 Tim approved the exact name **A Little More Alive**. Final release notes were

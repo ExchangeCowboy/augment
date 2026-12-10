@@ -1,9 +1,11 @@
-# A Little More Alive — v1 Build 61 · Linux preview
+# Memory Build 2: Electric Boogaloo — v1 Build 62 · Linux preview
 
-- Memory Map work lights brighten randomly while foreground conversations are thinking or using tools, with independently varying node speeds and pulse durations. The optional widget and standalone map stop the extra activity after the response; background skill reviews do not keep it lit. This is decorative work feedback, not memory-use telemetry.
-- Send ordinary text from the native WebUI composer while Augment is working to update the task. Accepted additions are retained in order, interrupt generation or cooperative tools, and continue with the original goal and completed results. No special keywords are required and completed side effects are not automatically replayed.
-- The dedicated Stop action still stops without continuing queued work. A pending private form offers **Send an update instead**, clearing its private fields and returning to the ordinary composer. Private vault entry remains separate from chat.
+- Memory Map now sends bright signal heads with short fading tails along its existing connections, briefly lighting the node each signal reaches. This replaces isolated work-light twinkling in both the optional widget and standalone map.
+- Accepted foreground work starts a prompt little burst, including short greetings. Continued thinking or tool work gradually increases firing, overlapping travel and connected branching, with independently varied paths, timing and travel speeds.
+- Completion, Stop and failure stop new firing; signals already traveling finish and fade. Background skill reviews do not start the neural activity. This is decorative work feedback, not exact memory-use telemetry.
+- Existing dense geometry and within-layer connections, accent colors, idle rotation, reduced motion and hidden/offscreen suspension remain. Animation uses bounded batched GPU data, with connected travel in the Canvas2D fallback and no new dependencies.
+- Ordinary composer steering and private vault entry retain their accepted behavior.
 
-Qualified with isolated offline native runtime and browser fixtures. Owner guest and live-model acceptance remain separate. Existing typecheck diagnostics in `vault-owner-trial.test.ts` are unchanged.
+Qualified with focused native offline runtime/browser fixtures, including dense synthetic inventory, short and prolonged work, cooperative tools, completion, Stop, failure, reduced motion, suspension and fallback rendering. Owner guest and live-model acceptance remain separate. Existing typecheck diagnostics in `vault-owner-trial.test.ts` are unchanged.
 
 Apache License 2.0; see NOTICE for attribution.
