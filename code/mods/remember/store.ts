@@ -121,6 +121,19 @@ export class RememberStore {
  const applied=db.prepare("SELECT * FROM proposals WHERE scope=? AND state='applied' ORDER BY rowid DESC").all(this.scope);
  const states=new Map<string,{before:string;after:string}>();
  for(const proposal of applied){const file=join(this.root,'identity',String(proposal.target)+'.md');let state=states.get(file);if(!state){const original=readFileSync(file,'utf8');state={before:original,after:original};states.set(file,state);}if(state.after!==proposal.after)throw Error('Applied identity proposal changed; undo/review it before forget. No deletion committed.');state.after=String(proposal.before);}
+ // Forget invalidates complete derived records, including history that cited the
+ // deleted source. Do not leave forgotten text in projections or Dream checkpoints.
+ const affected=new Map<string,{kind:string;id:string}>();
+ for(const source of sources)for(const row of db.prepare(`SELECT kind,id FROM stack_sources WHERE scope=? AND source=? UNION SELECT r.kind,r.id FROM stack_revisions r,json_each(r.sources) s WHERE r.scope=? AND s.value=?`).all(this.scope,source,this.scope,source))affected.set(String(row.kind)+':'+String(row.id),{kind:String(row.kind),id:String(row.id)});
+ for(const {kind,id}of affected.values()){
+ db.prepare('DELETE FROM stack_state WHERE scope=? AND kind=? AND id=?').run(this.scope,kind,id);
+ db.prepare('DELETE FROM stack_revisions WHERE scope=? AND kind=? AND id=?').run(this.scope,kind,id);
+ db.prepare('DELETE FROM stack_sources WHERE scope=? AND kind=? AND id=?').run(this.scope,kind,id);
+ if(this.scope==='local-owner'&&kind==='view'&&['core','unfinished'].includes(id)){
+ const file=join(this.root,'memory',id==='core'?'corememory.md':'unfinished.md');
+ try{const before=readFileSync(file,'utf8');states.set(file,{before,after:''});}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+ }
+ }
  // Validate every target before publishing any; handled failures restore only our own bytes.
  for(const [file,state]of states){if(readFileSync(file,'utf8')!==state.before)throw Error('Identity changed before forget.');const temp=`${file}.${randomUUID()}.tmp`;try{writeFileSync(temp,state.after,{flag:'wx',mode:0o600});if(readFileSync(file,'utf8')!==state.before)throw Error('Identity changed before forget publication.');renameSync(temp,file);restores.push({file,...state});}finally{try{unlinkSync(temp);}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}}}
  // Bounded KISS: clear all owner Dream work/proposals to ensure no payload retains deleted words.

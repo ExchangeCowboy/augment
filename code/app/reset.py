@@ -29,7 +29,7 @@ def paths(root,scope):
   for suffix in SIDECARS:add(name+suffix)
  if scope in ('memory','all'):
   for name in ['memory/mainmemory.db','memory/skill-learning.db','private/skill-learning/changes.db']:database(name)
-  for name in ['skills/custom','data/cortex','memory/cortex','private/skill-learning']:add(name)
+  for name in ['memory/corememory.md','memory/unfinished.md','skills/custom','data/cortex','memory/cortex','private/skill-learning']:add(name)
  if scope in ('identity','all'):add('identity')
  if scope=='all':
   for name in ['workspace','data/a2a','data/teach-agent','data/diagnostics','diagnostics','app/metrics','app/logs']:add(name)

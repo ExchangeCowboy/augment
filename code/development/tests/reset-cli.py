@@ -9,7 +9,7 @@ class ResetTests(unittest.TestCase):
   self.env={**os.environ,'HOME':str(self.home),'AUGMENT_DATA_DIR':str(self.root),'TMPDIR':str(self.base)}
   for d in ['config/webui-auth','identity','memory/webui','skills/custom/owner','data/cortex','data/password-vault','data/a2a','data/teach-agent','workspace','backup','app/metrics','app/temp']: (self.root/d).mkdir(parents=True,exist_ok=True)
   self.keep={'config/augment.toml':'agent_name="Owner"\n[access]\nlevel=2\n[onboarding]\nfirst_run=false\n','config/mods.toml':'[mods]\nload-skill=false\n','config/webui-auth/credential.json':'synthetic credential','data/password-vault/key':'synthetic key','backup/keep':'backup bytes','memory/webui/widgets.json':'{"fixture":"layout"}','memory/webui/effects.json':'{"fixture":"effects"}'}
-  self.remove={'identity/soul.md':'# Owner soul\n','identity/extra.md':'owner extra','skills/custom/owner/SKILL.md':'owner skill','data/cortex/notes.md':'owner cortex','data/a2a/a2a.db':'synthetic a2a','data/teach-agent/teach.db':'synthetic teaching','workspace/file':'workspace bytes','memory/webui/chat.json':'synthetic draft','app/metrics/turn.json':'synthetic metrics','memory/mainmemory.db':'synthetic db','memory/skill-learning.db':'synthetic review'}
+  self.remove={'identity/soul.md':'# Owner soul\n','identity/extra.md':'owner extra','skills/custom/owner/SKILL.md':'owner skill','data/cortex/notes.md':'owner cortex','data/a2a/a2a.db':'synthetic a2a','data/teach-agent/teach.db':'synthetic teaching','workspace/file':'workspace bytes','memory/webui/chat.json':'synthetic draft','app/metrics/turn.json':'synthetic metrics','memory/mainmemory.db':'synthetic db','memory/corememory.md':'synthetic foreground memory','memory/unfinished.md':'synthetic pending work','memory/skill-learning.db':'synthetic review'}
   for p,v in {**self.keep,**self.remove}.items():(self.root/p).write_text(v)
   for db in ['mainmemory.db','skill-learning.db']:
    for s in ['-wal','-shm','-journal']:(self.root/'memory'/str(db+s)).write_text('synthetic sidecar')
@@ -37,7 +37,7 @@ class ResetTests(unittest.TestCase):
   for p,v in self.keep.items():self.assertEqual((self.root/p).read_text(),v,p)
  def test_memory_exact_scope_and_sidecars(self):
   code,out=self.runcli('memory','reset memory');self.assertEqual(code,0,out)
-  for p in ['memory/mainmemory.db','memory/skill-learning.db','skills/custom','data/cortex']:
+  for p in ['memory/mainmemory.db','memory/corememory.md','memory/unfinished.md','memory/skill-learning.db','skills/custom','data/cortex']:
    self.assertFalse((self.root/p).exists(),p)
   self.assertFalse(list((self.root/'memory').glob('*.db*')))
   for p in ['identity/soul.md','workspace/file','memory/webui/chat.json','app/metrics/turn.json','data/a2a/a2a.db']:self.assertTrue((self.root/p).exists(),p)

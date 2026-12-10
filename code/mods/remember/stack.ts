@@ -1,0 +1,105 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { constants, existsSync, lstatSync, openSync, closeSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { RememberStore, observed, type Source } from './store.ts';
+
+export const CORE_NOTICE = 'This file is maintained by your Augment. Please don’t edit it directly; tell your Augment what needs to change.';
+export type View = 'core' | 'unfinished';
+export type NoteState = 'tentative' | 'remember' | 'correction' | 'decision' | 'commitment' | 'resolved';
+export type DreamWorkspace = {
+  sources: string[]; interpretations: string[]; related: string[]; questions: string[];
+  completed: string[]; next: string; status: 'working' | 'waiting' | 'complete';
+};
+const emptyWorkspace = (): DreamWorkspace => ({sources:[],interpretations:[],related:[],questions:[],completed:[],next:'',status:'working'});
+const filenames = {core:'corememory.md',unfinished:'unfinished.md'} as const;
+const noteStates: NoteState[] = ['tentative','remember','correction','decision','commitment','resolved'];
+function safeText(value: unknown): asserts value is string {
+  if(typeof value !== 'string' || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) throw Error('Expected text without control characters.');
+  if(observed({role:'user',content:value})!==value) throw Error('Credential-like memory content denied.');
+}
+function viewName(view: View): View {if(!Object.hasOwn(filenames,view))throw Error('Unknown maintained memory view.');return view;}
+
+/** Source-linked working state in the existing mainmemory database, not a retrieval store.
+ * Markdown files are recoverable projections; revisions and provenance live with sources.
+ */
+export class MemoryStack {
+  readonly store: RememberStore;
+  constructor(store: RememberStore){this.store=store;}
+  private get<T>(db: DatabaseSync,kind:string,id:string,fallback:T){
+    const row=db.prepare('SELECT payload,revision FROM stack_state WHERE scope=? AND kind=? AND id=?').get(this.store.scope,kind,id);
+    return {revision:row?Number(row.revision):0,state:row?JSON.parse(String(row.payload)) as T:fallback};
+  }
+  private sources(db:DatabaseSync,sources: string[]){
+    if(!Array.isArray(sources)||sources.some(s=>typeof s!=='string'||!/^m-[1-9]\d*$/.test(s)))throw Error('Expected original message source IDs.');
+    for(const id of sources)if(!db.prepare('SELECT 1 FROM messages WHERE scope=? AND id=?').get(this.store.scope,id))throw Error('Source missing or inaccessible: '+id);
+  }
+  private put<T>(db:DatabaseSync,kind:string,id:string,revision:number,state:T,sources:string[]){
+    if(!Number.isSafeInteger(revision)||revision<0)throw Error('Expected a current revision.');
+    this.sources(db,sources);
+    const current=this.get(db,kind,id,null);
+    if(current.revision!==revision)throw Error('Stale memory revision; read again before changing state.');
+    const payload=JSON.stringify(state);safeText(payload);
+    const next=revision+1;
+    db.prepare('INSERT INTO stack_state VALUES(?,?,?,?,?) ON CONFLICT(scope,kind,id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision').run(this.store.scope,kind,id,payload,next);
+    db.prepare('INSERT INTO stack_revisions VALUES(?,?,?,?,?,?,?)').run(this.store.scope,kind,id,next,payload,JSON.stringify([...new Set(sources)]),new Date().toISOString());
+    db.prepare('DELETE FROM stack_sources WHERE scope=? AND kind=? AND id=?').run(this.store.scope,kind,id);
+    for(const source of new Set(sources))db.prepare('INSERT INTO stack_sources VALUES(?,?,?,?)').run(this.store.scope,kind,id,source);
+    return {revision:next,state};
+  }
+  private project(view:View,content:string){
+    if(this.store.scope!=='local-owner')return; // No other scope can overwrite owner foreground files.
+    const folder=join(this.store.root,'memory'),file=join(folder,filenames[view]);
+    if(lstatSync(folder).isSymbolicLink())throw Error('Memory projection directory must not be a symlink.');
+    const rendered=(view==='core'?CORE_NOTICE+'\n\n':'# Unfinished business\n\n')+content+(content.endsWith('\n')?'':'\n');
+    if(existsSync(file)){
+      const stat=lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1)throw Error('Memory projection must be a regular unlinked file.');
+      const fd=openSync(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
+      try{if(readFileSync(fd,'utf8')===rendered)return;}finally{closeSync(fd);}
+    }
+    const temp=file+'.'+randomUUID()+'.tmp';
+    try{writeFileSync(temp,rendered,{flag:'wx',mode:0o600});renameSync(temp,file);}finally{try{unlinkSync(temp);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}}
+  }
+  read(view:View){viewName(view);return this.store.transaction(db=>{
+    const value=this.get(db,'view',view,'');this.project(view,value.state);
+    const sources:string[]=db.prepare('SELECT source FROM stack_sources WHERE scope=? AND kind=? AND id=? ORDER BY source').all(this.store.scope,'view',view).map(r=>String(r.source));
+    const corrections=sources.flatMap(source=>db.prepare('SELECT r.id,r.target,r.source,m.content AS correction,r.reversed_by FROM relations r JOIN messages m ON m.scope=r.scope AND m.id=r.source WHERE r.scope=? AND r.target=?').all(this.store.scope,source));
+    return {revision:value.revision,content:value.state,sources,corrections};
+  });}
+  write(view:View,revision:number,content:string,sources:string[]){viewName(view);safeText(content);
+    if(content.trim()&&!sources.length)throw Error('Maintained content requires original sources.');
+    const result=this.store.transaction(db=>this.put(db,'view',view,revision,content,sources));
+    // Re-read under the database writer lock to publish the latest committed revision,
+    // including after concurrent writes or a previous interrupted projection.
+    try{this.read(view);}catch(error){throw Error(`Memory revision ${result.revision} committed, but its Markdown projection failed. Read current state before retrying. ${error instanceof Error?error.message:'Projection unavailable.'}`);}
+    return {revision:result.revision,content:result.state,sources};
+  }
+  revisions(view:View){viewName(view);return this.store.transaction(db=>db.prepare('SELECT revision,payload,sources,recorded_at FROM stack_revisions WHERE scope=? AND kind=? AND id=? ORDER BY revision').all(this.store.scope,'view',view).map(row=>({...row,content:JSON.parse(String(row.payload)),sources:JSON.parse(String(row.sources))})));}
+  workspace(){return this.store.transaction(db=>this.get(db,'workspace','dream',emptyWorkspace()));}
+  checkpoint(revision:number,state:DreamWorkspace){
+    if(!state||Object.keys(state).sort().join(',')!=='completed,interpretations,next,questions,related,sources,status')throw Error('Expected complete Dream workspace state.');
+    for(const field of ['sources','interpretations','related','questions','completed'] as const){if(!Array.isArray(state[field]))throw Error('Expected workspace lists.');for(const value of state[field])safeText(value);}
+    safeText(state.next);if(!['working','waiting','complete'].includes(state.status))throw Error('Invalid workspace status.');
+    return this.store.transaction(db=>this.put(db,'workspace','dream',revision,state,state.sources));
+  }
+  note(source:string,state:NoteState,text:string){
+    safeText(text);if(!text.trim()||!noteStates.includes(state))throw Error('Expected meaningful note text and explicit note state.');
+    const id=randomUUID();return this.store.transaction(db=>({id,...this.put(db,'note',id,0,{source,state,text},[source])}));
+  }
+  notes(){return this.store.transaction(db=>db.prepare('SELECT id,payload,revision FROM stack_state WHERE scope=? AND kind=? ORDER BY rowid').all(this.store.scope,'note').map(row=>{
+    const value=JSON.parse(String(row.payload)) as {source:string;state:NoteState;text:string};
+    const source=db.prepare('SELECT id,session,position,role,content,recorded_at FROM messages WHERE scope=? AND id=?').get(this.store.scope,value.source);
+    const corrections=db.prepare('SELECT r.id,r.source,m.content,r.reversed_by FROM relations r JOIN messages m ON m.scope=r.scope AND m.id=r.source WHERE r.scope=? AND r.target=?').all(this.store.scope,value.source);
+    return {id:String(row.id),revision:Number(row.revision),...value,evidence:source,corrections};
+  }));}
+  /** Pending passes are whole user-led exchanges, never blind character fragments.
+   * A caller may select fewer passes to fit its real provider context window.
+   */
+  pending(){return this.store.transaction(db=>{
+    const rows=db.prepare("SELECT id,session,position,role,content,recorded_at FROM messages WHERE scope=? AND complete=1 AND role IN ('user','assistant') ORDER BY session,position").all(this.store.scope) as Source[];
+    const passes:{id:string;session:string;sources:Source[]}[]=[];let pass:typeof passes[number]|undefined;
+    for(const row of rows){if(!pass||row.session!==pass.session||row.role==='user'){pass={id:row.id,session:row.session,sources:[]};passes.push(pass);}pass.sources.push(row);}
+    return passes.filter(pass=>pass.sources.some(source=>!db.prepare('SELECT 1 FROM stack_state WHERE scope=? AND kind=? AND id=?').get(this.store.scope,'reviewed',source.id)));
+  });}
+  acknowledge(sources:string[]){return this.store.transaction(db=>{this.sources(db,sources);for(const source of sources){const value=this.get(db,'reviewed',source,false);if(!value.state)this.put(db,'reviewed',source,value.revision,true,[source]);}return {reviewed:sources};});}
+}
