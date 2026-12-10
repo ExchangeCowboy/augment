@@ -1,6 +1,37 @@
 # Current handoff
 
-## Memory Map work lights and WebUI mid-turn updates — source checkpoint
+## A Little More Alive — Build 61 prepared, not published
+
+Tim approved the exact name **A Little More Alive**. Final release notes were
+committed before freezing inputs. Build61 binds source
+`0d432ca57f39f54f08a519d575f6f44c53e379a2`, input SHA256
+`32628619246c2e87b4f284bac3653dc189bd4377a879bfe2f7a682fb31d84981`;
+reservation commit `080efe74d0600988059b7a9e285068f5aa479aec`.
+Exact archive SHA256:
+`364e750a0ea6da9717d2375f8014a6340da8291c6cd0b25670d46c0b99bbe2f5`.
+
+Stock generation and numbered packaging passed. Extracted native steering and
+Memory Map tests passed (5 tests), covering ordered durable updates, real command
+cancellation/no duplicate side effect, private prompts, Stop, completion races,
+draft/save failures and restart recovery. Actual extracted Chromium passed seven
+focused browser checks: ordinary composer ordered updates, held thinking/tools,
+private-form return, completion/Stop/provider failure and widget/standalone work
+state. Four paired WebGL pixel comparisons showed extra work brightness without
+geometry reuploads; per-node periods and pulse durations vary independently.
+The exact archive's 8,085-file manifest, inventory, hashes, build stamp and frozen
+notes match. Package screening has no unexplained findings; 33 upstream matches
+are exact public lock-SRI dependency bytes. Existing source visual/accessibility
+and background-review exclusion evidence plus unchanged installer/provider/terminal
+evidence are reused, not broadly rerun. The four known vault-owner-trial typecheck
+diagnostics remain; no runtime changes were made during release preparation.
+
+Local review and credential-free GitHub payload are prepared from that archive.
+Nothing was pushed, published or deployed. Bishop owns outgoing review,
+publication/public pointer and Trip's customer-installer guest/LAN delivery.
+Tim retains guest and live-model acceptance. Build60 private vault entry remains
+unchanged except the explicit private-form return to the composer.
+
+### Source behavior
 
 Foreground owner work now gates decorative random node brightening in both the
 optional dock widget and standalone `/mem-map/`. Per-node phases, periods and
@@ -32,10 +63,9 @@ geometry upload; final shader received a further ten paired brightness checks.
 These are offline fixtures, not guest/live-model acceptance. Typechecking still
 reports only the four documented `vault-owner-trial.test.ts` diagnostics.
 
-No build reserved, package produced, release notes frozen, publication or guest
-change. Coordinator must obtain Tim's interactive human-readable name after
-accepting this checkpoint, then finalize RELEASE_NOTES.md before immutable input
-allocation and carry the accepted bytes through the normal delivery pipeline.
+The source checkpoint above is now frozen into the prepared Build61 archive.
+Publication and owner installation remain pending with the delivery coordinator;
+do not change its frozen inputs or replace the accepted archive.
 
 ## Native WebUI vault private entry — release candidate
 
