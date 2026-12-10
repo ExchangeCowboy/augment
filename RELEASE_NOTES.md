@@ -1,13 +1,24 @@
-# Augment v1 — interface context, Vault, defaults and backup
+# The Memory Stack update
 
-Linux preview with four selected improvements:
+Linux preview combining a memory/Dream rewrite with Memory Map.
 
-- Runtime request context identifies the actual communication surface, including distinct TUI and WebUI labels. User prose and saved identity do not select that label or grant permissions.
-- One **Vault** mod (`vault`) retains the current five-action combined API: add, find, delete, SSH execution and owner-confirmed SSH reset. The former regular/full HTTP, update and peer-transfer interface is retired, not merged into a broader API. Encrypted records of every existing type, keys, SSH pins and revisions remain intact. Old explicit enablement migrates deterministically; owner settings and custom content are retained.
-- Fresh-install enabled mods are exactly clock, cortex, diagnostics, dream, edit-file, load-skill, vault, remember, skill-management, run-command, update-soul, update-user and web. Other selectable stock mods default disabled. Existing explicit choices survive ordinary initialization and updates, except the intentional Vault-ID migration. No other general settings defaults change.
-- Wrapped retained TUI history and host-native scrollback preserve styling rather than stripping colors. Earlier-reading anchors, drafts, resize and terminal attributes remain functional.
-- Backup uses the existing Run Command process runner and the same native CLI/Python engine, not a dedicated model-facing backup tool. A backup requested during a turn is queued until the frontend's safe persistence boundary. Tracked job IDs, real progress, status/cancel and truthful terminal outcomes let conversation continue while work runs. Live capture does not suspend terminal chats: concurrent source mutations refuse publication without automatic retry. SQLite snapshots retain committed WAL data. Restore remains directly owner-confirmed and separate.
+## Memory and Dream
 
-Source qualification uses isolated stock/synthetic data, deterministic offline providers, native WebUI requests and controlling PTYs. It does not establish live-model performance or Windows acceptance. Exact-package qualification, publication and delivery are separate gates; no delivery is implied by this source note.
+- Automatically bring core memories, unfinished work and relevant past context into conversations. Recall uses the current message and ongoing conversation, not only an explicit remember request.
+- Capture clear memory requests, corrections, decisions and commitments as source-linked working notes. Dream reviews their meaning before treating them as durable knowledge; reviewed and resolved notes retain their rationale.
+- Maintain `memory/corememory.md` and `memory/unfinished.md` as Augment-owned foreground memory. Core memory carries important behavior, useful context and the reasons behind it; unfinished work remains visible until resolved.
+- Replace extraction-only Dream with a resumable tool-using workflow through HTTP and Codex providers. Review whole exchanges, gather more context, maintain memories and Cortex, reflect on outcomes, and save continuation state.
+- Connect core reminders, searchable facts, Cortex documents and original conversations. Search Cortex before updating an existing document or creating one. Preserve decisions, reasons, scope, exceptions, changes and disagreements.
+- Distinguish enduring importance, current relevance, currency and support when selecting facts. Frequency remains a separate evidence count rather than a reason to forget rarely used but important information.
+- Recover from ordinary Cortex edits through explicit current-revision reconciliation while retaining outside changes and source-dependent forgetting behavior.
+
+## Memory Map
+
+- Add an optional WebUI dock widget and standalone visualization at `/mem-map/` on the existing WebUI.
+- Display real memory inventory as a rotating accent-colored web, with stable positions, dim date-connected session/database layers and brighter foreground/document layers. Different memory types overlap without cross-layer edges; memory Markdown lines are individual points.
+- Animate decorative search pulses, share the existing appearance settings, pause hidden views and support reduced motion. The standalone view has no labels, counters or promotional text.
+- Use batched WebGL rendering with adaptive backing resolution and a Canvas2D fallback. Dense synthetic GPU qualification retained all points and connections at full resolution; software-only renderers can remain substantially slower.
+
+Verified with isolated synthetic memory, native tool/provider fixtures and real browser rendering. This does not establish live-model semantic quality or performance on every device. Existing user configuration is not reset by these source changes.
 
 Apache License 2.0; see NOTICE for attribution.

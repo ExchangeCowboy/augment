@@ -1,5 +1,13 @@
 # Patch notes
 
+## The Memory Stack update — Build 57 · Linux preview
+
+- Rewrites Dream as a resumable tool-using workflow with working memory, source-linked notes, Cortex maintenance, reflection and connected records.
+- Loads core memory, unfinished business and contextual recall automatically. Preserves reasons, scope, exceptions, note review outcomes and explicit belief changes.
+- Adds structured importance/relevance/support, Cortex publication recovery after ordinary edits, and source-dependent forget cleanup.
+- Adds the optional accent-colored Memory Map widget and standalone `/mem-map/`, with stable overlaid layers, date-connected sessions, per-line foreground dots and decorative search pulses. No labels or promotional text.
+- Dense synthetic browser qualification retains every point and connection with batched WebGL, adaptive backing resolution and Canvas2D fallback. Native offline execution is not a live-model quality claim.
+
 Build numbers are immutable reservations, not a count of public releases. This supported historical backfill uses retained source bindings and delivery records; it does not create retrospective GitHub releases. Earlier builds were local development/installer deliveries unless explicitly identified as public. Historical notes describe changes, not independent present-day model/platform acceptance. No reliable per-build dates are asserted for incomplete records.
 
 ## Build 47 — Linux preview
