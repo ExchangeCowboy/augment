@@ -1,5 +1,13 @@
 # Current handoff
 
+## The Memory Stack update — source candidate
+
+Memory/Dream rewrite plus Memory Map are implemented. Core/unfinished context, immediate tentative notes, contextual recall, resumable tool-using Dream through HTTP/Codex, linked Cortex publication, source-backed reconciliation and structured importance are covered by focused native tests. Memory Map provides the optional dock widget and authenticated `/mem-map/`, real inventory, stable overlaid layers, accent-only effects and no visible copy.
+
+Dense physical-GPU browser check retained 23,564 points and 29,560 edges at full 1440×900 resolution, averaging 57.4 actual draws/sec on AMD Raphael integrated graphics after removing the former 20-fps cadence limit. Software SwiftShader remains much slower; adaptive backing resolution and Canvas2D fallback are available. Final package qualification and publication/delivery are pending. These are synthetic execution checks, not a live-model semantic-quality benchmark. Owner visual appearance is accepted; owner installed feature tests remain separate.
+
+## Historical Build56 source handoff
+
 ## WebUI startup and unified settings — source only
 
 Based on public main `097d6aead637d7b387110f3cf8a7f75370c5e806`; Polish Patch 1 behavior is retained. No following-build name or number is assigned here.

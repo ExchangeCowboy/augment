@@ -24,8 +24,8 @@ Every inventory point remains present. Artistic edge degree varies by layer, and
 line exposure adjusts with density; there is no small-layer/old-memory point cap.
 Canvas2D is available when WebGL is absent. Hidden/offscreen/removed widgets stop
 animation; reduced motion keeps the rich static network. Inventory/accent polling
-is paused while hidden. Rendering targets at most 20 frames/sec rather than
-running an unbounded foreground loop.
+is paused while hidden. Rendering follows the browser's animation cadence up to
+approximately 60 frames/sec, with adaptive backing resolution on slower renderers.
 
 Every non-hidden, nonsymlink Markdown file under the actual memory root is line-inventoried, including nested owner notes. Core/unfinished keep their own layers; other memory Markdown and identity/user.md form the foreground layer. Identity soul/augment retain their distinct layers. No paths outside those intended roots are crawled.
 
