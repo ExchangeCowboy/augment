@@ -36,7 +36,7 @@ export class HttpProvider implements Provider {
     const memory = input.mode === "dream";
     const harness = memory ? this.harnesses.dreamHarness : input.mode === "compaction" ? this.harnesses.compactionHarness : this.harnesses.harness;
     if(!harness)throw Error('Selected provider harness unavailable.');
-    const schema = input.mode === "dream" ? input.responseSchema ?? ACTION_SCHEMA : input.mode === "compaction" ? ACTION_SCHEMA : actionSchema(input.tools);
+    const schema = input.mode === "compaction" ? ACTION_SCHEMA : actionSchema(input.tools);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     const key=this.key ?? (this.settings.api_key_env ? process.env[this.settings.api_key_env] : undefined);
     if(key) headers.Authorization = `Bearer ${key}`;
@@ -79,8 +79,7 @@ export class HttpProvider implements Provider {
       const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
       input.onUsage?.({ input: count(data.usage?.prompt_tokens), output: count(data.usage?.completion_tokens), cachedInput: count(data.usage?.prompt_tokens_details?.cached_tokens) });
       input.diagnostics?.emit("provider_response_received",{providerKind:"http",status:"completed",httpStatus:response.status,responseCharacters:choice.message.content.length,responseBytes:body.length});
-      if (memory) { JSON.parse(choice.message.content);input.diagnostics?.emit("provider_parse_completed",{providerKind:"http",actionKind:"reply",responseCharacters:choice.message.content.length});return { kind: "reply", message: choice.message.content }; }
-      const action=parseAction(choice.message.content, input.mode ? undefined : input.tools);input.diagnostics?.emit("provider_parse_completed",{providerKind:"http",actionKind:action.kind,responseCharacters:choice.message.content.length});return action;
+      const action=parseAction(choice.message.content, input.mode === 'compaction' ? undefined : input.tools);input.diagnostics?.emit("provider_parse_completed",{providerKind:"http",actionKind:action.kind,responseCharacters:choice.message.content.length});return action;
     } catch (error) {
       input.diagnostics?.emit("provider_parse_failed",{providerKind:"http",responseBytes:body.length,error:safeDiagnosticError(error)});
       if (error instanceof InvalidActionResponse) throw error;

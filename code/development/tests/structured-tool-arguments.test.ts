@@ -94,11 +94,10 @@ test('actual Codex notifications: malformed then corrected object reaches Agent 
 test('Codex invalid exhaustion is three attempts and failed turns are not retried',async()=>{
  for(const response of ['broken','transport-failure'])await codex([response],async p=>{let count=0;p.server.request=((original:any)=>async(method:string,...args:any[])=>{if(method==='turn/start')count++;return original.call(p.server,method,...args);})(p.server.request);await assert.rejects(p.next(input));assert.equal(count,response==='broken'?3:1);});
 });
-test('compaction and Dream retain original response contracts and have no corrective retries',async()=>{
+test('compaction retains reply contract; Dream uses actions and neither mode correctively retries',async()=>{
  const text=JSON.stringify({kind:'reply',message:'summary',tool:'',arguments:'{}'});
  await http([text],async(p,requests)=>{assert.deepEqual(await p.next({...input,mode:'compaction',tools:[]}),{kind:'reply',message:'summary'});assert.deepEqual(requests[0].response_format.json_schema.schema,ACTION_SCHEMA);});
- const schema={type:'object',properties:{candidates:{type:'array',items:{type:'string'}}},required:['candidates'],additionalProperties:false};
- await http(['{"candidates":[]}'],async(p,requests)=>{assert.deepEqual(await p.next({...input,mode:'dream',tools:[],responseSchema:schema}),{kind:'reply',message:'{"candidates":[]}'});assert.deepEqual(requests[0].response_format.json_schema.schema,schema);});
+ await http([tool()],async(p,requests)=>{assert.deepEqual(await p.next({...input,mode:'dream'}),{kind:'tool',tool:'capture',arguments:args});assert.ok(requests[0].response_format.json_schema.schema.properties.action);});
  await http(['broken'],async(p,requests)=>{await assert.rejects(p.next({...input,mode:'compaction'}));assert.equal(requests.length,1);});
 });
 test('human terminal command success wording preserves numeric data and excludes failures/timeouts/signals',()=>{

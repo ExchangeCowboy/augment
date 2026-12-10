@@ -11,7 +11,7 @@ export type TokenUsage = { input: number | null; cachedInput: number | null; out
 export type ProviderTiming = { startupMs: number; setupMs: number; firstTextMs: number | null; generationMs: number; promptCharacters: number };
 export type ProviderDiagnostic = { emit(type: import("./diagnostics.ts").DiagnosticEventName, fields?: import("./diagnostics.ts").DiagnosticFields):void };
 export type ProviderImage = {id:string;index:number;mime:string;bytes:Uint8Array};
-export type ProviderInput = { images?:readonly ProviderImage[]; instructions: string; history: readonly Entry[]; tools: ToolSpec[]; mode?: "compaction" | "dream"; responseSchema?: Record<string, unknown>; timeoutMs?: number; signal?:AbortSignal; onUsage?: (usage: TokenUsage) => void; onTiming?: (timing: ProviderTiming) => void; onReplyPreview?: (text: string) => void; diagnostics?:ProviderDiagnostic };
+export type ProviderInput = { images?:readonly ProviderImage[]; instructions: string; history: readonly Entry[]; tools: ToolSpec[]; mode?: "compaction" | "dream"; timeoutMs?: number; signal?:AbortSignal; onUsage?: (usage: TokenUsage) => void; onTiming?: (timing: ProviderTiming) => void; onReplyPreview?: (text: string) => void; diagnostics?:ProviderDiagnostic };
 export interface Provider { imageCapability?():Promise<{supported:boolean;reason:string}>; ready?(): Promise<void>; close?(): Promise<void>; next(input: ProviderInput): Promise<Action> }
 export type Event = { type: "tool_requested" | "tool_result"; name: string; skillName?: string; goal?: string; result?: ToolResult }
   | {type:'process_status';id:string;state:import('./managed-process.ts').ProcessState;text:string}

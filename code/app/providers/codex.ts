@@ -100,7 +100,7 @@ export class CodexProvider implements Provider {
     return correctedAction(input, value => this.requestAction(value));
   }
   private async requestAction(input: ProviderInput): Promise<Action> {
-    const outputSchema = input.mode === "dream" ? input.responseSchema ?? ACTION_SCHEMA : input.mode === "compaction" ? ACTION_SCHEMA : actionSchema(input.tools);
+    const outputSchema = input.mode === "compaction" ? ACTION_SCHEMA : actionSchema(input.tools);
     const memory = input.mode === "dream";
     const harness = memory ? this.dreamHarness : input.mode === "compaction" ? this.compactionHarness : this.harness;
     if (!harness) throw new Error(`${memory ? "Memory extraction" : "Compaction"} harness is unavailable; no model request or tool execution occurred.`);
@@ -162,7 +162,7 @@ export class CodexProvider implements Provider {
         }).catch(reject);
       });
       input.diagnostics?.emit("provider_response_received",{providerKind:"codex",mode:input.mode??"decision",responseCharacters:response.length,status:"completed"});
-      try {const action=memory ? { kind: "reply" as const, message: response } : parseAction(response, input.mode ? undefined : input.tools);input.diagnostics?.emit("provider_parse_completed",{providerKind:"codex",actionKind:action.kind,responseCharacters:response.length});return action;}
+      try {const action=parseAction(response, input.mode === 'compaction' ? undefined : input.tools);input.diagnostics?.emit("provider_parse_completed",{providerKind:"codex",actionKind:action.kind,responseCharacters:response.length});return action;}
       catch(error){input.diagnostics?.emit("provider_parse_failed",{providerKind:"codex",responseCharacters:response.length,error:safeDiagnosticError(error)});throw error;}
     } catch(error){input.diagnostics?.emit("provider_response_received",{providerKind:"codex",mode:input.mode??"decision",status:"failed",error:safeDiagnosticError(error)});throw error;
     } finally {

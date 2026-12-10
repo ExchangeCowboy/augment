@@ -76,6 +76,14 @@ export class MemoryStack {
     return {revision:result.revision,content:result.state,sources};
   }
   revisions(view:View){viewName(view);return this.store.transaction(db=>db.prepare('SELECT revision,payload,sources,recorded_at FROM stack_revisions WHERE scope=? AND kind=? AND id=? ORDER BY revision').all(this.store.scope,'view',view).map(row=>({...row,content:JSON.parse(String(row.payload)),sources:JSON.parse(String(row.sources))})));}
+  finish(revision:number,state:DreamWorkspace,reviewed:string[]){
+    if(!state||!['complete','waiting'].includes(state.status))throw Error('Finish must be complete or waiting.');
+    // Validate the complete workspace using the ordinary checkpoint decoder before
+    // entering the one commit that also acknowledges exchange coverage.
+    for(const field of ['sources','interpretations','related','questions','completed'] as const){if(!Array.isArray(state[field]))throw Error('Expected workspace lists.');for(const value of state[field])safeText(value);}
+    safeText(state.next);
+    return this.store.transaction(db=>{this.sources(db,reviewed);const saved=this.put(db,'workspace','dream',revision,state,state.sources);if(state.status==='complete')for(const source of reviewed){const old=this.get(db,'reviewed',source,false);if(!old.state)this.put(db,'reviewed',source,old.revision,true,[source]);}return saved;});
+  }
   workspace(){return this.store.transaction(db=>this.get(db,'workspace','dream',emptyWorkspace()));}
   checkpoint(revision:number,state:DreamWorkspace){
     if(!state||Object.keys(state).sort().join(',')!=='completed,interpretations,next,questions,related,sources,status')throw Error('Expected complete Dream workspace state.');
@@ -112,11 +120,15 @@ export class MemoryStack {
       }
     }
   }
+  reviewNote(id:string,revision:number,status:'reviewed'|'resolved',review:string,sources:string[]){
+    safeText(review);if(!review.trim()||!['reviewed','resolved'].includes(status))throw Error('Supply a meaningful review and reviewed/resolved status.');
+    return this.store.transaction(db=>{const old=this.get<{source:string;state:NoteState;text:string} | null>(db,'note',id,null);if(!old.state)throw Error('Note missing or inaccessible.');return this.put(db,'note',id,revision,{...old.state,review,status},[...new Set([old.state.source,...sources])]);});
+  }
   notes(sources?:readonly string[]){return this.store.transaction(db=>{
    if(sources&&!sources.length)return [];
    const filter=sources?' AND json_extract(payload,\'$.source\') IN ('+sources.map(()=>'?').join(',')+')':'';
    return db.prepare('SELECT id,payload,revision FROM stack_state WHERE scope=? AND kind=?'+filter+' ORDER BY rowid').all(this.store.scope,'note',...(sources??[])).map(row=>{
-    const value=JSON.parse(String(row.payload)) as {source:string;state:NoteState;text:string};
+    const value=JSON.parse(String(row.payload)) as {source:string;state:NoteState;text:string;review:string;status?:'reviewed'|'resolved'};
     const source=db.prepare('SELECT id,session,position,role,content,recorded_at FROM messages WHERE scope=? AND id=?').get(this.store.scope,value.source);
     const corrections=db.prepare('SELECT r.id,r.source,m.content,r.reversed_by FROM relations r JOIN messages m ON m.scope=r.scope AND m.id=r.source WHERE r.scope=? AND r.target=?').all(this.store.scope,value.source);
     return {id:String(row.id),revision:Number(row.revision),...value,evidence:source,corrections};

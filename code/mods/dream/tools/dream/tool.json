@@ -1,6 +1,6 @@
 {
   "name": "dream",
-  "description": "Read recent dream reports and unfinished batch IDs. To process daily experience the user runs /dream or augment dream; /dream <id> reconsiders a batch. Disabling this tool also disables dream commands and nightly processing.",
+  "description": "Read the durable Dream workspace, reflection, questions and continuation. The owner runs /dream or augment dream to review whole exchanges; an optional m-ID selects an exchange. Disabling Dream blocks processing without erasing pending work.",
   "parameters": {
     "type": "object",
     "properties": {},
