@@ -1,5 +1,11 @@
 # Current handoff
 
+## Turn failure source repair
+
+Ordinary HTTP and Codex generation has no implicit two-minute deadline. Explicit job deadlines, owner Stop and shutdown remain effective; HTTP connection establishment and Codex readiness/RPC acknowledgments stay bounded. HTTP owns its dispatcher so transport header/body timers do not silently impose another generation limit. The already-locked Undici version is now an explicit runtime dependency.
+
+WebUI turn failures expose closed, payload-free causes (timeout, connection failure, HTTP status, invalid response or provider rejection), retain completed-action/uncertain-effect warnings and never automatically replay failed requests. Unknown local failures remain explicitly unclassified. Provider/model choices, prompts, memory and Memory Map are unchanged. Source-only candidate; package/publication and installed owner acceptance remain with the delivery owner.
+
 ## The Memory Stack update — source candidate
 
 Memory/Dream rewrite plus Memory Map are implemented. Core/unfinished context, immediate tentative notes, contextual recall, resumable tool-using Dream through HTTP/Codex, linked Cortex publication, source-backed reconciliation and structured importance are covered by focused native tests. Memory Map provides the optional dock widget and authenticated `/mem-map/`, real inventory, stable overlaid layers, accent-only effects and no visible copy.

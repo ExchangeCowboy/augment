@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { receipts, closeReviews, scheduleReviews, removeConversationReviews } from "../skill-learning.ts";
 import {MediaStore,MediaError,MAX_IMAGE,mediaDirectives, type MediaInfo} from './media.ts';
 import { Agent } from '../agent.ts';
+import { turnFailureMessage } from '../providers/failure.ts';
 import { Skills } from '../skills.ts';
 import { Tools } from '../tools.ts';
 import { Sessions } from '../session.ts';
@@ -189,7 +190,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     await sessions.save(m.id,agent.history,agent.runs);
     tools.frontendDelivery('webui',deliveredSuccessfully?'completed':'failed',deliveredSuccessfully&&delivered.length?agent.history.at(-1)?.content.length:undefined);
    }
-  }catch(error){m.error=live.controller.signal.aborted?'Turn interrupted. Completed actions are not undone.':'Turn failed. Inspect conversation and local provider setup before retrying.';}
+  }catch(error){m.error=live.controller.signal.aborted?'Turn interrupted. Completed actions are not undone.':turnFailureMessage(error);}
   finally {
    try{await live.provider?.close?.();}catch{m.error??='Provider shutdown failed; inspect local provider.';}
    m.busy=false;m.stateRevision=(m.stateRevision??0)+1;m.updated=new Date().toISOString();

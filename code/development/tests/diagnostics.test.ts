@@ -13,6 +13,7 @@ import { meteredProvider, type RunUsage } from "../../app/usage.ts";
 import { CodexProvider } from "../../app/providers/codex.ts";
 import type { CodexServer } from "../../app/providers/codex-server.ts";
 import { HttpProvider } from "../../app/providers/http.ts";
+import { createServer } from 'node:http';
 
 const roots=new Set<string>(),fixtureTools=new Map<string,Tools[]>();
 afterEach(async()=>{for(const data of roots){try{for(const value of fixtureTools.get(data)??[])(await value.diagnostics() as (DiagnosticsRecorder & {close():void})|undefined)?.close();}finally{await rm(data,{recursive:true,force:true});fixtureTools.delete(data);roots.delete(data);}}});
@@ -49,9 +50,9 @@ test("Codex transport records request, parse, correction, and reported-unknown u
 });
 
 test("generic HTTP harness records safe status and correction without payload",async()=>{
- const original=globalThis.fetch;let call=0;globalThis.fetch=async()=>new Response(JSON.stringify({choices:[{finish_reason:"stop",message:{content:call++===0?"PRIVATE-SENTINEL-invalid":JSON.stringify({action:{kind:"reply",message:"PRIVATE-SENTINEL-reply"}})}}]}),{status:200,headers:{"content-type":"application/json"}});
- const provider=new HttpProvider({type:"openai-compatible",base_url:"https://fixture.invalid",model:"fixture"},{harness:"{{instructions}}\n{{tools}}\n{{conversation}}",compactionHarness:"{{instructions}}\n{{tools}}\n{{conversation}}"}),capture=new Capture(),run:RunUsage={startedAt:"fixture",elapsedMs:0,failed:true,calls:[]};
- try{assert.equal((await meteredProvider(provider,run,new DiagnosticTrace(capture)).next({instructions:"PRIVATE-SENTINEL-instructions",history:[],tools:[]})).kind,"reply");}finally{globalThis.fetch=original;}
+ let call=0;const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{content:call++===0?"PRIVATE-SENTINEL-invalid":JSON.stringify({action:{kind:"reply",message:"PRIVATE-SENTINEL-reply"}})}}]}));});await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
+ const provider=new HttpProvider({type:"openai-compatible",base_url:`http://127.0.0.1:${(server.address() as any).port}`,model:"fixture"},{harness:"{{instructions}}\n{{tools}}\n{{conversation}}",compactionHarness:"{{instructions}}\n{{tools}}\n{{conversation}}"}),capture=new Capture(),run:RunUsage={startedAt:"fixture",elapsedMs:0,failed:true,calls:[]};
+ try{assert.equal((await meteredProvider(provider,run,new DiagnosticTrace(capture)).next({instructions:"PRIVATE-SENTINEL-instructions",history:[],tools:[]})).kind,"reply");}finally{await provider.close();await new Promise<void>(r=>server.close(()=>r()));}
  const text=JSON.stringify(capture.events);assert.match(text,/provider_parse_failed/);assert.match(text,/provider_correction/);assert.match(text,/httpStatus/);assert.doesNotMatch(text,/PRIVATE-SENTINEL/);assert.equal(run.calls[0].input,null);
 });
 

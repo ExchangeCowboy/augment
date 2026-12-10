@@ -11,6 +11,7 @@ import { renderHarness } from "../harness.ts";
 import { codexUsage } from "../usage.ts";
 import type { ProcessResult } from "../process.ts";
 import { safeDiagnosticError } from "../diagnostics.ts";
+import { ProviderFailure } from './failure.ts';
 
 /** Codex exec reports structured service errors on stdout, sometimes with empty stderr. */
 export function codexFailure(result: ProcessResult): string {
@@ -131,20 +132,21 @@ export class CodexProvider implements Provider {
       generationStarted = performance.now();
       await new Promise<void>((resolve, reject) => {
         server.onFailure = reject;
-        timer = setTimeout(() => server.close(new Error("Codex model request timed out; no request was replayed.")), input.mode === "dream" ? input.timeoutMs ?? 300_000 : 120_000);
+        const timeoutMs=input.timeoutMs??(memory?300_000:undefined);
+        if(timeoutMs!==undefined)timer=setTimeout(()=>server.close(new ProviderFailure('timeout')),timeoutMs);
         server.onNotification = (method, params) => {
           if (params?.threadId !== threadId) return;
           if (method === "item/agentMessage/delta") {
             firstTextMs ??= performance.now() - generationStarted;
             response += params.delta;
-            if (response.length > (memory ? 192_000 : 64_000)) { server.close(new Error("Codex response exceeded its limit.")); return; }
+            if (response.length > (memory ? 192_000 : 64_000)) { server.close(new ProviderFailure('invalid-response')); return; }
             if (!input.mode && input.onReplyPreview) {
               const next = replyPreview(response);
               if (next && next !== preview) { preview = next; input.onReplyPreview(next); }
             }
           } else if (method === "item/completed" && params.item?.type === "agentMessage") {
             if (typeof params.item.text !== "string" || params.item.text.length > (memory ? 192_000 : 64_000)) {
-              server.close(new Error("Codex returned an invalid or oversized response.")); return;
+              server.close(new ProviderFailure('invalid-response')); return;
             }
             response = params.item.text;
           } else if (method === "thread/tokenUsage/updated") {
@@ -152,8 +154,7 @@ export class CodexProvider implements Provider {
             input.onUsage?.(codexUsage({ input_tokens: usage?.inputTokens, cached_input_tokens: usage?.cachedInputTokens, output_tokens: usage?.outputTokens }));
           } else if (method === "turn/completed") {
             if (params.turn?.status === "completed") resolve();
-            else reject(new Error(codexFailure({ stdout: JSON.stringify({ type: "turn.failed", error: params.turn?.error }),
-              stderr: "", exitCode: 1, signal: null, timedOut: false, truncated: false })));
+            else reject(new ProviderFailure('rejected'));
           }
         };
         void server.request("turn/start", {

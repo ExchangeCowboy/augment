@@ -5,6 +5,8 @@ import type { Harnesses } from "./index.ts";
 import { renderHarness } from "../harness.ts";
 import { ACTION_SCHEMA, actionSchema, correctedAction, InvalidActionResponse, parseAction } from "./protocol.ts";
 import { safeDiagnosticError } from "../diagnostics.ts";
+import { Agent, fetch, type Response } from 'undici';
+import { ProviderFailure, transportFailure } from './failure.ts';
 
 /** Explicit HTTP transport; never discovers Codex or falls back to another service. */
 export class HttpProvider implements Provider {
@@ -16,6 +18,10 @@ export class HttpProvider implements Provider {
   }
   async imageCapability(){return {supported:this.settings.vision===true,reason:this.settings.vision===true?"HTTP image_url transport explicitly enabled for configured model":"Image capability unknown/disabled: explicitly configure provider.vision=true only for a vision model"};}
   private key?: string;
+  // Generation has no implicit wall/idle deadline. Connection establishment is
+  // still bounded; Stop/shutdown and explicit job deadlines own cancellation.
+  private transport = new Agent({connect:{timeout:10_000},headersTimeout:0,bodyTimeout:0});
+  async close():Promise<void>{await this.transport.destroy();}
   async ready(): Promise<void> {
     if(this.settings.api_key_file) {
       try {
@@ -41,20 +47,24 @@ export class HttpProvider implements Provider {
     const key=this.key ?? (this.settings.api_key_env ? process.env[this.settings.api_key_env] : undefined);
     if(key) headers.Authorization = `Bearer ${key}`;
     let response: Response;const prompt=renderHarness(harness,input);
+    const timeoutMs=input.timeoutMs??(memory?300_000:undefined);
+    const deadline=timeoutMs===undefined?undefined:AbortSignal.timeout(timeoutMs);
+    const signals=[input.signal,deadline].filter((s):s is AbortSignal=>!!s);
+    const signal=signals.length?AbortSignal.any(signals):undefined;
     input.diagnostics?.emit("provider_request_started",{providerKind:"http",mode:input.mode??"decision",promptCharacters:prompt.length,historyEntries:input.history.length,toolCount:input.tools.length});
     try {
       response = await fetch(this.settings.base_url!.replace(/\/$/, "") + "/chat/completions", {
-        method: "POST", headers, redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(input.mode === "dream" ? input.timeoutMs ?? 300_000 : 120_000), ...(input.signal?[input.signal]:[])]),
+        method: "POST", headers, redirect: "error", signal, dispatcher:this.transport,
         body: JSON.stringify({ model: this.settings.model, stream: false,
           messages: [{ role: "user", content: input.images?.length ? [{type:"text",text:prompt},...input.images.flatMap(image=>[{type:"text",text:`Image ${image.id}, conversation entry ${image.index}`},{type:"image_url",image_url:{url:`data:${image.mime};base64,${Buffer.from(image.bytes).toString("base64")}`}}])] : prompt }],
           response_format: { type: "json_schema", json_schema: { name: "augment_response", strict: true, schema } },
         }),
       });
-    } catch(error) { const safe=new Error("Provider connection failed or timed out. No Augment tool was executed for this request.");input.diagnostics?.emit("provider_response_received",{providerKind:"http",status:"failed",error:safeDiagnosticError(error)});throw safe; }
+    } catch(error) { input.diagnostics?.emit("provider_response_received",{providerKind:"http",status:"failed",error:safeDiagnosticError(error)});throw transportFailure(error,signal); }
     if (!response.ok) {
       await response.body?.cancel();
       input.diagnostics?.emit("provider_response_received",{providerKind:"http",status:"failed",httpStatus:response.status});
-      throw new Error(`Provider HTTP ${response.status}. Check endpoint, model, credentials, and structured-output support. No Augment tool was executed for this request.`);
+      throw new ProviderFailure('http',response.status);
     }
     // Bound streamed response size, including memory batches. Never echo raw service errors.
     let body = "";
@@ -65,7 +75,7 @@ export class HttpProvider implements Provider {
       let bytes = 0;
       try {
         while (true) {
-          const part = await reader.read();
+          let part;try{part=await reader.read();}catch(error){throw transportFailure(error,signal);}
           if (part.done) break;
           bytes += part.value.byteLength;
           if (bytes > 2_000_000) { await reader.cancel(); throw new Error(); }
@@ -83,7 +93,9 @@ export class HttpProvider implements Provider {
     } catch (error) {
       input.diagnostics?.emit("provider_parse_failed",{providerKind:"http",responseBytes:body.length,error:safeDiagnosticError(error)});
       if (error instanceof InvalidActionResponse) throw error;
-      throw new Error("Provider returned an incomplete, invalid, oversized, or unreadable response; no tool was executed for this request; earlier actions may have completed.");
+      if (error instanceof ProviderFailure) throw error;
+      if(signal?.aborted)throw transportFailure(error,signal);
+      throw new ProviderFailure('invalid-response');
     }
   }
 }

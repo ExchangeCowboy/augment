@@ -41,6 +41,7 @@
     "sharp": "0.35.6",
     "smol-toml": "^1.9.1",
     "ssh2": "1.17.0",
+    "undici": "7.30.1",
     "ws": "8.23.0",
     "zipcode-to-timezone": "0.0.9"
   }
