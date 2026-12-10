@@ -22,6 +22,10 @@ test('configured Codex model reaches real adapter thread requests in all modes; 
   assert.equal(requests.filter(r=>r.method==='turn/start').length,3);assert.match(usageSummary([run]),/input 120, cached 80, uncached 40, output 9/);
  }
 });
+test('review mode remains memory usage rather than an owner decision',async()=>{
+ const run:RunUsage={startedAt:'fixture',elapsedMs:0,failed:false,calls:[]};const provider=meteredProvider({async next(){return {kind:'reply',message:'{"changes":[]}'};}},run);
+ await provider.next({mode:'skill-review',instructions:'Synthetic review',history:[],tools:[]});assert.equal(run.calls[0].mode,'memory');assert.equal(run.calls[0].failed,false);
+});
 test('unknown retry usage never advertises stale earlier totals',async()=>{
  let count=0,last:any;await assert.rejects(correctedAction({instructions:'',history:[],tools:[],onUsage:u=>last=u},async input=>{if(!count++){input.onUsage?.({input:100,cachedInput:40,output:5});throw new InvalidActionResponse();}throw Error('transport failed');}),/transport failed/);
  assert.deepEqual(last,{input:null,cachedInput:null,output:null});

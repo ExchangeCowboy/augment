@@ -40,7 +40,7 @@ export class HttpProvider implements Provider {
   private async requestAction(input: ProviderInput): Promise<Action> {
     if(input.images?.length&&!(await this.imageCapability()).supported)throw Error((await this.imageCapability()).reason);
     await this.ready();
-    const memory = input.mode === "dream";
+    const memory = input.mode === "dream" || input.mode === "skill-review";
     const harness = memory ? this.harnesses.dreamHarness : input.mode === "compaction" ? this.harnesses.compactionHarness : this.harnesses.harness;
     if(!harness)throw Error('Selected provider harness unavailable.');
     const schema = input.mode === "compaction" ? ACTION_SCHEMA : actionSchema(input.tools);

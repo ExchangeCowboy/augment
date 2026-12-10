@@ -10,11 +10,19 @@ async function ui(data:any,editing=false){
  // jsdom has no layout engine: supply the same available-width metrics as desktop CSS.
  Object.defineProperty(w.document.querySelector('.layout'),'clientWidth',{get:()=>w.innerWidth});
  Object.defineProperty(w.document.querySelector('#sessions-panel'),'offsetWidth',{get:()=>264});
- let settings:any;w.fetch=(async(path:any,options:any)=>({ok:true,status:200,json:async()=>String(path)==='/api/widgets'?(options?.body?(settings={...JSON.parse(options.body),revision:(settings?.revision??0)+1}):settings):String(path).startsWith('/api/backchatter')?{records:[],next:null}:String(path)==='/api/self'?{id:'Augment'}:(String(path)==='/api/sessions'||String(path).startsWith('/api/sessions?'))?{sessions:[data]}:String(path).endsWith('/draft')?{text:'',revision:0}:String(path)==='/api/presentation'?{name:'Augment',accent:'#169CAC'}:data})) as any;(w as any).readWidgetSettings=()=>settings;
+ let settings:any;w.fetch=(async(path:any,options:any)=>({ok:true,status:200,json:async()=>String(path)==='/api/widgets'?(options?.body?(settings={...JSON.parse(options.body),revision:(settings?.revision??0)+1}):settings):String(path).startsWith('/api/backchatter')?{records:[],next:null}:String(path)==='/api/self'?{id:'Augment'}:(String(path)==='/api/sessions'||String(path).startsWith('/api/sessions?'))?{sessions:[data],work:data.work}:String(path).endsWith('/draft')?{text:'',revision:0}:String(path)==='/api/presentation'?{name:'Augment',accent:'#169CAC'}:data})) as any;(w as any).readWidgetSettings=()=>settings;
  for(const file of ['markdown.js','widgets.js','dock.js','reveal.js','ui.js'])w.eval(await readFile(assets+'/'+file,'utf8'));await new Promise(r=>setTimeout(r,30));return dom;
 }
 const history=[{role:'user',content:'Hello'},{role:'assistant',content:JSON.stringify({kind:'tool',tool:'run-command',arguments:{command:'printf hello'}})},{role:'tool',content:JSON.stringify({name:'run-command',ok:true,data:{stdout:'hello'}})},{role:'assistant',content:'Finished.'}];
 const data={id:'one',title:'First',created:'2026-01-02T03:04:05Z',updated:'2026-02-02T03:04:05Z',busy:false,error:null,history,events:[],activity:[{name:'run-command',input:'command: printf hello',output:'stdout: hello',status:'completed'}],currentTool:null};
+test('background review lights working indicator, clears at completion, and never disables Send',async()=>{
+ const value={...data,error:'Earlier safe failure',backgroundReview:true,work:{working:true,foregroundTurns:0,backgroundReviews:1}},dom=await ui(value);try{
+  const w=dom.window,d=w.document;
+  assert.equal(d.body.classList.contains('working'),true);assert.equal(d.getElementById('turn-status')!.textContent,'Reviewing skills');assert.equal((d.getElementById('interrupt') as HTMLButtonElement).hidden,true);assert.equal((d.getElementById('send') as HTMLButtonElement).disabled,false);
+  value.backgroundReview=false;value.work.working=false;value.work.backgroundReviews=0;(w as any).refreshFixture();for(let n=0;n<100&&d.getElementById('turn-status')!.textContent!=='Failed';n++)await new Promise(r=>setTimeout(r,5));assert.equal(d.body.classList.contains('working'),false);assert.equal(d.getElementById('turn-status')!.textContent,'Failed');assert.match(d.getElementById('error')!.textContent!,/Earlier safe failure/);
+  value.busy=true;value.work.working=true;value.work.foregroundTurns=1;(w as any).refreshFixture();for(let n=0;n<100&&d.getElementById('turn-status')!.textContent!=='Working';n++)await new Promise(r=>setTimeout(r,5));assert.equal(d.body.classList.contains('working'),true);assert.equal(d.getElementById('turn-status')!.textContent,'Working');assert.equal((d.getElementById('interrupt') as HTMLButtonElement).hidden,false);
+ }finally{dom.window.close();}
+});
 test('browser renders title-only rows, original timestamp, pendant toggle and no transcript tools',async()=>{
  const dom=await ui(data);try{const d=dom.window.document;
  assert.equal(d.querySelector('#sessions button')?.textContent,'First');

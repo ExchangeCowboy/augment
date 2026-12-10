@@ -4,6 +4,25 @@ import {createServer} from 'node:http';
 import {HttpProvider} from '../../app/providers/http.ts';
 import {turnFailureMessage} from '../../app/providers/failure.ts';
 const input={instructions:'Synthetic fixture',history:[],tools:[]};
+test('valid small answer survives more than 2MB of SSE framing and reasoning overhead',async()=>{
+ const message=Array.from({length:40000},(_,i)=>String.fromCharCode(33+(i*17+i*i)%90)).join('');
+ const answer=JSON.stringify({action:{kind:'reply',message}});
+ let wire=0;
+ await fixture(res=>{res.writeHead(200,{'Content-Type':'text/event-stream'});
+  for(const char of answer){const frame='data: '+JSON.stringify({id:'synthetic-completion',object:'chat.completion.chunk',choices:[{index:0,delta:{content:char},finish_reason:null}]})+'\n\n';wire+=Buffer.byteLength(frame);res.write(frame);}
+  event(res,{choices:[{delta:{},finish_reason:'stop'}]});res.end('data: [DONE]\n\n');
+ },async(p,calls)=>{assert.deepEqual(await p.next({...input,timeoutMs:10000}),{kind:'reply',message});assert.ok(wire>2_000_000);assert.equal(calls(),1);});
+});
+test('oversized decoded action still cancels without replay',async()=>{
+ await fixture(res=>{res.writeHead(200,{'Content-Type':'text/event-stream'});for(let i=0;i<2200;i++)event(res,{choices:[{delta:{content:JSON.stringify({n:i,value:'x'.repeat(980)})}}]});},async(p,calls)=>{await assert.rejects(p.next({...input,timeoutMs:10000}),e=>(e as any).kind==='response-limit');assert.equal(calls(),1);});
+});
+for(const limit of ['frame','reasoning','wire'])test(`HTTP stream retains independent ${limit} budget without replay`,async()=>{
+ await fixture(res=>{res.writeHead(200,{'Content-Type':'text/event-stream'});
+  if(limit==='frame')res.write('data: '+ ' '.repeat(2_000_001));
+  if(limit==='reasoning')for(let n=0;n<2001;n++)event(res,{choices:[{delta:{reasoning_content:'r'.repeat(1000)}}]});
+  if(limit==='wire'){const block=(':'+ '.'.repeat(1020)+'\n\n').repeat(256);for(let n=0;n<245;n++)res.write(block);}
+ },async(p,calls)=>{await assert.rejects(p.next({...input,timeoutMs:10000}),e=>(e as any).kind==='response-limit');assert.equal(calls(),1);});
+});
 test('HTTP streaming requests final usage and records the usage-only terminal event',async()=>{
  let received:any;
  const server=createServer((req,res)=>{let body='';req.on('data',c=>{body+=c;});req.on('end',()=>{received=JSON.parse(body);res.writeHead(200,{'Content-Type':'text/event-stream'});event(res,{choices:[{delta:{content:JSON.stringify({action:{kind:'reply',message:'Usage retained'}})},finish_reason:'stop'}]});if(received.stream_options?.include_usage)event(res,{choices:[],usage:{prompt_tokens:30,completion_tokens:7,prompt_tokens_details:{cached_tokens:12}}});res.end('data: [DONE]\n\n');});});

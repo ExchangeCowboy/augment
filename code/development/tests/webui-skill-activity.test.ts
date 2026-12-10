@@ -10,6 +10,21 @@ import {Tools} from '../../app/tools.ts';
 import {Skills} from '../../app/skills.ts';
 import {publishSkill,captureReview} from '../../app/skill-learning.ts';
 const stock=resolve('.');
+test('WebUI reports actual background review lifecycle without marking the conversation turn busy',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'augment-review-busy-'));let server:Awaited<ReturnType<typeof startWebUI>>|undefined,job:any,release!:()=>void;
+ try{
+  await initializeData(stock,root);await writeFile(join(root,'config/webui.toml'),'bind="127.0.0.1"\nrequire_password=false\n');await writeFile(join(root,'config/mods.toml'),'[mods]\nedit-file=true\nremember=false\n');
+  server=await startWebUI({root:stock,dataRoot:root,port:0,config:await loadConfig(join(root,'config/augment.toml'))});
+  const response=await fetch(server.url+'/api/sessions',{method:'POST',headers:{Origin:server.url,'Content-Type':'application/json'},body:JSON.stringify({title:'Synthetic review lifecycle'})});const {id}=await response.json() as any;
+  const tools=new Tools({skills:new Skills(join(root,'skills'),''),cwd:join(root,'workspace')});
+  const {startReview}=await import('../../app/skill-learning.ts');let started!:()=>void;const entered=new Promise<void>(r=>started=r),held=new Promise<void>(r=>release=r);
+  job=startReview({tools,session:id,history:[],factory:()=>({async next(){started();await held;return {kind:'reply',message:'{"changes":[]}'};},async close(){release();}}),notice:()=>assert.fail(),failure:()=>assert.fail()});await entered;
+  const get=async(path:string)=>(await fetch(server!.url+path)).json() as Promise<any>;
+  const during=await get('/api/sessions');assert.equal(during.work.backgroundReviews,1);assert.equal(during.work.working,true);assert.equal(during.sessions[0].busy,false);
+  assert.equal((await get('/api/sessions/'+id)).backgroundReview,true);
+  release();await job.done;assert.equal((await get('/api/sessions')).work.working,false);assert.equal((await get('/api/sessions/'+id)).backgroundReview,false);
+ }finally{release?.();await job?.done;await server?.close();await rm(root,{recursive:true,force:true});}
+});
 test('quiet background failures persist safely in Activity, not chat, across reconnect and restart',async()=>{
  const root=await mkdtemp(join(tmpdir(),'augment-review-activity-'));let server:Awaited<ReturnType<typeof startWebUI>>|undefined;let calls=0;
  try{

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { safeDiagnosticError } from "../diagnostics.ts";
 import {argumentIssues,argumentFeedback,matches} from '../tool-validation.ts';
 import {cortexArguments} from '../cortex-arguments.ts';
+import {reviewProposal} from '../skill-review-proposal.ts';
 
 // Legacy reply-only compaction contract and direct fixture compatibility.
 export const ACTION_SCHEMA = {
@@ -141,10 +142,12 @@ export async function correctedAction(input: ProviderInput, request: (input: Pro
         input.onTiming?.({ startupMs: sum("startupMs"), setupMs: sum("setupMs"), generationMs: sum("generationMs"), promptCharacters: sum("promptCharacters"), firstTextMs: timings[0].firstTextMs });
       },
     };
-    try { const action=await request(current);input.diagnostics?.emit("provider_attempt_completed",{attempt:attempt+1,durationMs:performance.now()-started,actionKind:action.kind});return action; }
+    try { const action=await request(current);
+      if(input.mode==='skill-review')try{if(action.kind!=='reply')throw Error();reviewProposal(action.message);}catch{throw new InvalidActionResponse('Return only a reply action whose message is JSON {"changes":[{"name":"...","content":"..."}]} with at most three changes and no extra fields. No tool execution is available.');}
+      input.diagnostics?.emit("provider_attempt_completed",{attempt:attempt+1,durationMs:performance.now()-started,actionKind:action.kind});return action; }
     catch (error) {
       input.diagnostics?.emit("provider_attempt_failed",{attempt:attempt+1,durationMs:performance.now()-started,error:safeDiagnosticError(error)});
-      if (input.signal?.aborted || input.mode || !(error instanceof InvalidActionResponse) || attempt >= 2) throw error;
+      if (input.signal?.aborted || (input.mode && input.mode!=='skill-review') || !(error instanceof InvalidActionResponse) || attempt >= 2) throw error;
       if(error instanceof InvalidActionResponse)correction=error.message;
       input.diagnostics?.emit("provider_correction",{attempt:attempt+1,reason:"invalid_action",...(error.feedback?{validationFeedback:error.feedback}:{})});
     }

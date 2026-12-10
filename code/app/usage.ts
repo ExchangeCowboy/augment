@@ -18,7 +18,7 @@ export function meteredProvider(provider: Provider, run: RunUsage, trace:Diagnos
   return { async next(input) {
     const started = performance.now();
     const base=typeof trace==="function"?trace():trace,providerTrace=base.child({providerId:base.id()});
-    const call: CallUsage = { mode: input.mode === "dream" ? "memory" : input.mode ?? "decision", input: null, cachedInput: null, output: null, elapsedMs: 0, failed: true };
+    const call: CallUsage = { mode: input.mode === "dream" || input.mode === "skill-review" ? "memory" : input.mode ?? "decision", input: null, cachedInput: null, output: null, elapsedMs: 0, failed: true };
     run.calls.push(call);
     if(providerTrace.recorder)providerTrace.emit("provider_call_started",{mode:call.mode,instructionsCharacters:input.instructions.length,historyEntries:input.history.length,historyCharacters:JSON.stringify(input.history).length,toolCount:input.tools.length});
     try {

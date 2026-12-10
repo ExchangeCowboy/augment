@@ -1,5 +1,13 @@
 # Current handoff
 
+## Review protocol and streamed-response accounting — source candidate
+
+The skill-review harness now matches the providers' reply-action envelope. A dedicated read-only review mode validates the proposal structure and permits at most two corrections of completed malformed responses within the original review deadline; transport failures and owner actions are never replayed. Skill publication, cancellation and partial-save safeguards remain enforced. Native offline HTTP/Codex regressions retain malformed fixtures and verify correction, exhaustion and actual skill readback.
+
+SSE metadata no longer consumes the decoded-answer budget. Independent answer/reasoning/frame limits and a finite transport limit preserve bounded generation, with an explicit size-limit failure instead of a generic parse error. Focused real HTTP tests cover framing overhead, each size boundary, repetition, cancellation, incomplete responses and no replay.
+
+The working pendant now includes this runtime's admitted background reviews, with an owning-conversation review status that does not block Send or pretend a foreground turn remains active. Native lifecycle and DOM tests exercise active/completed transitions. Fresh-login and repeated-start fixtures cover login-off defaults, preserved saved choices, onboarding and legacy timezone state; the historical Admin-save-only startup report remains unreproduced and is not claimed fixed. General intermittent hanging and live-model/browser acceptance remain open. No build allocated, package produced or installation changed in this source slice.
+
 ## Turn failure source repair
 
 Ordinary HTTP and Codex generation has no implicit two-minute deadline. Explicit job deadlines, owner Stop and shutdown remain effective; HTTP connection establishment and Codex readiness/RPC acknowledgments stay bounded. HTTP owns its dispatcher so transport header/body timers do not silently impose another generation limit. The already-locked Undici version is now an explicit runtime dependency.

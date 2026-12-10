@@ -80,7 +80,7 @@ if(document.body.dataset.page==='admin'){
   $('conversation-created').dateTime=data.created;$('conversation-created').textContent='Created '+new Date(data.created).toLocaleString();
   $('current-tool').hidden=true; // Tool progress belongs to Activity, not conversation chrome.
   $('send').disabled=(data.runtime&&data.runtime.state!=='ready')||data.busy||pending||uploading>0||$('message').disabled;$('attach-image').disabled=pending||uploading>0||$('message').disabled;$('send').hidden=data.busy;$('interrupt').hidden=!data.busy;
-  if(!data.busy)stopping.delete(selected);$('interrupt').disabled=stopping.has(selected);$('turn-status').textContent=data.runtime?.state==='reloading'?'Reloading · waiting for admitted work':data.runtime?.state==='failed'?'Reload failed':data.runtime?.state==='pending'?'Saved settings changed · Apply in Admin':data.busy?(stopping.has(selected)?'Stopping…':'Working'):data.state==='waiting-owner'?'Waiting for owner · terminal action required':data.error?'Failed':' ';
+  if(!data.busy)stopping.delete(selected);$('interrupt').disabled=stopping.has(selected);$('turn-status').textContent=data.runtime?.state==='reloading'?'Reloading · waiting for admitted work':data.runtime?.state==='failed'?'Reload failed':data.runtime?.state==='pending'?'Saved settings changed · Apply in Admin':data.busy?(stopping.has(selected)?'Stopping…':'Working'):data.state==='waiting-owner'?'Waiting for owner · terminal action required':data.backgroundReview?'Reviewing skills':data.error?'Failed':' ';
   error(submissionErrors.get(selected)||data.ownerAction||data.runtime?.error||data.error);
 
   const entries=[...data.history];if(typeof data.preview==='string'&&data.preview)entries.push({role:'assistant',content:data.preview,preview:true});
@@ -105,10 +105,11 @@ if(document.body.dataset.page==='admin'){
   window.AugmentWidgets.activity($('activity'),data.activity||[],selected);
  }
  async function refresh(){if(refreshing)return;refreshing=true;try{
-  const {sessions}=await api('/api/sessions');const search=$('session-search').value,archived=$('show-archived').checked;const visible=(await api('/api/sessions?'+new URLSearchParams({search,archived:String(archived)}))).sessions;
+  const {sessions,work}=await api('/api/sessions');const search=$('session-search').value,archived=$('show-archived').checked;const visible=(await api('/api/sessions?'+new URLSearchParams({search,archived:String(archived)}))).sessions;
   const effects=await api('/api/effects');if(typeof effects?.enabled==='boolean')window.AugmentReveal.configure(effects);
-  // This is all WebUI turns, not CLI, A2A or daemon activity we cannot observe.
-  document.body.classList.toggle('working',sessions.some(session=>session.busy));
+  // WebUI turns and this runtime's admitted background reviews; never infer
+  // unobserved CLI/A2A work or mark a review as a foreground conversation turn.
+  document.body.classList.toggle('working',work?.working??sessions.some(session=>session.busy));
   if(!selected){const retained=localStorage.getItem('augment-web-session');selected=sessions.some(s=>s.id===retained)?retained:sessions[0]?.id;if(selected)localStorage.setItem('augment-web-session',selected);}
   window.AugmentWidgets.conversations($('sessions'),visible,selected,{select:switchTo,menu:openMenu});
   if(!selected){refreshing=false;await create();return;}if(!drafts.has(selected))await restoreDraft(selected);

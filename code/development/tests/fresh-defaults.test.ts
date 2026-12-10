@@ -11,6 +11,18 @@ import {Skills} from '../../app/skills.ts';
 import {preserveInstallation} from '../../app/installation-state.ts';
 import {cp} from 'node:fs/promises';
 const stock=resolve('.');
+test('fresh login default reaches native WebUI without initial password while an explicit saved true survives initialization',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'augment-fresh-login-http-'));let web:any;
+ try{
+  await initializeData(stock,root);
+  const path=join(root,'config/webui.toml'),fresh=await readFile(path,'utf8');assert.equal((await loadWebUIConfig(join(root,'config'))).passwordRequired,false);
+  await writeFile(path,fresh.replace('bind = "auto"','bind = "127.0.0.1"'));
+  const {loadConfig}=await import('../../app/config.ts'),{startWebUI}=await import('../../app/webui/server.ts');
+  web=await startWebUI({root:stock,dataRoot:root,config:await loadConfig(join(root,'config/augment.toml')),port:0});
+  assert.equal((await fetch(web.url+'/')).status,200);assert.equal((await fetch(web.url+'/api/runtime')).status,200);await web.close();web=undefined;
+  const saved=(await readFile(path,'utf8')).replace('require_password = false','require_password = true');await writeFile(path,saved);await initializeData(stock,root);assert.equal(await readFile(path,'utf8'),saved);assert.equal((await loadWebUIConfig(join(root,'config'))).passwordRequired,true);
+ }finally{await web?.close();await rm(root,{recursive:true,force:true});}
+});
 test('existing data root missing webui.toml keeps historical login security on initialization and local upgrade',async()=>{
  const root=await mkdtemp(join(tmpdir(),'augment-missing-login-')),stage=await mkdtemp(join(tmpdir(),'augment-login-stage-'));try{
   await mkdir(join(root,'config'));await mkdir(join(root,'identity'));

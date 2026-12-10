@@ -1,4 +1,6 @@
 import {reviewFailure,type ReviewFailure} from './review-diagnostics.ts';
+import {reviewProposal} from './skill-review-proposal.ts';
+export {REVIEW_SCHEMA} from './skill-review-proposal.ts';
 import { skillLearningDatabase } from './mod-data.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, lstatSync, readFileSync, readdirSync, existsSync, writeFileSync, renameSync, rmSync, openSync, fsyncSync, closeSync } from 'node:fs';
@@ -96,13 +98,15 @@ export function scheduleReviews(options:ReviewOptions,immediate=false):void {
 function anyLive(db:DatabaseSync):boolean{for(const row of db.prepare('SELECT id,pid,start FROM live').all() as {id:string;pid:number;start:string}[]){if(row.start&&processStart(row.pid)===row.start)return true;db.prepare('DELETE FROM live WHERE id=?').run(row.id);}return false;}
 export function liveTurn(root:string):()=>void{const db=store(root),id=randomUUID();db.prepare('INSERT INTO live VALUES (?,?,?)').run(id,process.pid,processStart(process.pid));for(const job of jobs.get(root)??[])job.cancel.abort();return ()=>{db.prepare('DELETE FROM live WHERE id=?').run(id);db.close();};}
 export async function foregroundPriority(root:string):Promise<void>{const deadline=Date.now()+1000;while(Date.now()<deadline){let lock:ServiceLock|undefined;try{lock=new ServiceLock(root,'skill-review-lock.db');return;}catch{await new Promise(r=>setTimeout(r,25));}finally{lock?.close();}}}
-export type ReviewJob={cancel:AbortController;done:Promise<void>;progress?:boolean};
+export type ReviewJob={cancel:AbortController;done:Promise<void>;progress?:boolean;active?:boolean;session?:string};
 const jobs=new Map<string,Set<ReviewJob>>();
+/** Only this process's admitted review work, not quiet timers or deferred jobs. */
+export function activeReviews(root:string):string[]{return [...jobs.get(root)??[]].filter(job=>job.active).map(job=>job.session!);}
 export async function closeReviews(root:string){epochs.set(root,(epochs.get(root)??0)+1);clearTimeout(quiet.get(root));quiet.delete(root);const set=jobs.get(root);if(!set)return;for(const job of set)job.cancel.abort();await Promise.allSettled([...set].map(j=>j.done));}
-export const REVIEW_SCHEMA={type:'object',additionalProperties:false,properties:{changes:{type:'array',maxItems:3,items:{type:'object',additionalProperties:false,properties:{name:{type:'string'},content:{type:'string'}},required:['name','content']}}},required:['changes']};
+
 /** Single bounded read-only inference, then narrow internal authoring. No task tools. */
 export function startReview(options:{tools:Tools;session:string;history:Entry[];factory:()=>Provider;notice:(receipt:SkillReceipt)=>void;failure:(failure:ReviewFailure)=>void}):ReviewJob {
- const cancel=new AbortController();const job:ReviewJob={cancel,done:Promise.resolve()};
+ const cancel=new AbortController();const job:ReviewJob={cancel,done:Promise.resolve(),session:options.session};
  let set=jobs.get(options.tools.root);if(!set){set=new Set();jobs.set(options.tools.root,set);}set.add(job);
  job.done=(async()=>{
   const {tools,session}=options;let lock:ServiceLock|undefined,provider:Provider|undefined;let db:DatabaseSync|undefined;let poll:NodeJS.Timeout|undefined,timedOut=false,stage='storage',saved=0;
@@ -113,6 +117,7 @@ export function startReview(options:{tools:Tools;session:string;history:Entry[];
    stage='storage';
    try{lock=new ServiceLock(tools.root,'skill-review-lock.db');}catch(error){if((error as {code?:string}).code==='SERVICE_LOCK_BUSY')return;throw error;}
    if(anyLive(db)||cancel.signal.aborted)return;
+   job.active=true;
    stage='capture';
    if(options.history.length)captureReview(tools,options.history,session);
    stage='storage';
@@ -138,11 +143,11 @@ export function startReview(options:{tools:Tools;session:string;history:Entry[];
    poll=setInterval(()=>{if(anyLive(db!))cancel.abort();},100);poll.unref();
    const guidance=await readFile(new URL('./prompts/skill-review.md',import.meta.url),'utf8');
    const usages:unknown[]=[];
-   const result=await Promise.race([provider.next({instructions:guidance,history:[{role:'user',content:JSON.stringify({transcript:history,taskContext:context,catalog,ownerSkills:selected})}],tools:[],mode:'dream',timeoutMs:60000,signal:cancel.signal,onUsage:u=>usages.push(u)}),new Promise<never>((_,reject)=>{const timeout=setTimeout(()=>{timedOut=true;cancel.abort();reject(Error("Skill review timed out."));},60000);timeout.unref();cancel.signal.addEventListener("abort",()=>{clearTimeout(timeout);reject(Error("Review cancelled."));},{once:true});})]);
+   const result=await Promise.race([provider.next({instructions:guidance,history:[{role:'user',content:JSON.stringify({transcript:history,taskContext:context,catalog,ownerSkills:selected})}],tools:[],mode:'skill-review',timeoutMs:60000,signal:cancel.signal,onUsage:u=>usages.push(u)}),new Promise<never>((_,reject)=>{const timeout=setTimeout(()=>{timedOut=true;cancel.abort();reject(Error("Skill review timed out."));},60000);timeout.unref();cancel.signal.addEventListener("abort",()=>{clearTimeout(timeout);reject(Error("Review cancelled."));},{once:true});})]);
    stage='storage';db.prepare('CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY,session TEXT,at TEXT,usage TEXT)').run();
    db.prepare('INSERT INTO reviews VALUES (?,?,?,?)').run(randomUUID(),session,new Date().toISOString(),JSON.stringify(usages));
    if(cancel.signal.aborted)return;stage='proposal';if(result.kind!=='reply')throw Error('Reviewer attempted tool execution.');
-   const proposal=JSON.parse(result.message);if(!proposal||Object.keys(proposal).length!==1||!Array.isArray(proposal.changes)||proposal.changes.length>3)throw Error('Invalid review proposal.');
+   const proposal=reviewProposal(result.message);
    stage='validation';const names=new Set<string>();for(const c of proposal.changes){if(!c||Object.keys(c).some(k=>!['name','content'].includes(k))||typeof c.name!=='string'||typeof c.content!=='string'||names.has(c.name))throw Error('Invalid review change.');names.add(c.name);checkName(c.name);if(parseSkill(c.content).name!==c.name)throw Error('Skill name mismatch.');if(before.has(c.name)&&!selected.some(s=>s.name===c.name))throw Error('Existing skill not supplied to reviewer.');}
    plan={watermark,iterations:snapshotIterations,changes:proposal.changes.map((c:{name:string;content:string})=>({...c,before:before.get(c.name)}))};
    stage='storage';db.prepare('INSERT INTO coverage(session,plan) VALUES (?,?) ON CONFLICT(session) DO UPDATE SET plan=excluded.plan').run(session,JSON.stringify(plan));
@@ -164,7 +169,7 @@ export function startReview(options:{tools:Tools;session:string;history:Entry[];
     db.exec('COMMIT');job.progress=plan.watermark>(state?.reviewed??0);
    }catch(e){db.exec('ROLLBACK');throw e;}
   }catch(error){if(timedOut||!cancel.signal.aborted)options.failure(reviewFailure(error,session,stage,saved,timedOut));}
-  finally{clearInterval(poll);cancel.abort();await Promise.race([provider?.close?.().catch(()=>{}),new Promise(r=>{const t=setTimeout(r,1000);t.unref();})]);lock?.close();db?.close();set!.delete(job);}
+  finally{clearInterval(poll);cancel.abort();await Promise.race([provider?.close?.().catch(()=>{}),new Promise(r=>{const t=setTimeout(r,1000);t.unref();})]);lock?.close();db?.close();job.active=false;set!.delete(job);}
  })();return job;
 }
 export async function publishSkill(tools:Tools,session:string,name:string,before:string|undefined,content:string,signal:AbortSignal):Promise<SkillReceipt|undefined>{

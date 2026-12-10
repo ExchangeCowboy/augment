@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, rename, readdir, stat, rm } from 'node:fs/p
 import { join } from 'node:path';
 import { randomUUID,createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { receipts, closeReviews, scheduleReviews, removeConversationReviews } from "../skill-learning.ts";
+import { receipts, closeReviews, scheduleReviews, removeConversationReviews,activeReviews } from "../skill-learning.ts";
 import {MediaStore,MediaError,MAX_IMAGE,mediaDirectives, type MediaInfo} from './media.ts';
 import { Agent } from '../agent.ts';
 import { turnFailureMessage } from '../providers/failure.ts';
@@ -141,7 +141,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   const skillChanges=receipts(dataRoot,m.id);
   for(const receipt of skillChanges)saveSkillActivity(m.id,receipt);
   const managed=processJobs(dataRoot,m.id).map(job=>({id:'process:'+job.id,name:'Run Command job '+job.id,input:'',output:job.state+': '+(job.error??job.progress??'')+(job.result?'\n'+job.result.stdout+'\n'+job.result.stderr:''),status:['queued','running'].includes(job.state)?'requested':job.state==='succeeded'?'completed':'failed'}));
-  return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
+  return {...visibleMetadata(m),backgroundReview:activeReviews(dataRoot).includes(m.id),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
@@ -344,7 +344,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      const q=new URL(path,'http://local').searchParams;if([...q.keys()].some(k=>!['search','archived'].includes(k))||[...q.keys()].some(k=>q.getAll(k).length!==1)||(q.get('search')??'').length>200||q.has('archived')&&!['true','false'].includes(q.get('archived')!))fail(400,'Invalid conversation search');
      const term=(q.get('search')??'').trim().toLocaleLowerCase(),items=[];
      for(const m of metadata.values()){if(q.has('archived')&&!!m.archived!==(q.get('archived')==='true'))continue;if(term&&!m.title.toLocaleLowerCase().includes(term)&&!(await loadHistory(m.id)).some(e=>['user','assistant'].includes(e.role)&&e.content.toLocaleLowerCase().includes(term)))continue;items.push(visibleMetadata(m));}
-     send(res,200,{sessions:items.sort((a,b)=>b.updated.localeCompare(a.updated))});return;
+     const backgroundReviews=activeReviews(dataRoot).length;
+     send(res,200,{sessions:items.sort((a,b)=>b.updated.localeCompare(a.updated)),work:{working:active.size>0||backgroundReviews>0,foregroundTurns:active.size,backgroundReviews}});return;
     }
     if(req.method==='POST'){
      const value=await body(req);

@@ -102,7 +102,7 @@ export class CodexProvider implements Provider {
   }
   private async requestAction(input: ProviderInput): Promise<Action> {
     const outputSchema = input.mode === "compaction" ? ACTION_SCHEMA : actionSchema(input.tools);
-    const memory = input.mode === "dream";
+    const memory = input.mode === "dream" || input.mode === "skill-review";
     const harness = memory ? this.dreamHarness : input.mode === "compaction" ? this.compactionHarness : this.harness;
     if (!harness) throw new Error(`${memory ? "Memory extraction" : "Compaction"} harness is unavailable; no model request or tool execution occurred.`);
     await this.ready();
