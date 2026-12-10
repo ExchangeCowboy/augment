@@ -1,6 +1,6 @@
 # Current handoff
 
-## Memory Build 2: Electric Boogaloo — qualified Build62 candidate
+## Memory Build 2: Electric Boogaloo — Build62 prepared, not published
 
 Tim supplied this exact title. Clean public Build61 baseline was verified at
 `24279ac372b3673d7648fa47724354f333be6ff6`, including matching frozen runtime
@@ -33,10 +33,38 @@ composer steering, vault/PTY, background-review exclusion and installer evidence
 are reused. No guest, live-model, broad-suite, backup or Dream tests were run.
 Known historical typecheck diagnostics were not broadly rerun.
 
-Final approved release notes precede immutable allocation. Exact numbered archive,
-extracted checks and credential-free payload handoff will be recorded below.
-Nothing is pushed, published or deployed by this preparation; Bishop owns
-publication and Trip delivery. Tim owns live acceptance.
+Final approved release notes were committed before immutable allocation. Build62
+binds source `f16bfc23138da0be985babf7cdb64b1a25399b56`, inputs SHA256
+`763510f8dc3d54134fe63b354f23fef9a27d7b4d58c9030265a4fb79e4dba190`.
+Reservation commit `3bf2250c3734873fc802146cc032f698ab08318b`; ledger SHA256
+`9926adfdc7d5d6ef1682a5d43eb138d696de8ec95262f5f93dc954c3bf3ed3d3`.
+The 190,077,479-byte archive SHA256 is
+`a6ab57698cc1cb0565b9d23dd0a151d9c1948bca11c003401f386c80ce4decfe`.
+
+The exact numbered extraction passed all nine focused native browser checks in
+`testing/results/build62-electric/extracted-browser-verified/browser-result.json`,
+with widget/standalone/fallback screenshots alongside. It showed five signals
+immediately on short admission; prolonged work increased from three live signals
+at 1.4 seconds to 31 live signals and 148 cumulative branches at 20.4 seconds.
+Completion left zero travelers/flashes and no further spawning. All 8,085 manifest
+entries/inventory and safe archive metadata passed the existing promotion helper;
+changed runtime assets and final notes are byte-identical to source. The normal
+package privacy gate has no unexplained findings; 33 dependency explanations bind
+to exact public lock-SRI bytes. Credential-free GitHub payload and review are at
+`testing/results/build62-electric/github-payload/` and `review.json`.
+
+Two post-allocation browser assertions failed on harness timing (a pending
+reduced-motion frame and an arbitrary early sample coinciding with inventory
+refresh). Original failures remain in `extracted-browser/` and
+`extracted-browser-final/`; test-only waits now observe actual settlement/active
+travel. The same archive subsequently passed all nine checks. No runtime input,
+ledger reservation, archive byte or build number was rebound. Snap Chromium also
+refused the hidden scratch profile during initial source testing; the existing
+non-snap Chromium binary worked. SwiftShader performance limitations remain
+explicit; these checks do not establish physical-GPU frame rate.
+
+Nothing was pushed, published or deployed. Bishop owns outgoing review,
+publication/public pointer and Trip delivery. Tim owns guest/live acceptance.
 
 ## A Little More Alive — Build 61 prepared, not published
 
