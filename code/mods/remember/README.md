@@ -56,8 +56,12 @@ across compaction and never becomes fresh source testimony. Recall excerpts/coun
 are compact, with whole-result omission and partial disclosure at the existing
 preturn boundary; full sources and notes stay available through explicit tools.
 
-Positive tool-using Dream, semantic reconciliation, richer Cortex/fact links and
-reflection, and Memory Map integration follow separately. This API/recall slice
-alone does not claim those behaviors. No reset/export is needed for these additive
-working-state tables. Future incompatible memory formats must declare their own
+Dream now maintains source-bound Cortex publications, reminder/document/fact
+links, structured fact profiles and explicit reconciliation relationships. Native
+search exposes document links, profiles and both directions of belief changes.
+Core/unfinished reads expose reminder links. Explicit forget removes affected
+publications/revisions and relationships while preserving unrelated records.
+See the Dream mod README for publication recovery and selection policy. Memory
+Map integration remains separate. No reset/export is needed for these additive
+working-state records. Future incompatible memory formats must declare their own
 export/reset boundary and must not silently delete general-user belongings.

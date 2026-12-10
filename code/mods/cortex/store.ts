@@ -63,12 +63,26 @@ export function readDocument(root: string, path: unknown, start: unknown = 1, co
   const excerpt = content.slice(begin, end), partial = end < content.length;
   return { path, revision: hash(content), start_line: start, start_column: column, end_line: nextLine - (excerpt.endsWith("\n") ? 1 : 0), total_lines: lines.length, content: excerpt, partial, ...(partial ? { next_line: nextLine, next_column: nextColumn } : {}), notice: NOTICE };
 }
+export function validatePublication(root:string,path:unknown,content:unknown){parts(path);text(content);new AccessPolicy(root).check(join(root,'data/cortex',...parts(path)),true);}
+export function fullDocument(root:string,path:unknown){const content=read(target(root,path,false));return {path,content,revision:hash(content)};}
+/** Validated exact paths and byte guards for source-dependent forget. No recursive deletion. */
+export function publicationForget(root:string,record:{path:string;base:string|null;content:string;before:string|null;revisions:{path:string;revision:string}[]}){
+ new AccessPolicy(root).check(join(root,'data/cortex',...parts(record.path)),true);new AccessPolicy(root).check(join(root,'data/cortex/.revisions'),true);
+ const base=home(root);if(!base){if(record.before===null&&record.base===null)return [];throw Error('Cortex publication missing; reconcile before forget.');}
+ const segments=parts(record.path);let parent=base;for(const segment of segments.slice(0,-1)){parent=join(parent,segment);directory(parent,false);}
+ const file=join(base,...segments),changes:{file:string;before:string|null;after:string|null}[]=[];
+ let current:string|null=null;try{current=read(file);}catch(e){if(!missing(e))throw e;}
+ if(current!==record.content&&current!==record.before)throw Error('Cortex changed outside Dream; reconcile current document before forget. No deletion committed.');
+ changes.push({file,before:current,after:record.base});
+ for(const revision of record.revisions){if(!/^\.revisions\/[a-f0-9-]{36}\.md$/.test(revision.path))throw Error('Invalid tracked Cortex revision path.');const folder=join(base,'.revisions');if(!existsSync(folder))continue;directory(folder,false);const path=join(base,revision.path);let content:string;try{content=read(path);}catch(e){if(missing(e))continue;throw e;}if(hash(content)!==revision.revision)throw Error('Cortex revision changed; reconcile before forget.');changes.push({file:path,before:content,after:null});}
+ return changes;
+}
 export function createDocument(root: string, path: unknown, content: unknown) {
   const value = text(content), file = target(root, path, true);
   writeFileSync(file, value, { flag: "wx", mode: 0o600 });
   return { path, revision: hash(value), created: true };
 }
-export function updateDocument(root: string, path: unknown, revision: unknown, oldText: unknown, newText: unknown, wholeDocument = false) {
+export function updateDocument(root: string, path: unknown, revision: unknown, oldText: unknown, newText: unknown, wholeDocument = false, historyId?: string) {
   if (typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision)) throw new Error("Supply the revision from a current read.");
   const old = text(oldText), replacement = text(newText);
   if (!old && !wholeDocument) throw new Error("old_text must be a nonempty exact unique passage.");
@@ -87,7 +101,8 @@ export function updateDocument(root: string, path: unknown, revision: unknown, o
     const revisions = join(home(root)!, ".revisions");
     directory(revisions, true);
     if (lstatSync(revisions).dev !== lstatSync(file).dev) throw new Error("Cortex revisions must be on the document filesystem.");
-    const previousPath = ".revisions/" + randomUUID() + ".md";
+    if(historyId!==undefined&&!/^[a-f0-9-]{36}$/.test(historyId))throw Error("Invalid internal revision identity.");
+    const previousPath = ".revisions/" + (historyId??randomUUID()) + ".md";
     const previous = join(revisions, previousPath.slice(".revisions/".length));
     // The lock coordinates Cortex writers, not arbitrary editors. Capture the
     // current inode before checking it; never overwrite a recreated destination.

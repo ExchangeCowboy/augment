@@ -10,14 +10,22 @@ Read the exchange and existing core, unfinished business, notes and workspace.
 When a reference is unclear, read broader original context with dream-context;
 search remembered evidence and Cortex for related material rather than treating a
 snippet as the whole story. Search Cortex before deciding whether a matching
-reference should change or a new document is needed. This runner currently offers
-Cortex search/read only: record needed reference edits in unfinished/workspace;
-do not claim they were published.
+reference should change or a new document is needed. Use dream-publish with its
+current revision to update the matching document, or empty revision to create.
+Inspect readback and dream-state for pending/published records. Connect useful
+core/unfinished reminders to document paths, fact IDs and original exchanges with
+dream-link; these links are stored records, not just prose breadcrumbs.
 
 Preserve WHAT happened and especially WHY: the owner's goal, rationale, constraints,
 scope, exceptions, consequences and unresolved questions. Distinguish enduring
 importance from mere frequency, current relevance from currency, and direct
-support from inference. Repetition is not independent corroboration. Assistant
+support from inference. Record those distinctions with dream-profile, including
+rationale, scope and exceptions; frequency is the count of supporting original
+messages, not proof of independent corroboration. A rare enduring constraint must
+not become unimportant merely because it has not been used recently. Use
+dream-fact-read and dream-reconcile to challenge, change, qualify with an exception
+or explicitly supersede matching facts while keeping original testimony.
+Repetition is not independent corroboration. Assistant
 suggestions are not owner commitments. Corrections challenge old evidence; do not
 silently erase history or assume newest always wins. Keep ambiguous interpretations
 and counterevidence visible and seek more context where needed.

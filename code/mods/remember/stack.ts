@@ -7,6 +7,7 @@ import type { Entry } from '../../app/types.ts';
 
 export const CORE_NOTICE = 'This file is maintained by your Augment. Please don’t edit it directly; tell your Augment what needs to change.';
 export type View = 'core' | 'unfinished';
+export type FactProfile={importance:number;relevance:number;currency:'current'|'stale'|'historical'|'unknown';support:'direct'|'inferred'|'disputed';rationale:string;scope:string;exceptions:string};
 export type NoteState = 'tentative' | 'remember' | 'correction' | 'decision' | 'commitment' | 'resolved';
 export type DreamWorkspace = {
   sources: string[]; interpretations: string[]; related: string[]; questions: string[];
@@ -65,7 +66,7 @@ export class MemoryStack {
     const value=this.get(db,'view',view,'');this.project(view,value.state);
     const sources:string[]=db.prepare('SELECT source FROM stack_sources WHERE scope=? AND kind=? AND id=? ORDER BY source').all(this.store.scope,'view',view).map(r=>String(r.source));
     const corrections=sources.flatMap(source=>db.prepare('SELECT r.id,r.target,r.source,m.content AS correction,r.reversed_by FROM relations r JOIN messages m ON m.scope=r.scope AND m.id=r.source WHERE r.scope=? AND r.target=?').all(this.store.scope,source));
-    return {revision:value.revision,content:value.state,sources,corrections};
+    const linked=this.get(db,'link',view,null);return {revision:value.revision,content:value.state,sources,corrections,links:linked.state};
   });}
   write(view:View,revision:number,content:string,sources:string[]){viewName(view);safeText(content);
     if(content.trim()&&!sources.length)throw Error('Maintained content requires original sources.');
@@ -83,6 +84,32 @@ export class MemoryStack {
     for(const field of ['sources','interpretations','related','questions','completed'] as const){if(!Array.isArray(state[field]))throw Error('Expected workspace lists.');for(const value of state[field])safeText(value);}
     safeText(state.next);
     return this.store.transaction(db=>{this.sources(db,reviewed);const saved=this.put(db,'workspace','dream',revision,state,state.sources);if(state.status==='complete')for(const source of reviewed){const old=this.get(db,'reviewed',source,false);if(!old.state)this.put(db,'reviewed',source,old.revision,true,[source]);}return saved;});
+  }
+  documents(){return this.records('document');}
+  links(){return this.records('link');}
+  private records(kind:string){return this.store.transaction(db=>db.prepare('SELECT id,payload,revision FROM stack_state WHERE scope=? AND kind=? ORDER BY id').all(this.store.scope,kind).map(row=>({id:String(row.id),revision:Number(row.revision),...JSON.parse(String(row.payload))})));}
+  document(path:string,revision:number,state:Record<string,unknown>,sources:string[]){return this.store.transaction(db=>this.put(db,'document',path,revision,state,sources));}
+  publishDocument(path:string,revision:number,state:Record<string,unknown>,sources:string[],publish:()=>void){return this.store.transaction(db=>{this.sources(db,sources);if(this.get(db,'document',path,null).revision!==revision)throw Error('Stale publication intent. Read current state.');publish();return this.put(db,'document',path,revision,state,sources);});}
+  link(view:View,documents:string[],facts:string[],sources:string[]){viewName(view);return this.store.transaction(db=>{
+    for(const path of documents)if(!db.prepare("SELECT 1 FROM stack_state WHERE scope=? AND kind='document' AND id=?").get(this.store.scope,path))throw Error('Linked document missing.');
+    for(const id of facts)if(!db.prepare('SELECT 1 FROM memory WHERE scope=? AND id=?').get(this.store.scope,id))throw Error('Linked fact missing.');
+    const related=[...sources,...db.prepare("SELECT source FROM stack_sources WHERE scope=? AND kind='view' AND id=?").all(this.store.scope,view).map(r=>String(r.source))];for(const path of documents)related.push(...db.prepare("SELECT source FROM stack_sources WHERE scope=? AND kind='document' AND id=?").all(this.store.scope,path).map(r=>String(r.source)));for(const id of facts)related.push(...db.prepare('SELECT source FROM memory_sources WHERE scope=? AND memory=?').all(this.store.scope,id).map(r=>String(r.source)));const bound=[...new Set(related)];const old=this.get(db,'link',view,null);return this.put(db,'link',view,old.revision,{view,documents,facts,sources:bound},bound);
+  });}
+  profile(id:string,revision:number,profile:FactProfile,sources:string[]){
+    for(const name of ['importance','relevance'] as const)if(typeof profile[name]!=='number'||!Number.isFinite(profile[name])||profile[name]<0||profile[name]>1)throw Error('Importance/relevance must be 0..1.');
+    if(!['current','stale','historical','unknown'].includes(profile.currency)||!['direct','inferred','disputed'].includes(profile.support))throw Error('Explicit currency/support required.');
+    for(const name of ['rationale','scope','exceptions'] as const)safeText(profile[name]);
+    return this.store.transaction(db=>{if(!db.prepare('SELECT 1 FROM memory WHERE scope=? AND id=?').get(this.store.scope,id))throw Error('Fact missing.');const evidence=db.prepare('SELECT source FROM memory_sources WHERE scope=? AND memory=?').all(this.store.scope,id).map(row=>String(row.source));return this.put(db,'fact',id,revision,{...profile,frequency:evidence.length},[...new Set([...evidence,...sources])]);});
+  }
+  fact(id:string){return this.store.transaction(db=>{const fact=db.prepare('SELECT * FROM memory WHERE scope=? AND id=?').get(this.store.scope,id);if(!fact)throw Error('Fact missing.');return {...fact,id:String(fact.id),text:String(fact.text),profile:this.get<FactProfile&{frequency:number}|null>(db,'fact',id,null),sources:db.prepare('SELECT source,quote FROM memory_sources WHERE scope=? AND memory=?').all(this.store.scope,id),relations:db.prepare('SELECT memory,target,kind,status FROM tidbit_relations WHERE scope=? AND (memory=? OR target=?)').all(this.store.scope,id,id)};});}
+  reconcile(target:string,replacement:string,kind:string,rationale:string,sources:string[]){
+    if(!['challenge','change','exception','supersedes','related'].includes(kind)||target===replacement||!rationale.trim())throw Error('Choose distinct facts, a relationship and rationale.');safeText(rationale);
+    return this.store.transaction(db=>{for(const id of [target,replacement])if(!db.prepare('SELECT 1 FROM memory WHERE scope=? AND id=?').get(this.store.scope,id))throw Error('Fact missing.');
+      const evidence=db.prepare('SELECT source FROM memory_sources WHERE scope=? AND memory IN (?,?)').all(this.store.scope,target,replacement).map(row=>String(row.source));const bound=[...new Set([...sources,...evidence])];this.sources(db,bound);
+      const id=digest([target,replacement,kind]),old=this.get(db,'reconciliation',id,null);
+      db.prepare('INSERT OR REPLACE INTO tidbit_relations VALUES(?,?,?,?,?)').run(this.store.scope,replacement,target,kind,rationale);
+      return this.put(db,'reconciliation',id,old.revision,{target,replacement,kind,rationale,sources:bound},bound);
+    });
   }
   workspace(){return this.store.transaction(db=>this.get(db,'workspace','dream',emptyWorkspace()));}
   checkpoint(revision:number,state:DreamWorkspace){

@@ -3,9 +3,11 @@
 Dream reviews whole user-led exchanges using source-aware memory operations through
 the configured HTTP or Codex provider. It maintains corememory.md, unfinished.md,
 searchable source-backed facts, reviewed/resolved notes and a persistent workspace.
-It can search/read Cortex; reference publication and richer belief reconciliation
-are not yet implemented in this runner. Needed Cortex changes remain explicitly
-unfinished, never reported as saved.
+Cortex search/read and source-bound publication use native Cortex APIs. Search
+before updating a matching document or creating one; publication requires current
+file revision (empty for creation). Core/unfinished link records connect documents,
+facts and original exchanges. dream-state exposes publications, links and pending
+intent; ordinary core/unfinished reads include their link record.
 
 `/dream` and `augment dream` run pending exchanges. An optional ID selects an
 original exchange's first message ID (m-N), not a retired extraction-batch ID.
@@ -30,8 +32,15 @@ is forwarded to providers and checked again before dispatch. No automatic networ
 replay. Raw evidence is untrusted; a receipt proves plumbing, not semantic quality.
 
 Explicit forget clears dependent core/unfinished/workspace/note revisions and
-facts. Cortex writes are deliberately unavailable until equivalent dependency
-tracking and forget cleanup cover active documents and their historical revisions.
+facts. Affected Cortex publications restore the pre-Dream baseline (or remove a
+Dream-created document), erase tracked native revision files and dependent link
+records. Unrelated tracked documents survive. Outside edits cause a refusal before
+source deletion; reconcile them explicitly rather than overwriting owner work.
+Publication persists desired content and a native revision identity before file
+effects, then validates sources under the database writer lock through native
+write/readback and final receipt. A denied/failed publication stays pending and
+can be resumed. This is recoverable per-document publication, not an OS-wide
+atomic transaction or a historical audit of untracked Cortex belongings.
 Optional identity proposals from the retired extraction runner are not generated;
 existing review/undo administration remains available without new identity scope.
 
@@ -41,8 +50,20 @@ perform an explicit owner-managed fresh installation/reset. The updater refuses
 legacy memory rather than silently erasing it. Old extraction receipts are kept
 as historical data, not resumed under the new action contract.
 
+Fact profiles distinguish enduring importance (0..1), current relevance (0..1),
+currency (current/stale/historical/unknown), support (direct/inferred/disputed),
+rationale, scope and exceptions. Frequency counts supporting messages at profile
+revision time, not retrieval/use frequency or independent corroboration. Native
+FTS selection applies importance/relevance/currency/support and explicit
+supersession before LIMIT; no non-use/time-decay penalty demotes enduring facts.
+Frequency is displayed separately and does not overwhelm importance. Re-profile
+when evidence changes. Model judgments and lexical matching are not quality proof.
+Reconciliation links existing immutable facts as challenge/change/exception/
+supersedes/related, with source-bound rationale and incoming/outgoing readback.
+Supersession changes selection priority without deleting original assertions.
+
 Focused offline checks:
-`node --test development/tests/dream.test.ts development/tests/dream-provider.test.ts development/tests/dream-mod.test.ts`
+`node --test development/tests/dream-connected.test.ts development/tests/dream.test.ts development/tests/dream-provider.test.ts`
 The provider fixtures run the native Dream loop against an actual loopback HTTP
 server and actual offline Codex app-server RPC child. They do not measure live
 model understanding, guest acceptance or release readiness.
