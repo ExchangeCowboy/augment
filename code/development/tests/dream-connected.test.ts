@@ -13,6 +13,31 @@ const call=(tool:string,args:any)=>({kind:'tool' as const,tool,arguments:args});
 const finish=()=>call('dream-finish',{reflection:'Native fixture publication read back; model quality not evaluated.',next:'',status:'complete'});
 async function fixture(fn:(t:Tools,s:RememberStore,stack:MemoryStack)=>Promise<void>){const root=await mkdtemp(join(tmpdir(),'dream-connected-'));try{await mkdir(join(root,'config'));await writeFile(join(root,'config/cortex.toml'),'enabled=true\nautomatic=true\n');await writeFile(join(root,'config/mods.toml'),'[mods]\nremember=true\ndream=true\ncortex=true\n');const t=new Tools({skills:new Skills(join(root,'skills'),join(root,'skills/.revisions')),cwd:root}),s=new RememberStore(root);await s.save('one',[{role:'user',content:'Winter apples need cold storage because heat spoils them; except hardy cultivars.'},{role:'assistant',content:'Keep the reason and exception.'}]);await fn(t,s,new MemoryStack(s));}finally{await rm(root,{recursive:true,force:true});}}
 const search=()=>call('dream-cortex',{action:'search',query:'winter apples',path:''});
+test('Dream explicitly rebases outside Cortex edits, rejects stale baselines, and forget preserves only source-free outside text',()=>fixture(async(t,s,stack)=>{
+ let step=0;await dreamMemory({tools:t,guidance:'fixture',maxBatches:1,provider:{async next(){if(step++===0)return search();if(step===2)return call('dream-publish',{path:'rebased.md',revision:'',content:'# Apples\nCold storage from original exchange.\n',sources:['m-1'],facts:[]});return {kind:'reply',message:'Continue after foreground edit.'};}}});
+ const old=readDocument(t.root,'rebased.md');const edit=await t.execute('cortex',{action:'update',path:'rebased.md',revision:old.revision,old_text:'# Apples',new_text:'# Apples\nOutside cultivar trial.'});assert.equal(edit.ok,true,edit.error);const outside=edit.data as {revision:string};
+ const p=s.preview('source','m-1');assert.throws(()=>s.forget('source','m-1',p.receipt),/changed outside Dream/);
+ step=0;await dreamMemory({tools:t,guidance:'fixture',maxBatches:1,provider:{async next(input){const last=step?JSON.parse(input.history.at(-1)!.content).result:null;switch(step++){
+ case 0:return search();
+ case 1:return call('dream-publish',{path:'rebased.md',revision:outside.revision,content:'# Apples\nOutside cultivar trial.\nUpdated source-backed cold storage.\n',sources:['m-1'],facts:[]});
+ case 2:assert.equal(last.ok,false);assert.match(last.error,/changed outside Dream/);return call('dream-rebase-read',{path:'rebased.md'});
+ case 3:assert.equal(last.ok,true,JSON.stringify(last));assert.match(last.data.current.content,/Outside cultivar trial/);assert.match(last.data.publication.content,/Cold storage/);return call('dream-rebase',{path:'rebased.md',revision:old.revision,baseline:'# Apples\nOutside cultivar trial.\n',rationale:'Remove original-exchange cold storage; retain independently authored cultivar trial.'});
+ case 4:assert.equal(last.ok,false);assert.match(last.error,/Stale Cortex revision/);return call('dream-rebase',{path:'rebased.md',revision:outside.revision,baseline:'# Apples\nOutside cultivar trial.\n',rationale:'Remove original-exchange cold storage; retain independently authored cultivar trial.'});
+ case 5:assert.equal(last.ok,true,JSON.stringify(last));return call('dream-publish',{path:'rebased.md',revision:outside.revision,content:'# Apples\nOutside cultivar trial.\nUpdated source-backed cold storage.\n',sources:['m-1'],facts:[]});
+ default:assert.equal(last.ok,true,JSON.stringify(last));return finish();
+ }}}});
+ const restarted=new MemoryStack(new RememberStore(t.root));assert.equal(restarted.documents()[0].sources[0],'m-1');assert.match(restarted.documents()[0].rebase.rationale,/Remove original/);
+ const preview=s.preview('source','m-1');s.forget('source','m-1',preview.receipt);assert.equal(readDocument(t.root,'rebased.md').content,'# Apples\nOutside cultivar trial.\n');assert.equal(restarted.documents().length,0);assert.equal((await readdir(join(t.root,'data/cortex/.revisions'))).length,0);
+}));
+test('Dream rebase respects explicitly disabled Cortex read and update actions',()=>fixture(async(t,s,stack)=>{
+ let step=0;await dreamMemory({tools:t,guidance:'fixture',maxBatches:1,provider:{async next(){if(step++===0)return search();if(step===2)return call('dream-publish',{path:'scope.md',revision:'',content:'Source-derived cold storage',sources:['m-1'],facts:[]});return {kind:'reply',message:'Pause.'};}}});
+ const revision=readDocument(t.root,'scope.md').revision;t.settings['cortex-read']=false;step=0;
+ await dreamMemory({tools:t,guidance:'fixture',maxBatches:1,provider:{async next(input){const last=step?JSON.parse(input.history.at(-1)!.content).result:null;switch(step++){
+ case 0:return call('dream-rebase-read',{path:'scope.md'});
+ case 1:assert.equal(last.ok,false);assert.match(last.error,/read.*disabled/);t.settings['cortex-read']=true;t.settings['cortex-update']=false;return call('dream-rebase',{path:'scope.md',revision,baseline:'',rationale:'No independent content survives forgetting.'});
+ default:assert.equal(last.ok,false);assert.match(last.error,/update.*disabled/);return {kind:'reply',message:'Configuration blocks reconciliation; leave waiting.'};
+ }}}});assert.equal(stack.documents()[0].base,null);
+}));
 test('forget can clear denied pending publication before any Cortex directory exists',()=>fixture(async(t,s,stack)=>{
  t.settings['cortex-create']=false;let step=0;await dreamMemory({tools:t,guidance:'fixture',maxBatches:1,provider:{async next(){if(step++===0)return search();if(step===2)return call('dream-publish',{path:'Folder/denied.md',revision:'',content:'# Denied\nWinter apples',sources:['m-1'],facts:[]});return {kind:'reply',message:'Creation denied; work remains pending.'};}}});assert.equal(stack.documents()[0].status,'pending');const p=s.preview('source','m-1');s.forget('source','m-1',p.receipt);assert.equal(stack.documents().length,0);assert.throws(()=>s.source('m-1'),/deleted/i);
 }));

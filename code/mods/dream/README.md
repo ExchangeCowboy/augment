@@ -36,6 +36,23 @@ facts. Affected Cortex publications restore the pre-Dream baseline (or remove a
 Dream-created document), erase tracked native revision files and dependent link
 records. Unrelated tracked documents survive. Outside edits cause a refusal before
 source deletion; reconcile them explicitly rather than overwriting owner work.
+
+For a foreground-edited publication, use `dream-rebase-read(path)` to read the
+complete current document, original evidence, previous publication and baseline.
+Then `dream-rebase(path, revision, baseline, rationale)` acknowledges that exact
+current revision without changing its bytes. Write `baseline` explicitly: retain
+only independent outside material that should survive forgetting **all** cited
+sources; remove source-derived statements and paraphrases, and explain what was
+kept/removed. Never copy an entire mixed document into the baseline. If independence
+is uncertain, leave Dream waiting rather than claim certainty. Code validates the
+current revision again under the database writer transaction, preserves source bindings
+and revision history, but does not certify this semantic judgment. Search and use
+`dream-publish` with the current file revision afterward. Rebase respects existing
+Cortex read/update action admission. Normal Cortex edits of a tracked publication
+register their native preimage identity before file effects, so later forget also
+clears those potentially source-dependent histories. No automatic ownership rebase
+or clean-baseline inference occurs; conflicting later edits still refuse forget.
+
 Publication persists desired content and a native revision identity before file
 effects, then validates sources under the database writer lock through native
 write/readback and final receipt. A denied/failed publication stays pending and

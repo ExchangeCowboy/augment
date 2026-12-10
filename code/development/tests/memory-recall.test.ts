@@ -62,6 +62,13 @@ test('native remember maintenance operations write source-bound views/notes and 
  const workspace=await tools.execute('remember',{action:'workspace'});assert.equal(workspace.ok,true);assert.equal((await tools.execute('remember',{action:'checkpoint',revision:0,workspace:{sources:[current],interpretations:['Fence protects saplings'],related:[],questions:[],completed:['Read rationale'],next:'Inspect boundary',status:'working'}})).ok,true);
  assert.equal(new MemoryStack(new RememberStore(root)).workspace().state.next,'Inspect boundary');
 }));
+test('preturn preserves resolved reviewed and pending note lifecycle and rationale',()=>fixture(async(root,tools,s)=>{
+ await s.save('notes',[{role:'user',content:'Orchard review evidence for three decisions.'}]);const stack=new MemoryStack(s);
+ const a=stack.note('m-1','decision','Hypothetical orchard decision'),b=stack.note('m-1','tentative','Reviewed orchard uncertainty'),c=stack.note('m-1','commitment','Pending orchard inspection');
+ stack.reviewNote(a.id,a.revision,'resolved','Rejected after source review: this was hypothetical',['m-1']);stack.reviewNote(b.id,b.revision,'reviewed','Source checked; uncertainty remains',['m-1']);
+ const snapshots=await tools.beforeTurnSnapshots('orchard');const data=snapshots.map(e=>JSON.parse(e.content)).find(e=>e.name==='memory_stack').data;
+ assert.deepEqual(data.working_notes.map((n:any)=>n.status),['resolved','reviewed','pending']);assert.match(data.working_notes[0].review,/Rejected after source review/);assert.match(data.working_notes[1].review,/uncertainty remains/);assert.equal(data.working_notes[2].source,'m-1');assert.doesNotMatch(data.notice,/Working notes are pending interpretations/);
+}));
 test('disabled Remember keeps normal Agent usable without stack evidence or capture',()=>fixture(async(root,tools)=>{
  const agent=new Agent({tools,personality:'Fixture',provider:{async next(input){assert.doesNotMatch(JSON.stringify(input.history),/memory_stack|working_notes/);return {kind:'reply',message:'Available without memory.'};}}});assert.equal(await agent.run('Remember a fence.'),'Available without memory.');assert.equal((await tools.execute('remember',{action:'notes'})).ok,false);
 },true));

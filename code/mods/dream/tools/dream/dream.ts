@@ -7,13 +7,15 @@ import {meteredProvider,type RunUsage} from '../../../../app/usage.ts';
 import {matches} from '../../../../app/tool-validation.ts';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
-import {publish} from './publication.ts';
+import {publish,readRebase,rebase} from './publication.ts';
 const text={type:'string'},revision={type:'integer',minimum:0},sources={type:'array',items:text};
 const object=(properties:Record<string,unknown>)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const workspace=object({sources,interpretations:sources,related:sources,questions:sources,completed:sources,next:text,status:{type:'string',enum:['working','waiting','complete']}});
 const candidate=object({text,subject:text,type:{type:'string',enum:['statement','inference']},qualifier:text,sources:{type:'array',items:object({id:text,quote:text})},relations:{type:'array',items:object({target:text,kind:{type:'string',enum:['related','change','disagreement','exception','supersedes']}})}});
 const profile=object({importance:{type:'number',minimum:0,maximum:1},relevance:{type:'number',minimum:0,maximum:1},currency:{type:'string',enum:['current','stale','historical','unknown']},support:{type:'string',enum:['direct','inferred','disputed']},rationale:text,scope:text,exceptions:text});
 export const DREAM_TOOLS:ToolSpec[]=[
+ {name:'dream-rebase-read',description:'Read complete current Cortex document, original source evidence, previous Dream publication/base and work order for explicit outside-edit reconciliation.',parameters:object({path:text})},
+ {name:'dream-rebase',description:'After dream-rebase-read, acknowledge the exact current revision without changing its bytes. Supply an explicitly reviewed source-free forget baseline preserving independent outside edits, not the entire mixed doc, and explain exclusions/uncertainty. Original source bindings/history remain. If unsure leave waiting. Then search and dream-publish using the current revision.',parameters:object({path:text,revision:text,baseline:text,rationale:text})},
  {name:'dream-publish',description:'After Cortex search, update matching doc using its current revision or create with empty revision. Code preserves source-linked intent, native revisions and readback. Supply original sources and linked fact IDs.',parameters:object({path:text,revision:text,content:text,sources,facts:sources})},
  {name:'dream-link',description:'Connect a core/unfinished reminder to existing Cortex publication records, facts and original sources.',parameters:object({view:{type:'string',enum:['core','unfinished']},documents:sources,facts:sources,sources})},
  {name:'dream-profile',description:'Maintain fact importance separately from current relevance, currency and support. Frequency is code-counted original evidence, never an importance proxy. Keep rationale/scope/exceptions.',parameters:object({id:text,revision,profile,sources})},
@@ -47,7 +49,7 @@ export async function dreamMemory(options:Options):Promise<string[]>{
   // Only source/memory operations are admitted. No shell, browser, identity or general host tools.
   // Cortex uses native admission; publication adds source-bound intent and readback.
   const cortex=tools.specs().find(t=>t.name==='cortex');
-  const specs=[...DREAM_TOOLS.filter(spec=>cortex||spec.name!=='dream-publish'),...(cortex?[{name:'dream-cortex',description:'Search Cortex before matching reference work; read existing documents by path. Use dream-publish after searching to update matching documents or create new ones.',parameters:object({action:{type:'string',enum:['search','read']},query:text,path:text})}]:[])];
+  const specs=[...DREAM_TOOLS.filter(spec=>cortex||!['dream-publish','dream-rebase-read','dream-rebase'].includes(spec.name)),...(cortex?[{name:'dream-cortex',description:'Search Cortex before matching reference work; read existing documents by path. Use dream-publish after searching to update matching documents or create new ones.',parameters:object({action:{type:'string',enum:['search','read']},query:text,path:text})}]:[])];
   let finished=false,searched=false;
   while(!finished){
    await admission();
@@ -67,6 +69,8 @@ export async function dreamMemory(options:Options):Promise<string[]>{
      await admission();for(const id of bound)store.source(id); // Forget invalidates in-flight source-bound work.
      let data:unknown;
      switch(response.tool){
+      case 'dream-rebase-read':data=readRebase(tools,stack,a.path);break;
+      case 'dream-rebase':data=rebase(tools,stack,a);break;
       case 'dream-publish':if(!searched)throw Error('Search Cortex before updating or creating a document.');data=await publish(tools,stack,a);break;
       case 'dream-link':data=stack.link(a.view,a.documents,a.facts,a.sources);break;
       case 'dream-profile':data=stack.profile(a.id,a.revision,a.profile,a.sources);break;

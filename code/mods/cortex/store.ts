@@ -1,3 +1,5 @@
+import {RememberStore} from '../remember/store.ts';
+import {MemoryStack} from '../remember/stack.ts';
 import {modDataDirectory} from "../../app/mod-data.ts";
 import { AccessPolicy } from "../../app/access.ts";
 import { existsSync, constants, lstatSync, mkdirSync, openSync, closeSync, readSync, writeFileSync, renameSync, linkSync, unlinkSync, opendirSync, fstatSync } from "node:fs";
@@ -97,12 +99,20 @@ export function updateDocument(root: string, path: unknown, revision: unknown, o
     const index = before.indexOf(old);
     if (wholeDocument ? before !== old : index < 0 || before.indexOf(old, index + 1) >= 0) throw new Error("old_text must match exactly once; no change saved.");
     const after = wholeDocument ? replacement : text(before.slice(0, index) + replacement + before.slice(index + old.length));
+    // Persist the normal editor's preimage identity before file effects. Dream
+    // publications already own this intent via their explicit historyId.
+    const nativeHistoryId=historyId??randomUUID();
+    if(!/^[a-f0-9-]{36}$/.test(nativeHistoryId))throw Error("Invalid internal revision identity.");
+    const previousPath=".revisions/"+nativeHistoryId+".md";
+    if(historyId===undefined&&existsSync(join(root,'memory/mainmemory.db'))){
+      const stack=new MemoryStack(new RememberStore(root)),record=stack.documents().find((doc:{path:string})=>doc.path===path);
+      if(record){const {revision,id,...state}=record;stack.document(String(path),revision,{...state,revisions:[...state.revisions,{path:previousPath,revision:hash(before)}]},state.sources);}
+    }
     writeFileSync(temp, after, { flag: "wx", mode: 0o600 });
     const revisions = join(home(root)!, ".revisions");
     directory(revisions, true);
     if (lstatSync(revisions).dev !== lstatSync(file).dev) throw new Error("Cortex revisions must be on the document filesystem.");
     if(historyId!==undefined&&!/^[a-f0-9-]{36}$/.test(historyId))throw Error("Invalid internal revision identity.");
-    const previousPath = ".revisions/" + (historyId??randomUUID()) + ".md";
     const previous = join(revisions, previousPath.slice(".revisions/".length));
     // The lock coordinates Cortex writers, not arbitrary editors. Capture the
     // current inode before checking it; never overwrite a recreated destination.
