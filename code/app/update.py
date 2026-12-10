@@ -350,6 +350,13 @@ def update(root, incoming):
             for item in entries:
                 name = item['path']
                 target = safe_target(stage, name)
+                if name == 'identity/augment.md' and target.exists():
+                    from identity_migration import migrate_identity
+                    before_identity = target.read_bytes()
+                    migrated = migrate_identity(before_identity, (incoming / name).read_bytes())
+                    if migrated != before_identity:
+                        target.write_bytes(migrated)
+                    continue
                 if name.startswith(PROTECTED) and target.exists():
                     if name not in guide_hashes or hashlib.sha256(target.read_bytes()).hexdigest() != guide_hashes[name]:
                         continue

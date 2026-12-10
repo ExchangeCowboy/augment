@@ -1,4 +1,5 @@
 import { configText } from "./config-text.ts";
+import {migrateIdentity} from './identity-migration.ts';
 import { parse } from "smol-toml";
 import { migrateCustomSkills } from "./custom-skills.ts";
 import { cp, mkdir, readdir, lstat, readFile, writeFile, rm } from "node:fs/promises";
@@ -18,6 +19,16 @@ export async function preserveInstallation(installed:string,stage:string):Promis
     catch(error) { if ((error as NodeJS.ErrnoException).code==="ENOENT") return false; throw error; }
   }
   if (!await exists(join(installed,"identity"))) return; // Explicit migration handles the older sibling-data layout.
+  const stagedIdentity=join(stage,'identity/augment.md');
+  async function identityBytes(root:string):Promise<Buffer|undefined>{
+    const dir=join(root,'identity'),file=join(dir,'augment.md');
+    if(await exists(dir)&&!(await lstat(dir)).isDirectory())throw Error('Unsafe identity directory; no migration performed.');
+    if(!await exists(file))return undefined;
+    if(!(await lstat(file)).isFile())throw Error('Unsafe identity file; no migration performed.');
+    return readFile(file);
+  }
+  const incomingIdentity=await identityBytes(stage),originalIdentity=await identityBytes(installed);
+  const refreshedIdentity=incomingIdentity&&originalIdentity?migrateIdentity(originalIdentity,incomingIdentity):undefined;
   if(await exists(join(stage,"mods","remember","mod.toml"))){for(const name of ['memory/memory.md','memory/today.db','memory/memory.db','memory/corememory.db','memory/memories.sqlite','memory/history'])if(await exists(join(installed,name)))throw Error('Legacy conversation memory detected; explicit owner-managed fresh installation required. Existing data unchanged.');}
   // Upgrade the known unedited onboarding default only. Any owner edit wins.
   const onboarding = join("skills", "personal-onboarding", "SKILL.md");
@@ -36,6 +47,9 @@ export async function preserveInstallation(installed:string,stage:string):Promis
     if (await exists(join(installed,name))) await cp(join(installed,name),join(stage,name),{recursive:true,force:true,verbatimSymlinks:true});
   }
   skillLearningDatabase(stage);
+  const currentIdentity=await identityBytes(installed),copiedIdentity=await identityBytes(stage);
+  if(originalIdentity ? !currentIdentity?.equals(originalIdentity)||!copiedIdentity?.equals(originalIdentity) : currentIdentity!==undefined)throw Error('Identity changed during preservation; retry without concurrent edits.');
+  if(refreshedIdentity&&!refreshedIdentity.equals(originalIdentity!))await writeFile(stagedIdentity,refreshedIdentity);
   if (refreshedOnboarding) await writeFile(join(stage, onboarding), refreshedOnboarding);
   for(const [name,content]of refreshedGuides)await writeFile(join(stage,name),content);
   if (await exists(join(installed,"config"))) {
@@ -97,4 +111,6 @@ export async function preserveInstallation(installed:string,stage:string):Promis
       await rm(guide);
     }
   }
+  const finalIdentity=await identityBytes(installed);
+  if(originalIdentity ? !finalIdentity?.equals(originalIdentity) : finalIdentity!==undefined)throw Error('Identity changed during preservation; retry without concurrent edits.');
 }
