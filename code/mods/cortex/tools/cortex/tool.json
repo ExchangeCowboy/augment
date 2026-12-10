@@ -5,7 +5,7 @@
   "entry": "cortex.ts",
   "defaults": {
     "enabled": true,
-    "automatic": false
+    "automatic": true
   },
   "parameters": {
     "type": "object",

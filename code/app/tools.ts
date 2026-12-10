@@ -79,8 +79,8 @@ export class Tools {
   enabled(name: string): boolean { return !["onboarding-tool","complete_onboarding"].includes(name) && this.settings[name] !== false && this.settings[legacyToolNames[name]] !== false && (this.mods?.allowsComponent("tools",name)??true) && this.registry.enabled(name); }
   toolConfig(name: string): Record<string, unknown> { return this.registry.settings(name); }
   /** Disposable owner-only mod evidence. Never used by the restricted peer runner. */
-  async beforeTurnSnapshots(query: string): Promise<Entry[]> {
-    return await this.mods?.beforeTurn(this, query) ?? [];
+  async beforeTurnSnapshots(query: string, context: readonly Entry[] = []): Promise<Entry[]> {
+      return await this.mods?.beforeTurn(this, query, context) ?? [];
   }
   /** Owner model evidence only: no dispatcher, worker, listener or persistent history. */
   async inboundSnapshot(): Promise<Entry | undefined> {

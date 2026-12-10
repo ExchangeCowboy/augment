@@ -2,7 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { constants, existsSync, lstatSync, openSync, closeSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { RememberStore, observed, type Source } from './store.ts';
+import { RememberStore, observed, digest, type Source } from './store.ts';
+import type { Entry } from '../../app/types.ts';
 
 export const CORE_NOTICE = 'This file is maintained by your Augment. Please don’t edit it directly; tell your Augment what needs to change.';
 export type View = 'core' | 'unfinished';
@@ -82,16 +83,44 @@ export class MemoryStack {
     safeText(state.next);if(!['working','waiting','complete'].includes(state.status))throw Error('Invalid workspace status.');
     return this.store.transaction(db=>this.put(db,'workspace','dream',revision,state,state.sources));
   }
-  note(source:string,state:NoteState,text:string){
+  note(source:string,state:NoteState,text:string,id:string=randomUUID()){
     safeText(text);if(!text.trim()||!noteStates.includes(state))throw Error('Expected meaningful note text and explicit note state.');
-    const id=randomUUID();return this.store.transaction(db=>({id,...this.put(db,'note',id,0,{source,state,text},[source])}));
+    return this.store.transaction(db=>{const old=this.get(db,'note',id,null);if(old.revision)return {id,...old};return {id,...this.put(db,'note',id,0,{source,state,text,review:'pending Dream reconciliation'},[source])};});
   }
-  notes(){return this.store.transaction(db=>db.prepare('SELECT id,payload,revision FROM stack_state WHERE scope=? AND kind=? ORDER BY rowid').all(this.store.scope,'note').map(row=>{
+  /** Capture clear conversational intent, not a belief extractor. Original text
+   * stays intact, including WHY/scope/exceptions. Nothing here crystallizes facts.
+   */
+  capture(history:readonly Entry[]){
+    for(const entry of history){
+      if(entry.role!=='user'||!entry.memoryId||entry.origin==='memory_review')continue;
+      const text=observed(entry).trim();let state:NoteState|undefined;
+      if(/^(?:please\s+)?remember\b/i.test(text)||/^I (?:want|need) you to remember\b/i.test(text))state='remember';
+      else if(/^(?:actually\b|correction\s*:|that(?:'s| is) (?:wrong|not true)\b|I (?:correct|retract)\b)/i.test(text))state='correction';
+      else if(!/\b(?:maybe|might|perhaps|what if|not decided|haven't decided)\b/i.test(text)){
+        if(/^(?:we(?:'ve| have)? decided\b|I(?:'ve| have)? decided\b|the decision is\b|let(?:'s| us) (?:use|keep|go with)\b)/i.test(text))state='decision';
+        else if(/^(?:I (?:will|commit to|promise to)\b|we (?:will|commit to)\b)/i.test(text))state='commitment';
+      }
+      if(!state)continue;
+      let source:Source;try{source=this.store.source(entry.memoryId);}catch(error){if(error instanceof Error&&/^Source (deleted|missing or inaccessible)\./.test(error.message))continue;throw error;}
+      this.note(source.id,state,source.content,digest(['intent',this.store.scope,source.id,state]));
+      // Exact owner references bind without inference. Ambiguous corrections are
+      // retained as pending notes; the model links affected evidence explicitly.
+      if(state==='correction')for(const target of new Set(text.match(/\bm-[1-9]\d*\b/g)??[])){
+        if(Number(target.slice(2))>=Number(source.id.slice(2)))continue;
+        try{this.store.source(target);}catch{continue;}
+        this.store.correct(target,source.id);
+      }
+    }
+  }
+  notes(sources?:readonly string[]){return this.store.transaction(db=>{
+   if(sources&&!sources.length)return [];
+   const filter=sources?' AND json_extract(payload,\'$.source\') IN ('+sources.map(()=>'?').join(',')+')':'';
+   return db.prepare('SELECT id,payload,revision FROM stack_state WHERE scope=? AND kind=?'+filter+' ORDER BY rowid').all(this.store.scope,'note',...(sources??[])).map(row=>{
     const value=JSON.parse(String(row.payload)) as {source:string;state:NoteState;text:string};
     const source=db.prepare('SELECT id,session,position,role,content,recorded_at FROM messages WHERE scope=? AND id=?').get(this.store.scope,value.source);
     const corrections=db.prepare('SELECT r.id,r.source,m.content,r.reversed_by FROM relations r JOIN messages m ON m.scope=r.scope AND m.id=r.source WHERE r.scope=? AND r.target=?').all(this.store.scope,value.source);
     return {id:String(row.id),revision:Number(row.revision),...value,evidence:source,corrections};
-  }));}
+  });});}
   /** Pending passes are whole user-led exchanges, never blind character fragments.
    * A caller may select fewer passes to fit its real provider context window.
    */

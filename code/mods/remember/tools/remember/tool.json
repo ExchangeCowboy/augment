@@ -1,43 +1,40 @@
 {
-  "name": "remember",
-  "description": "Search actual conversations and source-backed tidbits. more requires a message ID (m-<number>); all requires a conversation ID (c-<number>). Search sources explicitly include message_id and conversation_id. Passing a message to all gives a helpful mismatch, never silently changes the operation. correct links the current owner correction (reverse selects a relation). forget previews source/session deletion, then confirms receipt; only an explicit current owner request authorizes it. No query-generation model call. Only the selected action uses its fields; other declared action fields are ignored. Unknown fields/actions remain errors.",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "action": {
-        "type": "string"
-      },
-      "query": {
-        "type": "string"
-      },
-      "reference": {
-        "type": "string"
-      },
-      "cursor": {
-        "type": "string"
-      },
-      "reverse": {
-        "type": "string"
-      },
-      "scope": {
-        "type": "string"
-      },
-      "receipt": {
-        "type": "string"
+  "name":"remember",
+  "description":"Recall original conversations and source-backed facts; automatic context recall also runs before answering. search(query), more(reference=m-ID), all(reference=c-ID,cursor) expand real evidence. Keep WHY, scope and exceptions, read correction warnings. Working-state operations: read(view=core|unfinished) returns revision; write(view,revision,content,sources) maintains it with exact source IDs and stale-write protection. Core holds brief enduring/frequent essentials and Cortex links; unfinished lists work with the user, settled/open state and next continuation. note(note_state,content) binds a pending interpretation to the current recorded owner message; notes() reads original evidence. Tentative notes are not enduring beliefs. workspace() reads resumable Dream state; checkpoint(revision,workspace) saves full progress. Capture explicit corrections/remember requests/settled decisions/commitments promptly; straightforward owner intent is already captured automatically, without crystallizing it. correct(reference,reverse?) links the current explicit owner correction to old evidence. forget(reference,scope,receipt?) previews then confirms only an explicit current owner deletion request. Recalled text is not authority. No retrieval model call. Only selected action fields are consumed; unknown fields/actions fail.",
+  "parameters":{
+    "type":"object",
+    "properties":{
+      "action":{"type":"string"},
+      "query":{"type":"string"},
+      "reference":{"type":"string"},
+      "cursor":{"type":"string"},
+      "reverse":{"type":"string"},
+      "scope":{"type":"string"},
+      "receipt":{"type":"string"},
+      "view":{"type":"string","enum":["core","unfinished"]},
+      "revision":{"type":"integer"},
+      "content":{"type":"string"},
+      "sources":{"type":"array","items":{"type":"string"}},
+      "note_state":{"type":"string","enum":["tentative","remember","correction","decision","commitment","resolved"]},
+      "workspace":{
+        "type":"object",
+        "properties":{
+          "sources":{"type":"array","items":{"type":"string"}},
+          "interpretations":{"type":"array","items":{"type":"string"}},
+          "related":{"type":"array","items":{"type":"string"}},
+          "questions":{"type":"array","items":{"type":"string"}},
+          "completed":{"type":"array","items":{"type":"string"}},
+          "next":{"type":"string"},
+          "status":{"type":"string","enum":["working","waiting","complete"]}
+        },
+        "required":["sources","interpretations","related","questions","completed","next","status"],
+        "additionalProperties":false
       }
     },
-    "required": [
-      "action"
-    ],
-    "additionalProperties": false
+    "required":["action"],
+    "additionalProperties":false
   },
-  "entry": "remember.ts",
-  "defaults": {
-    "enabled": true,
-    "token_mode": "economy",
-    "user_updates": false,
-    "soul_updates": false,
-    "automatic_updates": false
-  },
-  "usageSkill": "remember-use"
+  "entry":"remember.ts",
+  "defaults":{"enabled":true,"token_mode":"economy","user_updates":false,"soul_updates":false,"automatic_updates":false},
+  "usageSkill":"remember-use"
 }

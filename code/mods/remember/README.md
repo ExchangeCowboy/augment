@@ -35,7 +35,29 @@ or new authority. Disabled Remember does not open the stack. The existing mod
 preturn context-size boundary still applies and failures report unavailability,
 not absence.
 
-This is the working-state dependency slice. Model-facing maintenance operations,
-automatic contextual retrieval, positive tool-using Dream, semantic reconciliation,
-Cortex linking/reflection and Memory Map integration follow separately; this API
-alone does not claim those behaviors.
+The native Remember tool now exposes `read`/`write` (core or unfinished),
+`note`/`notes`, and `workspace`/`checkpoint`, with explicit revisions and original
+source IDs. A foreground note binds to the harness's current recorded owner input,
+not a model-supplied owner identity. Straightforward anchored remember requests,
+corrections, settled decisions and commitments are immediately captured as pending
+working notes; ambiguous language remains for model interpretation. Original
+WHAT/WHY/scope/exceptions remain intact and casual/quoted/hypothetical discussion
+is not automatically promoted. Exact referenced corrections follow old sources;
+ambiguous targets require explicit model linking with the existing correct action.
+
+Automatic recall now uses separate latest-message, recent-conversation and early
+project-anchor lexical cues, without a query-generation model call. It reuses
+canonical source/fact FTS and attaches relevant working notes before any tool
+choice. Cortex uses the same contextual cues and existing document search.
+New default Cortex settings enable automatic reference; an existing saved false
+choice remains respected, as do disabled mods/tools. Tool/action/peer snapshot
+payloads are excluded as retrieval cues. Retrieved evidence remains disposable
+across compaction and never becomes fresh source testimony. Recall excerpts/counts
+are compact, with whole-result omission and partial disclosure at the existing
+preturn boundary; full sources and notes stay available through explicit tools.
+
+Positive tool-using Dream, semantic reconciliation, richer Cortex/fact links and
+reflection, and Memory Map integration follow separately. This API/recall slice
+alone does not claim those behaviors. No reset/export is needed for these additive
+working-state tables. Future incompatible memory formats must declare their own
+export/reset boundary and must not silently delete general-user belongings.

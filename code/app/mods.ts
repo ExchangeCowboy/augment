@@ -16,7 +16,7 @@ const WIDGET_ID=/^[a-z][a-z0-9-]{0,62}$/;
 const MAX_PACKAGES=128,MAX_MANIFEST=64_000,MAX_WIDGETS=32;
 type Manifest={Id:string;FriendlyName:string;FriendlyDescription:string;AugmentVersion:"1.0";Version?:string;Skills:boolean;Tools:boolean;Widgets:boolean;Availability?:{File:string;Path:string[];Equals:boolean}};
 type Package={id:string;folder:string;manifest?:Manifest;error?:string;widgets:ModWidget[];running:boolean};
-type LifecycleModule={automaticSkills?:(tools:Tools)=>string[];extensions?:Record<string,(...args:any[])=>any>;sessionPersistence?:(tools:Tools)=>Promise<import("./session-persistence.ts").SessionPersistence|undefined>;onBeforeTurn?:(tools:Tools,query:string)=>Entry|undefined|Promise<Entry|undefined>;onLaunch?:(tools:Tools)=>void|Promise<void>;onNewSession?:(tools:Tools)=>void|Promise<void>};
+type LifecycleModule={automaticSkills?:(tools:Tools)=>string[];extensions?:Record<string,(...args:any[])=>any>;sessionPersistence?:(tools:Tools)=>Promise<import("./session-persistence.ts").SessionPersistence|undefined>;onBeforeTurn?:(tools:Tools,query:string,context:readonly Entry[])=>Entry|undefined|Promise<Entry|undefined>;onLaunch?:(tools:Tools)=>void|Promise<void>;onNewSession?:(tools:Tools)=>void|Promise<void>};
 export type ModWidget={id:string;packageId:string;title:string;text:string};
 export type ModStatus={id:string;friendlyName:string;friendlyDescription:string;augmentVersion:string|null;version:string|null;components:{skills:boolean;tools:boolean;widgets:boolean};desired:boolean;running:boolean;pendingRestart:boolean;error:string|null};
 function object(value:unknown):value is Record<string,unknown>{return !!value&&typeof value==="object"&&!Array.isArray(value);}
@@ -157,12 +157,12 @@ export class ModRegistry{
   }
   Object.assign(choices,changes);this.writeChoices(choices);return this.statuses();
  }
- async beforeTurn(tools:Tools,query:string):Promise<Entry[]>{
+ async beforeTurn(tools:Tools,query:string,context:readonly Entry[]=[]):Promise<Entry[]>{
   const entries:Entry[]=[];
   for(const item of this.packages.filter(item=>item.running)){
    const module=await this.module(item);const hook=module?.onBeforeTurn;
    if(hook===undefined)continue;if(typeof hook!=="function")throw Error(`Mod ${item.id} has an invalid onBeforeTurn hook.`);
-   const entry=await hook(tools,query);
+   const entry=await hook(tools,query,context);
    if(entry!==undefined){if(entry.role!=="tool"||typeof entry.content!=="string"||entry.content.length>16000)throw Error(`Mod ${item.id} returned invalid preturn evidence.`);entries.push(entry);}
   }
   return entries;
