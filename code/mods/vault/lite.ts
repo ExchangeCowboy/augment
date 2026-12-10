@@ -26,7 +26,7 @@ export async function executeLite(tools:Tools,name:string,args:Arguments,display
  const fail=(code:string,message:string,outcome='not_applied'):ToolResult=>({ok:false,data:{code,outcome},error:message+' '+(outcome==='not_applied'?'This call made no change.':'Effects are uncertain; inspect state and do not replay.')});
  let vault:Vault|undefined,mutationStarted=false;
  try{
-  if(name==='vault-add'&&!tools.privateInteraction)return fail('PRIVATE_ENTRY_UNAVAILABLE','Use an interactive owner terminal for private entry; never put credentials in chat.');
+  if(name==='vault-add'&&!tools.privateInteraction)return fail('PRIVATE_ENTRY_UNAVAILABLE','Use the native WebUI or an interactive owner terminal for private entry; never put credentials in chat.');
   vault=new Vault(tools.root);
   if(name==='vault-find'){
    const entries=vault.list().filter(e=>(args.query===undefined||[e.title,e.target,e.username].some(v=>v.toLowerCase().includes((args.query as string).toLowerCase())))&&(args.friendlyname===undefined||e.title===args.friendlyname)&&(args.target===undefined||e.target===args.target)&&(args.username===undefined||e.username===args.username));
@@ -35,7 +35,8 @@ export async function executeLite(tools:Tools,name:string,args:Arguments,display
   }
   if(name==='vault-add'){
    const {privateForm}=await import('./private-form.ts');
-   const title=args.friendlyname as string,value=await tools.privateInteraction!(signal=>privateForm(title,target!,signal));
+   const title=args.friendlyname as string,value=await tools.privateInteraction!(signal=>privateForm(title,target!,signal),{kind:'credentials',title,target:target!});
+   if(tools.turnSignal?.aborted)return fail('CANCELLED','Private entry cancelled; nothing saved.');
    if(!value)return fail('CANCELLED','Private entry cancelled; nothing saved.');
    mutationStarted=true;
    const saved=vault.save({...value,title,target:target!}),entry=vault.get(saved.id);

@@ -1,7 +1,7 @@
 export type VaultReason='INVALID_ARGUMENTS'|'PRIVATE_ENTRY_UNAVAILABLE'|'CANCELLED'|'SSH_CAPABILITY_DISABLED'|'REMOTE_MANAGEMENT_NOT_AUTHORIZED';
 const messages:Record<VaultReason,string>={
  INVALID_ARGUMENTS:'Invalid vault arguments. Correct the named field using the advertised syntax; never put credentials in arguments or chat.',
- PRIVATE_ENTRY_UNAVAILABLE:'Private entry requires a supported interactive owner terminal with a usable controlling terminal. WebUI entry is unavailable; never put credentials in chat.',
+ PRIVATE_ENTRY_UNAVAILABLE:'Private entry requires the native WebUI or a supported interactive owner terminal with a usable controlling terminal; never put credentials in chat.',
  SSH_CAPABILITY_DISABLED:'SSH requires the run-command mod/tool, which is disabled. Ask the owner to enable it through supported configuration only if SSH execution is wanted. No SSH connection, authentication, private stdin submission or command began; nothing was applied. Do not re-add credentials or reset host pins to repair this capability setting.',
  CANCELLED:'Private password entry cancelled; nothing saved.',
  REMOTE_MANAGEMENT_NOT_AUTHORIZED:'The authenticated receiving agent does not authorize this remote-management operation. Ask its owner to review the existing management policy; do not change permissions or retry automatically.',

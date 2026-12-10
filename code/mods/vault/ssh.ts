@@ -91,14 +91,15 @@ export async function sshReset(tools:Tools,vault:Vault,id:string,revision:number
   const current=()=>vault.revision(id)===revision&&vault.sshPin(t.endpoint)===oldKey;
   if(!current())return {status:'reset_stale',note:'Credential or pin changed; nothing deleted. Inspect a fresh mismatch.'};
   if(await probe(host,t.port,t.username)!==newKey)return {status:'reset_stale',note:'Presented key changed; nothing deleted. Inspect a fresh mismatch.'};
-  if(!tools.privateInteraction)return {status:'owner_confirmation_required',note:'Reset requires the interactive owner terminal; tool arguments or peer prose cannot approve it.'};
+  if(!tools.privateInteraction)return {status:'owner_confirmation_required',note:'Reset requires the native WebUI or interactive owner terminal; tool arguments or peer prose cannot approve it.'};
   const shared=vault.list().filter(e=>{try{return e.id!==id&&sshTarget(e.target,e.username).endpoint===t.endpoint;}catch{return false;}}).length;
   const {confirmSSHReset}=await import('./private-form.ts');
   let approvalSignal:AbortSignal|undefined;
-  const approved=await tools.privateInteraction(signal=>{approvalSignal=signal;return confirmSSHReset('Host '+t.host+':'+t.port+' · entry '+id+' revision '+revision+' · old '+oldKey+' · new '+newKey+'. Deletes this credential only and the shared host/port pin. '+shared+' other entries at this endpoint remain; their next SSH use accepts the then-presented key. Cancel preserves everything.',signal);});
+  const details='Host '+t.host+':'+t.port+' · entry '+id+' revision '+revision+' · old '+oldKey+' · new '+newKey+'. Deletes this credential only and the shared host/port pin. '+shared+' other entries at this endpoint remain; their next SSH use accepts the then-presented key. Cancel preserves everything.';
+  const approved=await tools.privateInteraction(signal=>{approvalSignal=signal;return confirmSSHReset(details,signal);},{kind:'confirmation',title:'Reset changed SSH host',target:details});
   if(!approved)return {status:'reset_cancelled',note:'Nothing deleted.'};
   if(!current()||await probe(host,t.port,t.username)!==newKey)return {status:'reset_stale',note:'Credential, pin or presented key changed during approval; nothing deleted.'};
-  if(approvalSignal?.aborted)return {status:'reset_cancelled',note:'Nothing deleted.'};
+  if(approvalSignal?.aborted||tools.turnSignal?.aborted)return {status:'reset_cancelled',note:'Nothing deleted.'};
   const removed=vault.resetSSH(id,revision,t.endpoint,oldKey);
   return {status:'reset_completed',...removed,host:t.host,port:t.port,old_fingerprint:oldKey,new_fingerprint:newKey,shared_entries_preserved:shared,note:'Credential and exact host/port pin removed. Add a new login through the private password form. Other entries were not deleted; this endpoint now has no pin.'};
  });

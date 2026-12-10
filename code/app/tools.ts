@@ -14,6 +14,7 @@ import { DiagnosticTrace, diagnosticLabel, safeDiagnosticError, type Diagnostics
 
 import { legacyToolNames } from "./tool-aliases.ts";
 import {bootstrapDescription} from "./tool-usage.ts";
+export type PrivatePrompt={kind:'credentials';title:string;target:string}|{kind:'confirmation';title:string;target:string};
 export class Tools {
   skills: Skills;
   cwd: string;
@@ -41,8 +42,8 @@ export class Tools {
   backupDisplay?:{notice:(message:string)=>void;docked:()=>boolean};
   processEvent?:(event:Extract<import('./types.ts').Event,{type:'process_status'}>)=>void;
   reviewCapture?:(history:Entry[])=>Promise<void>;
-  /** Installed only by interactive owner terminal. No model-visible secret arguments/results. */
-  privateInteraction?: <T>(work:(signal?:AbortSignal)=>Promise<T>)=>Promise<T>;
+  /** Installed by the calling owner interface. No model-visible secret arguments/results. */
+  privateInteraction?: <T>(work:(signal?:AbortSignal)=>Promise<T>,prompt?:PrivatePrompt)=>Promise<T>;
   turnSignal?:AbortSignal;
   turnActive=false;
   frontendTurnBoundary=false;

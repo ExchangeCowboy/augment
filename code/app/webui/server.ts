@@ -34,17 +34,18 @@ import {ModRegistry} from '../mods.ts';
 import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
 import {conversationUsage,type RunUsage} from '../usage.ts';
 import {processJobs} from '../managed-process.ts';
+import {privateEntry} from './private-entry.ts';
 
 export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BODY=65536, MAX_SESSIONS=256, MAX_ACTIVE=4;
 type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;stateRevision?:number;ownerRequired?:boolean;recorded?:boolean;messageTimes?:MessageTime[];deleting?:boolean};
-type Live={controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];runs?:RunUsage[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
+type Live={privateEntry:ReturnType<typeof privateEntry>;controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];runs?:RunUsage[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
 export type WebUIOptions={root:string;dataRoot:string;config:Config;modelOverride?:string;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
 export type WebUI={url:string;passwordFile:string;drain:()=>Promise<void>;close:()=>Promise<void>};
 class HttpError extends Error { status:number;constructor(status:number,message:string){super(message);this.status=status;} }
 function fail(status:number,message:string):never{throw new HttpError(status,message);}
-const isInterrupt=(req:IncomingMessage)=>req.method==='POST'&&/^\/api\/sessions\/web-[0-9a-f-]+\/interrupt$/.test(req.url??'');
+const isInterrupt=(req:IncomingMessage)=>req.method==='POST'&&/^\/api\/sessions\/web-[0-9a-f-]+\/(interrupt|private-entry)$/.test(req.url??'');
 
 /** Native private-interface single-owner browser surface, separate from A2A. */
 export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
@@ -106,7 +107,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const persist=(m:Metadata)=>{const bytes=JSON.stringify(m),target=join(directory,m.id+'.json');const previous=writes.get(m.id)??Promise.resolve();const next=previous.catch(()=>{}).then(async()=>{await writeFile(target+'.tmp',bytes,{mode:0o600});await rename(target+'.tmp',target);});writes.set(m.id,next);void next.finally(()=>{if(writes.get(m.id)===next)writes.delete(m.id);}).catch(()=>{});return next;};
  const assets=new Map<string,[string,string]>([
   ['/',['index.html','text/html; charset=utf-8']],['/mem-map/',['memory-map.html','text/html; charset=utf-8']],['/assets/memory-map.js',['memory-map.js','text/javascript; charset=utf-8']],['/admin',['admin.html','text/html; charset=utf-8']],
-  ['/assets/ui.css',['ui.css','text/css; charset=utf-8']],['/assets/ui.js',['ui.js','text/javascript; charset=utf-8']],
+  ['/assets/private-entry.js',['private-entry.js','text/javascript; charset=utf-8']],['/assets/ui.css',['ui.css','text/css; charset=utf-8']],['/assets/ui.js',['ui.js','text/javascript; charset=utf-8']],
   ['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
   ['/assets/logo.png',['logo.png','image/png']],
@@ -146,7 +147,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   const skillChanges=receipts(dataRoot,m.id);
   for(const receipt of skillChanges)saveSkillActivity(m.id,receipt);
   const managed=processJobs(dataRoot,m.id).map(job=>({id:'process:'+job.id,name:'Run Command job '+job.id,input:'',output:job.state+': '+(job.error??job.progress??'')+(job.result?'\n'+job.result.stdout+'\n'+job.result.stderr:''),status:['queued','running'].includes(job.state)?'requested':job.state==='succeeded'?'completed':'failed'}));
-  return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry requires terminal chat. Browser vault entry is unavailable; do not enter secrets in chat.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
+  return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry was unavailable. Use the native private form, never chat, to enter credentials. No private entry is automatically replayed.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
  async function run(m:Metadata,message:string,live:Live):Promise<void> {
   let successful=false;
@@ -162,6 +163,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    const onboarding=(await loadConfig(join(dataRoot,'config','augment.toml'))).onboarding;
    const tools=new Tools({skills:new Skills(join(dataRoot,'skills'),join(dataRoot,'skills','.revisions')),cwd:join(dataRoot,'workspace'),settings:config.tools,search:config.search,webRead:config.web_read,firstRun:onboarding?.first_run,mods});
    tools.frontendTurnBoundary=true;turnTools=tools;tools.sessionId=m.id;sessions.adapter=await tools.sessionPersistence();
+   tools.privateInteraction=async(_work,prompt)=>{check();if(!prompt)throw Error('Unsupported private prompt');return live.privateEntry.ask(prompt);};
    const originalExecute=tools.execute.bind(tools);
    tools.execute=async(name,args)=>{check();const call={role:'assistant' as const,content:JSON.stringify({kind:'tool',tool:name,arguments:args})};const prior=activityStore.get(m.id),row=projectActivity([call])[0];row.id=randomUUID();activityStore.save(m.id,[...prior,row]);try{const result=await originalExecute(name,args);if(!result.ok&&result.error?.startsWith('Private entry requires'))m.ownerRequired=true;const evidence=projectActivity([call,{role:'tool',content:JSON.stringify({name,...result})}])[0];activityStore.save(m.id,activityStore.get(m.id).map(r=>r.id===row.id?{...evidence,id:row.id}:r));return result;}catch(error){activityStore.save(m.id,activityStore.get(m.id).map(r=>r.id===row.id?{...row,status:'failed',output:'Operation failed. Inspect state before retrying.'}:r));throw error;}};
    const personality=()=>loadPersonality(join(dataRoot,'identity'));
@@ -369,7 +371,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      send(res,201,m);return;
     }
    }
-   const match=/^\/api\/sessions\/([^/]+)(?:\/(turn|interrupt|rename|draft|metadata|uploads|media)(?:\/([0-9a-f-]+)(\?download=1)?)?)?$/.exec(path);
+   const match=/^\/api\/sessions\/([^/]+)(?:\/(turn|interrupt|private-entry|rename|draft|metadata|uploads|media)(?:\/([0-9a-f-]+)(\?download=1)?)?)?$/.exec(path);
    if(!match||!ID.test(match[1])||!metadata.has(match[1]))fail(404,'Not found');
    const m=metadata.get(match![1])!;
    if(match[3]&&match[2]!=='media')fail(404,'Not found');
@@ -381,7 +383,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     await previous;
     if(!metadata.has(m.id))fail(404,'Not found');
     if(m.deleting)fail(409,'Conversation deletion is pending; restart to finish cleanup');
-    if(closing||draining)fail(503,'Service is draining current work');
+    if(closing||draining&&!isInterrupt(req))fail(503,'Service is draining current work');
    }
    if(match[2]==='media'&&match[3]&&req.method==='GET'){const item=await media.get(m.id,match[3]);res.writeHead(200,{...headers,'Content-Type':item.mime,'Content-Length':item.bytes.length,'Content-Disposition':`${match[4]||!item.mime.startsWith('image/')?'attachment':'inline'}; filename="${item.name.replace(/[^a-zA-Z0-9._ -]/g,'_')}"`});res.end(item.bytes);return;}
    if(match[2]==='uploads'&&req.method==='POST'&&!match[3]){
@@ -394,9 +396,15 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    if(match[2]==='media'&&match[3]&&req.method==='DELETE'){await body(req);const history=await loadHistory(m.id);if(history.some(e=>e.images?.some(i=>i.id===match[3]))||history.some(e=>e.files?.some(f=>f.id===match[3]))||m.draftImages?.includes(match[3]))fail(409,'Media is still referenced');await media.get(m.id,match[3]);await media.remove(m.id,match[3]);send(res,200,{ok:true});return;}
    if(!match[2]&&req.method==='DELETE'){const value=await body(req);if(Object.keys(value).sort().join(',')!=='confirm,draftRevision,revision'||value.confirm!==m.id||value.revision!==(m.revision??0)||value.draftRevision!==(m.draftRevision??0))fail(409,'Confirm exact conversation and current revisions');if(active.has(m.id))fail(409,'Stop and wait for current work before deleting');if(m.recorded&&!sessions.adapter)fail(409,'Reenable Remember and Apply before deleting a recorded conversation, so its native memory is disposed too. Nothing was deleted.');if(sessions.adapter&&!sessions.adapter.remove)fail(409,'Native conversation store does not support deletion; no data was removed');m.deleting=true;await persist(m);await dispose(m);send(res,200,{deleted:m.id});return;}
    if(!match![2]&&req.method==='GET'){send(res,200,await details(m));return;}
+   if(match[2]==='private-entry'&&req.method==='GET'){send(res,200,{prompt:active.get(m.id)?.privateEntry.view()??null});return;}
    if(match![2]==='draft'&&req.method==='GET'){send(res,200,{revision:m.draftRevision??0,text:m.draft??'',images:await media.infos(m.id,m.draftImages??[])});return;}
    if(req.method==='POST'&&match![2]){
     const value=await body(req);
+    if(match[2]==='private-entry'){
+     const status=active.get(m.id)?.privateEntry.answer(value)??409;
+     if(status!==200)fail(status,'Private prompt changed or input is invalid. Nothing was accepted.');
+     send(res,200,{accepted:true});return;
+    }
     if(match![2]==='draft'){
      if(Object.keys(value).some(k=>!['revision','text','images'].includes(k))||!Number.isSafeInteger(value.revision)||typeof value.text!=='string'||value.text.length>16000)fail(400,'Invalid draft');
      const images=await media.infos(m.id,value.images??[]);
@@ -437,7 +445,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and use Save changes before sending work.');
     if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
     let turnLease:string;try{turnLease=gate!.enterOwner('web-turn:'+m.id);}catch{fail(409,'Inbound work is active or uncertain. Wait for it to finish or reconcile before sending; no turn was accepted.');}
-    const live:Live={controller:new AbortController(),promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[],lease:turnLease};active.set(m.id,live);m.busy=true;m.error=null;m.ownerRequired=false;m.stateRevision=(m.stateRevision??0)+1;
+    const controller=new AbortController();
+    const live:Live={privateEntry:privateEntry(controller.signal),controller,promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[],lease:turnLease};active.set(m.id,live);m.busy=true;m.error=null;m.ownerRequired=false;m.stateRevision=(m.stateRevision??0)+1;
     let admitted!:()=>void,rejected!:(error:unknown)=>void;
     const admission=new Promise<void>((resolve,reject)=>{admitted=resolve;rejected=reject;});
     live.promise=(async()=>{

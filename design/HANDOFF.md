@@ -1,5 +1,35 @@
 # Current handoff
 
+## Native WebUI vault private entry — release candidate
+
+Vault uses the existing per-turn `privateInteraction` channel of the calling
+interface. Native WebUI conversations now open their own ephemeral private
+credentials/reset modal; terminal conversations retain the existing controlling-
+terminal form, suspension, masking and restoration. No mode detector, owner
+switch, model choice or additional vault capability is introduced.
+
+The browser channel retains native authentication/Host/Origin/body bounds and
+uses conversation-bound, single-use prompt IDs. Passwords never enter provider
+input, transcripts, activity or diagnostics. Cancel/Escape, Stop and shutdown
+settle pending requests without saving; drained work can still receive its
+private answer/cancellation. Reload reopens pending prompts with empty fields,
+not a replayed answer. Usernames remain existing vault metadata.
+
+Focused native HTTP, private-modal DOM and existing conversation-presence checks
+pass, as do selected current combined-vault validation/capability/private-stdin
+checks. An unnumbered extracted stock package passed actual Chromium mobile
+private save/readback, reload, Escape/Stop and privacy checks. The same extraction
+passed the existing real controlling-PTY save/SSH/changed-key reset/re-enrollment/
+cancellation flow (25 checks, 26 offline provider calls). No live-model or guest
+tests were performed. Typechecking retains only the four documented pre-existing
+`vault-owner-trial.test.ts` AddressInfo/null errors; retired legacy
+`vault-diagnostics.test.ts` cases fail identically against the unchanged generated
+baseline and the candidate because their old tool interfaces are retired.
+
+Technical package notes deliberately leave the human-readable release title
+pending. Publication, public pointer and LAN/guest delivery remain with the
+coordinator; do not change frozen runtime inputs after numbered allocation.
+
 ## Foreground feedback and recurrence diagnostics — source candidate
 
 Foreground busy state no longer waits behind effects/filter/history refreshes, and native accepted-admission feedback is immediate. Stale polling responses cannot erase a newer admission. Focused DOM timing/race regressions reproduce the old failures and pass after repair; no owner action is optimistically reported or replayed.

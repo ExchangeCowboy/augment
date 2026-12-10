@@ -1,6 +1,6 @@
 {
   "name": "vault-add",
-  "description": "Store an SSH or local-process login via the private terminal username/password form. SSH: {\"type\":\"ssh\",\"friendlyname\":\"Fixture\",\"host\":\"fixture.invalid\",\"port\":22}. Local stdin: {\"type\":\"local\",\"friendlyname\":\"Local sudo\"}, target process://local. SSH requires host and port; local forbids them. Never supply username, password, id or revision.",
+  "description": "Store an SSH or local-process login via the private terminal or native WebUI username/password form. SSH: {\"type\":\"ssh\",\"friendlyname\":\"Fixture\",\"host\":\"fixture.invalid\",\"port\":22}. Local stdin: {\"type\":\"local\",\"friendlyname\":\"Local sudo\"}, target process://local. SSH requires host and port; local forbids them. Never supply username, password, id or revision.",
   "parameters": {
     "type": "object",
     "additionalProperties": false,

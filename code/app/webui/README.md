@@ -282,9 +282,19 @@ projection and credential-pattern scrubbing. Private vault/login payloads are
 omitted; protected process-input consumers retain their native redaction. This
 is not hidden reasoning or an arbitrary tool/config dump, and scrubbing is not a
 universal detector of unknown sensitive text. Incomplete tool completion after a
-process stop is labeled unconfirmed, never invented. Explicit terminal-only
-private-entry failures produce a durable waiting-owner action, not a browser
-vault form or a permanently working indicator.
+process stop is labeled unconfirmed, never invented.
+
+Vault private entry uses the calling interface's existing private-interaction
+channel: native terminal forms remain unchanged, while WebUI turns display a
+private modal in their owning conversation. The separate authenticated,
+same-origin `/api/sessions/:id/private-entry` channel carries only ephemeral
+prompts and direct owner answers, never chat messages, activity or model input.
+Prompt IDs are single-use and turn-bound; wrong-conversation/stale answers fail.
+Escape/Cancel saves nothing. Stop/shutdown clears the pending request; reload
+can reopen an unfinished prompt with empty fields, never replay an answer.
+Runtime drains still permit answers/cancellation for already admitted work.
+Passwords are masked and fields are cleared on submission, closure or lost
+connection; no browser storage is used. Usernames remain existing vault metadata.
 
 Normal configured `daemon` and commissioned `serve` services include the WebUI,
 unless `webui=false`; terminal chat never creates another listener.

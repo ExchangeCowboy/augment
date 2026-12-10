@@ -1,6 +1,6 @@
 Id = "vault"
 FriendlyName = "Vault"
-FriendlyDescription = "Private terminal entry, exact login references and protected SSH execution using one encrypted vault. Browser private entry is unavailable."
+FriendlyDescription = "Private terminal or WebUI entry, exact login references and protected SSH execution using one encrypted vault."
 AugmentVersion = "1.0"
 Version = "0.1.0"
 Tools = true
