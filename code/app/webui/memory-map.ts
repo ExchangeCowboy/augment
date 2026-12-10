@@ -9,9 +9,10 @@ export async function memoryMap(root:string){
  const points:MapPoint[]=[],policy=new AccessPolicy(root),id=(key:string)=>createHash('sha256').update(key).digest('hex').slice(0,24);
  const add=(key:string,layer:string,date='',weight=0)=>points.push({id:id(key),layer,date:date.slice(0,10),weight});
  const regular=async(file:string)=>{policy.check(file);try{const s=await lstat(file);return s.isFile()&&!s.isSymbolicLink()?s:null;}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return null;throw e;}};
- for(const [layer,relative]of Object.entries({core:'memory/corememory.md',unfinished:'memory/unfinished.md',soul:'identity/soul.md',augment:'identity/augment.md'})){
-  const file=join(root,relative),s=await regular(file);if(!s)continue;const lines=(await readFile(file,'utf8')).split(/\r?\n/);if(lines.at(-1)==='')lines.pop();for(let n=0;n<lines.length;n++)add(relative+':'+n,layer,s.mtime.toISOString(),1);
- }
+ async function lines(relative:string,layer:string){const file=join(root,relative),s=await regular(file);if(!s)return;const text=(await readFile(file,'utf8')).split(/\r?\n/);if(text.at(-1)==='')text.pop();for(let n=0;n<text.length;n++)add(relative+':'+n,layer,s.mtime.toISOString(),1);}
+ for(const [layer,relative]of Object.entries({soul:'identity/soul.md',augment:'identity/augment.md',foreground:'identity/user.md'}))await lines(relative,layer);
+ async function markdown(relative:string){const folder=join(root,relative);policy.check(folder);try{const s=await lstat(folder);if(!s.isDirectory()||s.isSymbolicLink())return;for(const entry of await readdir(folder,{withFileTypes:true})){if(entry.name.startsWith('.')||entry.isSymbolicLink())continue;const path=relative+'/'+entry.name;if(entry.isDirectory())await markdown(path);else if(entry.isFile()&&/\.md$/i.test(entry.name))await lines(path,path==='memory/corememory.md'?'core':path==='memory/unfinished.md'?'unfinished':'foreground');}}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}}
+ await markdown('memory');
  const file=join(root,'memory/mainmemory.db'),s=await regular(file);
  if(s){const db=new DatabaseSync(file,{readOnly:true});try{db.exec('PRAGMA query_only=ON; BEGIN');const tables=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r=>String(r.name)));
   add('mainmemory.db','database',s.birthtime.toISOString());

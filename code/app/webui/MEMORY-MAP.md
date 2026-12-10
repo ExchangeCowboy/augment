@@ -27,10 +27,20 @@ animation; reduced motion keeps the rich static network. Inventory/accent pollin
 is paused while hidden. Rendering targets at most 20 frames/sec rather than
 running an unbounded foreground loop.
 
-Dense source fixture acceptance includes 23k points. This development host's
-isolated Chromium still rendered that fullscreen inventory slowly; smooth dense
-performance remains an explicit acceptance gate, not a claim established by the
-geometry batching unit test. No hardware acceleration claim is made from WebGL
-availability alone. Exact 2D-fallback browser qualification is also still pending.
+Every non-hidden, nonsymlink Markdown file under the actual memory root is line-inventoried, including nested owner notes. Core/unfinished keep their own layers; other memory Markdown and identity/user.md form the foreground layer. Identity soul/augment retain their distinct layers. No paths outside those intended roots are crawled.
+
+Dense source acceptance includes 23k points. Actual Chromium diagnostics identify
+ANGLE SwiftShader software rendering, not a physical GPU. Native submission costs
+were small while active compositor/frame cadence slowed with canvas pixel area.
+The renderer now adapts backing resolution between full and half scale from real
+frame intervals, preserves all points and edges, compensates line/point energy,
+and restores quality cautiously after sustained fast frames. Camera speed uses
+elapsed time rather than pretending a slow frame lasted 100 ms. The half-scale
+floor preserves visual detail; it does not manufacture smooth-GPU acceptance.
+The software host still needs physical-GPU qualification through the coordinator's
+existing browser, not a VM/GPU provisioning change. Canvas2D-unavailable-WebGL was
+exercised against the same real inventory; the fallback also renders a decorative
+accent-only search ring. Search glow is visible and decays in native shader pixel
+comparisons with only camera/time uniforms held fixed for that diagnostic.
 
 Focused source check: `node --test development/tests/memory-map.test.ts`.
