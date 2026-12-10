@@ -2,6 +2,13 @@
 
 Linux preview combining a memory/Dream rewrite with Memory Map.
 
+## Build58 corrections
+
+- Read HTTP completions as a stream, retain final usage counters, and stop excessive periodic action output before it becomes a tool call. Interrupted or incomplete responses never dispatch or automatically replay an action. This is recovery from runaway output, not a claim to cure model internals; exceptionally repetitive intentional literal output can also trigger the guard.
+- Show safe, cause-specific WebUI failures instead of the generic provider-setup banner. Preserve prior completed actions and report uncertainty rather than implying they were undone.
+- Remove implicit two-minute generation cutoffs for HTTP and Codex. Owner Stop, shutdown, explicit job timeouts and bounded connection/handshake operations remain.
+- Ship the approved generic working-partner identity automatically for new Augments. Normal updates refresh the exact recognized old stock identity while preserving managed clock/access/name blocks and leaving custom identity untouched.
+
 ## Memory and Dream
 
 - Automatically bring core memories, unfinished work and relevant past context into conversations. Recall uses the current message and ongoing conversation, not only an explicit remember request.

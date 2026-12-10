@@ -4,6 +4,13 @@ import {createServer} from 'node:http';
 import {HttpProvider} from '../../app/providers/http.ts';
 import {turnFailureMessage} from '../../app/providers/failure.ts';
 const input={instructions:'Synthetic fixture',history:[],tools:[]};
+test('HTTP streaming requests final usage and records the usage-only terminal event',async()=>{
+ let received:any;
+ const server=createServer((req,res)=>{let body='';req.on('data',c=>{body+=c;});req.on('end',()=>{received=JSON.parse(body);res.writeHead(200,{'Content-Type':'text/event-stream'});event(res,{choices:[{delta:{content:JSON.stringify({action:{kind:'reply',message:'Usage retained'}})},finish_reason:'stop'}]});if(received.stream_options?.include_usage)event(res,{choices:[],usage:{prompt_tokens:30,completion_tokens:7,prompt_tokens_details:{cached_tokens:12}}});res.end('data: [DONE]\n\n');});});
+ await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
+ const p=new HttpProvider({type:'openai-compatible',model:'fixture',base_url:`http://127.0.0.1:${(server.address() as any).port}`},{harness:'{{instructions}} {{conversation}} {{tools}}',compactionHarness:'{{conversation}}'});
+ try{let usage:any;assert.equal((await p.next({...input,onUsage:u=>{usage=u;}})).kind,'reply');assert.equal(received.stream,true);assert.deepEqual(received.stream_options,{include_usage:true});assert.deepEqual(usage,{input:30,output:7,cachedInput:12});}finally{await p.close();server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
+});
 async function fixture(run:(res:any)=>void,check:(p:HttpProvider,calls:()=>number)=>Promise<void>){let calls=0;const server=createServer((req,res)=>{calls++;req.resume();req.on('end',()=>run(res));});await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const p=new HttpProvider({type:'openai-compatible',model:'fixture',base_url:`http://127.0.0.1:${(server.address() as any).port}`},{harness:'{{instructions}} {{conversation}} {{tools}}',compactionHarness:'{{conversation}}'});try{await check(p,()=>calls);}finally{await p.close();server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}}
 function event(res:any,value:any){res.write('data: '+JSON.stringify(value)+'\r\n\r\n');}
 for(const scenario of ['truncated','refused','cancelled','deadline'] as const)test(`HTTP streaming ${scenario} fails closed without replay`,async()=>{

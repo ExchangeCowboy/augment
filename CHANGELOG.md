@@ -1,5 +1,13 @@
 # Patch notes
 
+## The Memory Stack update — Build 58 · Linux preview
+
+- Adds streaming HTTP completion decoding and early repetitive-output recovery, retaining usage counters, strict action validation, Stop and no automatic action replay.
+- Reports safe failure causes in WebUI instead of the generic setup banner; prior actions remain recorded, not silently retried or described as undone.
+- Removes hidden two-minute generation deadlines while retaining explicit job and connection/handshake limits.
+- Makes the approved generic identity the fresh default and refreshes recognized old stock through normal updates, preserving managed blocks and custom identity.
+- Runaway-output recovery is not a demonstrated cure for stochastic model/grammar behavior; very repetitive intentional literal output can trigger it. Native synthetic failure fixtures and isolated live provider/action parsing checks support this release, not a blanket model-quality claim.
+
 ## The Memory Stack update — Build 57 · Linux preview
 
 - Rewrites Dream as a resumable tool-using workflow with working memory, source-linked notes, Cortex maintenance, reflection and connected records.

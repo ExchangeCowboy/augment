@@ -2,9 +2,9 @@
 import hashlib
 import json
 import subprocess
-from test_update import UpdateTests, PRODUCT, u
+from test_update import UpdateTests, PRODUCT, HERE, u
 
-OLD = subprocess.check_output(['git', 'show', '789021db:code/identity/augment.md'], cwd=PRODUCT)
+OLD = subprocess.check_output(['git', 'show', '789021db:code/identity/augment.md'], cwd=HERE)
 NEW = (PRODUCT / 'identity/augment.md').read_bytes()
 BLOCKS = [f'<!-- augment:{name}:start -->\r\nSynthetic {name} bytes\r\n<!-- augment:{name}:end -->'.encode() for name in ('name', 'access', 'clock')]
 

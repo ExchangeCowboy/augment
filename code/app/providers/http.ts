@@ -56,7 +56,7 @@ export class HttpProvider implements Provider {
     try {
       response = await fetch(this.settings.base_url!.replace(/\/$/, "") + "/chat/completions", {
         method: "POST", headers, redirect: "error", signal, dispatcher:this.transport,
-        body: JSON.stringify({ model: this.settings.model, stream: true,
+        body: JSON.stringify({ model: this.settings.model, stream: true, stream_options: {include_usage:true},
           messages: [{ role: "user", content: input.images?.length ? [{type:"text",text:prompt},...input.images.flatMap(image=>[{type:"text",text:`Image ${image.id}, conversation entry ${image.index}`},{type:"image_url",image_url:{url:`data:${image.mime};base64,${Buffer.from(image.bytes).toString("base64")}`}}])] : prompt }],
           response_format: { type: "json_schema", json_schema: { name: "augment_response", strict: true, schema } },
         }),
