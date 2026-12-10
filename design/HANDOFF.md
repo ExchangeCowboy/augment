@@ -1,5 +1,42 @@
 # Current handoff
 
+## Memory Map work lights and WebUI mid-turn updates — source checkpoint
+
+Foreground owner work now gates decorative random node brightening in both the
+optional dock widget and standalone `/mem-map/`. Per-node phases, periods and
+pulse durations vary independently. The cheap authenticated activity read samples
+existing admitted WebUI turns, not model guesses or memory-use telemetry;
+background skill review cannot keep it lit after a reply. Idle geometry, rotation,
+accent, batched draws, reduced-motion/static presentation and hidden suspension
+remain intact.
+
+The ordinary composer stays available while working. Accepted additions are
+journaled in order before aborting native generation/cooperative tools, then
+continue through the real Agent at its settled boundary with original context and
+completed results retained. One foreground admission spans the chain. Stop does
+not continue queued work; no text keyword classifier or automatic side-effect
+replay is added. Pending private forms can clear their fields and return to the
+composer using **Send an update instead**. Queued updates remain visible and crash
+recovery appends them once without inference.
+
+Focused local HTTP/Agent/DOM checks passed (32 selected checks), including native
+command cancellation with a single partial side effect, private-prompt steering,
+multiple updates, Stop versus steer, completion races, failed admission/draft
+retention and both journal/history restart boundaries. The retained TUI
+interruption checks and held-background-review exclusion check passed. Actual
+local Chromium exercised ordinary composer steering, held thinking/tools,
+completion/Stop/provider failure, private-form return, standalone/widget,
+reduced motion, hidden/offscreen suspension and Canvas2D. GPU pixel comparisons
+show visible extra brightness, independent onset/pulse durations and no per-frame
+geometry upload; final shader received a further ten paired brightness checks.
+These are offline fixtures, not guest/live-model acceptance. Typechecking still
+reports only the four documented `vault-owner-trial.test.ts` diagnostics.
+
+No build reserved, package produced, release notes frozen, publication or guest
+change. Coordinator must obtain Tim's interactive human-readable name after
+accepting this checkpoint, then finalize RELEASE_NOTES.md before immutable input
+allocation and carry the accepted bytes through the normal delivery pipeline.
+
 ## Native WebUI vault private entry — release candidate
 
 Vault uses the existing per-turn `privateInteraction` channel of the calling

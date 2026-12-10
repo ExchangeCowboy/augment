@@ -46,6 +46,30 @@ loop. Terminal launch does not start this listener.
   are unavailable, never zero; cumulative usage is not context-window occupancy.
   Context usage remains unavailable unless a supported native counter exists.
 
+## Updates while working
+
+The ordinary composer remains available during a foreground turn. Send an
+addition, correction or replacement in ordinary words; no special keyword is
+required. Accepted updates are durably ordered before cancelling the current
+provider generation/cooperative tool. At its settled boundary, the native Agent
+continues with the original history, completed tool evidence and all queued owner
+messages. Interrupted previews are marked unverified; side effects are never
+replayed automatically. A noncancellable operation must settle before continuing.
+The dedicated Stop button cancels without starting a continuation.
+
+Pending updates remain visible as **queued update** until the boundary. They are
+journaled in conversation metadata, transferred into native history once, and
+retained without automatic inference after a process restart. Failed admission
+retains the draft and does not cancel the original work. Queues are bounded at 32
+pending updates per conversation. The existing same-origin, capacity, draft
+revision and cooperative shutdown admission checks still apply.
+
+A pending private vault form has **Send an update instead**, which clears its
+private fields and returns focus to the ordinary composer without sending those
+fields or cancelling on its own. Sending the update then cancels that pending
+private request through the native turn signal. Escape/Cancel and Stop retain
+their existing cancellation behavior.
+
 ## Authentication and shutdown
 
 Login is disabled by default for new installations. Updates preserve explicit
@@ -81,9 +105,9 @@ native `webui` CLI registers the same cooperative updater receipt as other nativ
 consumers and uses drain on normal shutdown. This does not authorize stopping an
 unregistered legacy or foreign-owned service; the updater must still refuse it.
 
-Private vault entry still requires the supported interactive terminal form.
-Existing protected credential consumers are unchanged; this work does not add
-browser secret injection or permit entering passwords in chat.
+Private vault entry uses the calling interface's private form: native browser
+modal or supported controlling-terminal form. Protected credential consumers are
+unchanged; passwords must never be entered in ordinary chat.
 
 ## Owned images, generated files and deletion
 

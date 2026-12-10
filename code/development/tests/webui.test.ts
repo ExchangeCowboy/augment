@@ -131,7 +131,7 @@ test('real TCP boundaries, native DemoProvider tools, restart and independent se
  assert.equal(JSON.parse(await readFile(join(f.dataRoot,'app','metrics',a.id+'.usage.json'),'utf8')).runs.length,2);
  } finally {await server?.close();await f.cleanup();}
 });
-test('per-session exclusion, cross-session concurrency and cooperative interruption use real Agent',async()=>{
+test('per-session steering, cross-session concurrency and cooperative interruption use real Agent',async()=>{
  const f=await fixture(); let release!:()=>void; const wait=new Promise<void>(r=>release=r); const seen:ProviderInput[]=[];
  const providerFactory=():Provider=>({async next(input){seen.push(input); await wait;return {kind:'tool',tool:'run-command',arguments:{command:'printf SHOULD_NOT_RUN',goal:'test'}};}});
  const server=await f.startWebUI({root,dataRoot:f.dataRoot,config:f.config,port:0,providerFactory});
@@ -139,10 +139,10 @@ test('per-session exclusion, cross-session concurrency and cooperative interrupt
  const a=await (await post(server.url,'/api/sessions',{title:'One'})).json();
  const b=await (await post(server.url,'/api/sessions',{title:'Two'})).json();
  assert.equal((await post(server.url,`/api/sessions/${a.id}/turn`,{message:'secret one'})).status,202);
- assert.equal((await post(server.url,`/api/sessions/${a.id}/turn`,{message:'duplicate'})).status,409);
  assert.equal((await post(server.url,`/api/sessions/${b.id}/turn`,{message:'secret two'})).status,202);
  for(let i=0;i<100&&seen.length<2;i++)await new Promise(r=>setTimeout(r,10));
- assert.equal(seen.length,2);assert.ok(!JSON.stringify(seen[1].history).includes('secret one'));
+ assert.equal(seen.length,2);for(const input of seen){const owners=input.history.filter(e=>e.role==='user').map(e=>e.content);assert.ok(owners.length===1&&['secret one','secret two'].includes(owners[0]),'concurrent owner transcripts stay separate (automatic local-owner memory recall is independent)');}
+ assert.equal((await post(server.url,`/api/sessions/${a.id}/turn`,{message:'add this'})).status,202);
  const extra=[];
  for(const title of ['Three','Four','Five'])extra.push(await (await post(server.url,'/api/sessions',{title})).json());
  for(const item of extra.slice(0,2))assert.equal((await post(server.url,`/api/sessions/${item.id}/turn`,{message:'concurrent capacity'})).status,202);

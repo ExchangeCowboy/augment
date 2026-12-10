@@ -23,6 +23,7 @@ window.AugmentPrivateEntry={init(api){
   finally{value=null;sending=false;save.disabled=cancel.disabled=false;}
  }
  form.onsubmit=event=>{event.preventDefault();void answer(false);};cancel.onclick=()=>answer(true);
+ document.getElementById('private-update')?.addEventListener('click',()=>{if(sending)return;clear();dialog.close();document.getElementById('message')?.focus({preventScroll:true});});
  dialog.addEventListener('cancel',event=>{event.preventDefault();void answer(true);});
  dialog.addEventListener('close',clear);addEventListener('pagehide',close);
  return {show,close};

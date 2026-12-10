@@ -39,8 +39,9 @@ import {privateEntry} from './private-entry.ts';
 export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BODY=65536, MAX_SESSIONS=256, MAX_ACTIVE=4;
-type Metadata={id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;stateRevision?:number;ownerRequired?:boolean;recorded?:boolean;messageTimes?:MessageTime[];deleting?:boolean};
-type Live={privateEntry:ReturnType<typeof privateEntry>;controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];runs?:RunUsage[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
+type Steering={entry:Entry;at:string;index?:number};
+type Metadata={steering?:Steering[];id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;stateRevision?:number;ownerRequired?:boolean;recorded?:boolean;messageTimes?:MessageTime[];deleting?:boolean};
+type Live={stopped?:boolean;privateEntry:ReturnType<typeof privateEntry>;controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];runs?:RunUsage[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
 export type WebUIOptions={root:string;dataRoot:string;config:Config;modelOverride?:string;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
 export type WebUI={url:string;passwordFile:string;drain:()=>Promise<void>;close:()=>Promise<void>};
 class HttpError extends Error { status:number;constructor(status:number,message:string){super(message);this.status=status;} }
@@ -132,12 +133,13 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const loadHistory=async(id:string)=>{
   return sessions.load(id);
  };
- const visibleMetadata=(m:Metadata)=>{const {messageTimes,draft,draftImages,draftRevision,deleting,...visible}=m;return {...visible,backgroundReview:activeReviews(dataRoot).includes(m.id),busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
+ const visibleMetadata=(m:Metadata)=>{const {steering,messageTimes,draft,draftImages,draftRevision,deleting,...visible}=m;return {...visible,backgroundReview:activeReviews(dataRoot).includes(m.id),busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
  const details=async(m:Metadata)=>{
   const live=active.get(m.id),history=await loadHistory(m.id),projected=[];
   let usage=conversationUsage([]);
   try{if(live?.runs)usage=conversationUsage(live.runs,true);else{const ledger=JSON.parse(await readFile(join(dataRoot,'app','metrics',m.id+'.usage.json'),'utf8'));if(ledger.version!==1||!Array.isArray(ledger.runs))throw Error('Invalid usage ledger');usage=conversationUsage(ledger.runs);}}catch{/* Missing or unreadable counters are unavailable, never zero or estimates. */}
-  for(const entry of timedHistory(history,live?live.messageTimes:m.messageTimes)){
+  const queued=(m.steering??[]).filter(item=>item.index===undefined||item.index>=history.length).map(item=>({...item.entry,pendingInput:true}));
+  for(const entry of timedHistory([...history,...queued],live?live.messageTimes:m.messageTimes)){
    const images:MediaInfo[]=[],files:MediaInfo[]=[];let missingMedia=0;
    for(const ref of [...(entry.images??[]),...(entry.files??[])])try{const {bytes,...info}=await media.get(m.id,ref.id);(info.mime.startsWith('image/')?images:files).push(info);}catch{missingMedia++;}
    const directives=mediaDirectives(entry.content),delivered=[...images,...files].filter(f=>f.kind==='artifact').length;
@@ -149,7 +151,43 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   const managed=processJobs(dataRoot,m.id).map(job=>({id:'process:'+job.id,name:'Run Command job '+job.id,input:'',output:job.state+': '+(job.error??job.progress??'')+(job.result?'\n'+job.result.stdout+'\n'+job.result.stderr:''),status:['queued','running'].includes(job.state)?'requested':job.state==='succeeded'?'completed':'failed'}));
   return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry was unavailable. Use the native private form, never chat, to enter credentials. No private entry is automatically replayed.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
- async function run(m:Metadata,message:string,live:Live):Promise<void> {
+ // Transfer durably queued owner input only at a settled Agent boundary. Journal
+ // positions before the history write so restart can finish it without duplicates.
+ async function flushSteering(m:Metadata):Promise<string|undefined>{
+  const queued=m.steering??[];if(!queued.length)return;
+  const history=await loadHistory(m.id);
+  for(const item of queued){item.index??=history.length;if(item.index===history.length)history.push(item.entry);else if(history[item.index]?.role!=='user'||history[item.index]?.content!==item.entry.content)throw Error('Steering history changed; inspect before retrying');}
+  await persist(m);await sessions.save(m.id,history);
+  for(const item of queued){const time=messageTime(item.index!,history[item.index!],item.at);if(!m.messageTimes?.some(t=>t.index===time.index))m.messageTimes=[...(m.messageTimes??[]),time];}
+  m.steering=[];try{await persist(m);}catch(error){m.steering=queued;throw error;}return queued.at(-1)!.entry.content;
+ }
+ async function run(m:Metadata,message:string,live:Live):Promise<void>{
+  let successful=false,unlock:(()=>void)|undefined;
+  try{
+   for(;;){
+    live.messageTimes=m.messageTimes??[];
+    successful=await runSegment(m,message,live);
+    // Share the mutation queue with Send/Stop: completion cannot overtake a
+    // durably admitted correction, nor start inference before its save settles.
+    const previous=mutating.get(m.id)??Promise.resolve();let release!:()=>void;
+    const boundary=new Promise<void>(resolve=>release=resolve);mutating.set(m.id,boundary);await previous;
+    unlock=()=>{release();if(mutating.get(m.id)===boundary)mutating.delete(m.id);};
+    const next=await flushSteering(m);
+    if(live.stopped)m.error='Turn interrupted. Completed actions are not undone.';
+    if(!next||live.stopped||closing)break;
+    message=next;m.error=null;m.ownerRequired=false;live.preview=undefined;live.currentTool=undefined;
+    live.controller=new AbortController();live.privateEntry=privateEntry(live.controller.signal);
+    unlock();unlock=undefined;
+   }
+  }catch{m.error='Unable to save steering; admitted messages retained for recovery. No automatic replay.';}
+  finally{
+   m.busy=false;m.stateRevision=(m.stateRevision??0)+1;m.updated=new Date().toISOString();
+   if(successful&&!m.error)m.completed=live.completedBefore+1;
+   try{await persist(m);}catch{m.messageTimes=live.messageTimes;m.completed=live.completedBefore;m.error='History metadata save failed; inspect local storage before retrying.';}
+   active.delete(m.id);if(live.lease)gate?.leaveOwner(live.lease);unlock?.();
+  }
+ }
+ async function runSegment(m:Metadata,message:string,live:Live):Promise<boolean> {
   let successful=false;
   let turnTools:Tools|undefined;
   const check=()=>{if(live.controller.signal.aborted)throw new Error('Turn interrupted. Completed actions are not undone.');};
@@ -200,11 +238,9 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   }catch(error){m.error=live.controller.signal.aborted?'Turn interrupted. Completed actions are not undone.':turnFailureMessage(error);}
   finally {
    try{await live.provider?.close?.();}catch{m.error??='Provider shutdown failed; inspect local provider.';}
-   m.busy=false;m.stateRevision=(m.stateRevision??0)+1;m.updated=new Date().toISOString();
-   if(successful&&!m.error)m.completed=live.completedBefore+1;
-   try{await persist(m);}catch{m.messageTimes=live.messageTimes;m.completed=live.completedBefore;m.error='History metadata save failed; inspect local storage before retrying.';}
-   active.delete(m.id);if(live.lease)gate?.leaveOwner(live.lease);turnTools?.finishTurn();
+   turnTools?.finishTurn();
   }
+  return successful;
  }
  async function applyRuntime(v:{configRevision:unknown;modRevision:unknown}){
      // Failed runtime snapshots are deliberately frozen by refreshRuntime. A
@@ -337,6 +373,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     if(req.method==='GET'){send(res,200,await effects.get());return;}
     if(req.method==='POST'){const value=await body(req);try{validateEffects(value);}catch{fail(400,'Invalid text effects');}try{send(res,200,await effects.save(value));}catch(error){if((error as {status?:number}).status===409)fail(409,(error as Error).message);throw error;}return;}
    }
+   if(path==='/api/memory-map/activity'&&req.method==='GET'){send(res,200,{working:active.size>0});return;}
    if(path==='/api/memory-map'&&req.method==='GET'){send(res,200,await memoryMap(dataRoot));return;}
    if(path==='/api/widgets'){
     if(req.method==='GET'){send(res,200,await preferences.get());return;}
@@ -430,7 +467,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     }
     if(match![2]==='interrupt'){
      if(Object.keys(value).length)fail(400,'No fields expected');
-     active.get(m.id)?.controller.abort();send(res,202,{interrupted:active.has(m.id),note:'Stops between model/tool calls; completed actions are not undone.'});return;
+     const live=active.get(m.id);if(live){live.stopped=true;live.controller.abort();}send(res,202,{interrupted:active.has(m.id),note:'Stops between model/tool calls; completed actions are not undone.'});return;
     }
     if(match[2]!=='turn')fail(404,'Not found');
     if(Object.keys(value).some(k=>!['message','draftRevision','images'].includes(k))||typeof value.message!=='string'||value.message.length>16000)fail(400,'Message must contain at most 16000 characters');
@@ -438,12 +475,23 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     if(images.length&&!sessions.adapter?.supportsImages)fail(422,'Durable image messages require an enabled native image-capable conversation store (Remember). Your draft was not sent.');
     if(value.draftRevision!==undefined&&value.draftRevision!==(m.draftRevision??0))fail(409,'Draft changed in another tab; review before sending');
     await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and use Save changes before sending work.');
-    if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
+    if(!active.has(m.id)&&active.size>=MAX_ACTIVE)fail(409,'Turn capacity reached');
     if(images.length||(await loadHistory(m.id)).some(e=>e.images?.length)){const probe=options.providerFactory?.()??createProvider(config.provider,{harness:'',compactionHarness:''});try{const capability=await probe.imageCapability?.();if(!capability?.supported)fail(422,capability?.reason??'Configured provider does not advertise image input');}finally{await probe.close?.();}}
     if(closing||draining)fail(503,'Service is draining current work');
     // Capability discovery may await another transport; recheck global capacity.
     await refreshRuntime();if(runtime.state!=='ready')fail(503,'Saved settings are not applied. Open Admin and use Save changes before sending work.');
-    if(active.has(m.id)||active.size>=MAX_ACTIVE)fail(409,'Session busy or turn capacity reached');
+    if(!active.has(m.id)&&active.size>=MAX_ACTIVE)fail(409,'Turn capacity reached');
+    const current=active.get(m.id);
+    if(current){
+     if(current.stopped)fail(409,'Stop is settling. Your draft is retained; send again when ready.');
+     if((m.steering?.length??0)>=32)fail(409,'Too many pending additions. Wait for the current action to settle.');
+     const before={steering:m.steering,draft:m.draft,draftImages:m.draftImages,draftRevision:m.draftRevision};
+     m.steering=[...(m.steering??[]),{entry:{role:'user',content:value.message as string,...(images.length?{images:images.map(i=>({id:i.id,chat:m.id}))}:{})},at:new Date().toISOString()}];
+     if(value.draftRevision!==undefined){m.draft='';m.draftImages=[];m.draftRevision=(m.draftRevision??0)+1;}
+     try{await persist(m);}catch(error){Object.assign(m,before);throw error;}
+     current.controller.abort();send(res,202,{id:m.id,busy:true,steering:true});return;
+    }
+    if(m.steering?.length)fail(409,'Admitted updates need recovery. Restart before sending another turn; your draft is retained.');
     let turnLease:string;try{turnLease=gate!.enterOwner('web-turn:'+m.id);}catch{fail(409,'Inbound work is active or uncertain. Wait for it to finish or reconcile before sending; no turn was accepted.');}
     const controller=new AbortController();
     const live:Live={privateEntry:privateEntry(controller.signal),controller,promise:Promise.resolve(),completedBefore:m.completed??0,messageTimes:m.messageTimes??[],events:[],lease:turnLease};active.set(m.id,live);m.busy=true;m.error=null;m.ownerRequired=false;m.stateRevision=(m.stateRevision??0)+1;
@@ -495,7 +543,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   runtimeTrace=new DiagnosticTrace(await lifecycleTools.diagnostics());
   await refreshRuntime();reportRuntime('startup');
   sessions.adapter=await lifecycleTools.sessionPersistence();
-  for(const m of metadata.values())if(m.deleting)await dispose(m);else {const history=await loadHistory(m.id);if(sessions.adapter&&history.length&&!m.recorded){m.recorded=true;await persist(m);}if(!m.recorded||sessions.adapter)await media.prune(m.id,new Set([...(m.draftImages??[]),...history.flatMap(e=>e.images?.map(i=>i.id)??[])]));}
+  for(const m of metadata.values())if(m.deleting)await dispose(m);else {if(m.steering?.length){if(m.recorded&&!sessions.adapter)throw Error('Reenable the native conversation store to recover admitted steering. No automatic replay.');await flushSteering(m);}const history=await loadHistory(m.id);if(sessions.adapter&&history.length&&!m.recorded){m.recorded=true;await persist(m);}if(!m.recorded||sessions.adapter)await media.prune(m.id,new Set([...(m.draftImages??[]),...history.flatMap(e=>e.images?.map(i=>i.id)??[])]));}
  }catch(error){
   closing=true;
   const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));

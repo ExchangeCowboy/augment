@@ -14,7 +14,16 @@ Absent databases are not created. Symlink inventory paths are refused/ignored.
 The canvas overlays independent type layers; no cross-layer edges. Session and
 database edges stay inside actual date groups, and undated records do not fabricate
 a shared date. Positions derive only from stable IDs, not collection size. Camera
-rotation, breathing and search ripples are decorative. Session-search input emits
+rotation, breathing, work brightening and search ripples are decorative, not evidence
+of any particular memory being used. While foreground owner turns are admitted by
+this WebUI server, randomly selected nodes brighten independently with varied
+timing, speeds and durations. The authenticated content-free
+`/api/memory-map/activity` reads that existing admission state every 500 ms while
+visible, without waking a model. Both the dock widget and standalone page stop
+work brightening at the next state read after completion, failure or interruption;
+background skill reviews do not prolong it. Redirect continuations retain one
+admission, without a false idle gap. Reduced motion uses a static work glow.
+Session-search input emits
 a local event and content-free same-origin BroadcastChannel pulse. Skin accent is
 read from the existing presentation API; no other luminous hue is used. Core,
 soul and augment are brightest; archived evidence/session layers are dimmest.
