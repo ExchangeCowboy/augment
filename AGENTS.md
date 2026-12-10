@@ -25,6 +25,7 @@
 - Documentation/workflow-only changes do not trigger a build, installer refresh or guest update, including edits to the packaged development guide. Include that guide in the next normal code delivery; do not rebind an existing build.
 
 ## Numbered GitHub releases
+- Ask Tim for a human-readable build name only after the candidate has passed acceptance and is selected for release, before finalizing release notes, unless he already supplied one. Failed or still-unverified candidates do not need names. Use his exact approved wording as the release-note title alongside the existing version/build identifier; the name does not replace technical build numbers or tags. A suggested example is not a confirmed name.
 - Publish every accepted distributable build as a GitHub Linux preview using the exact tested archive; never publish failed candidates. Source-only iterations need not allocate a build.
 - Before publication, review the changes and select affected checks, integrations and package risks. Record actual outcomes and reusable unchanged evidence; do not mechanically repeat full suites or unchanged matrices.
 - Build and test the actual install package using [the release checklist](design/VERIFICATION.md). Reuse results for unchanged code; rerun checks affected by fixes.
