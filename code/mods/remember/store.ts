@@ -39,6 +39,9 @@ export class RememberStore {
  CREATE TABLE IF NOT EXISTS slots(scope TEXT,batch TEXT,slot INTEGER,memory TEXT,error TEXT,PRIMARY KEY(scope,batch,slot));
  CREATE TABLE IF NOT EXISTS tidbit_relations(scope TEXT,memory TEXT,target TEXT,kind TEXT,status TEXT,PRIMARY KEY(scope,memory,target,kind));
  CREATE TABLE IF NOT EXISTS proposals(scope TEXT,id TEXT,target TEXT,before TEXT,after TEXT,sources TEXT,state TEXT,PRIMARY KEY(scope,id));
+ CREATE TABLE IF NOT EXISTS stack_state(scope TEXT,kind TEXT,id TEXT,payload TEXT,revision INTEGER NOT NULL,PRIMARY KEY(scope,kind,id));
+ CREATE TABLE IF NOT EXISTS stack_revisions(scope TEXT,kind TEXT,id TEXT,revision INTEGER,payload TEXT,sources TEXT,recorded_at TEXT,PRIMARY KEY(scope,kind,id,revision));
+ CREATE TABLE IF NOT EXISTS stack_sources(scope TEXT,kind TEXT,id TEXT,source TEXT,PRIMARY KEY(scope,kind,id,source));
  INSERT INTO source_fts(source_fts,rank) VALUES('secure-delete',1);
  INSERT INTO memory_fts(memory_fts,rank) VALUES('secure-delete',1); PRAGMA user_version=2;`);return db;
  }catch(error){db.close();throw error;}}
