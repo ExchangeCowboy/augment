@@ -20,13 +20,17 @@ async function ui(){
  const dom=new JSDOM(await readFile(new URL('index.html',assets),'utf8'),{url:'http://localhost:9007',runScripts:'outside-only',pretendToBeVisual:true});const w=dom.window,d=w.document;
  w.matchMedia=()=>({matches:false}) as any;w.setInterval=((fn:any)=>{(w as any).tick=fn;return 0;}) as any;
  Object.defineProperty(d.querySelector('.layout'),'clientWidth',{value:1200});Object.defineProperty(d.querySelector('#sessions-panel'),'offsetWidth',{value:264});
- w.fetch=(async(path:any)=>({status:200,ok:true,json:async()=>String(path).startsWith('/api/sessions?')||String(path)==='/api/sessions'?{sessions}:String(path).endsWith('/draft')?{text:'',revision:0}:String(path)==='/api/presentation'?{name:'Augment',accent:'#169CAC'}:sessions.find(s=>String(path).endsWith('/'+s.id))})) as any;
+ w.fetch=(async(path:any)=>({status:200,ok:true,json:async()=>String(path).startsWith('/api/sessions?')?{sessions:[]}:String(path)==='/api/sessions'?{sessions}:String(path).endsWith('/draft')?{text:'',revision:0}:String(path)==='/api/presentation'?{name:'Augment',accent:'#169CAC'}:sessions.find(s=>String(path).endsWith('/'+s.id))})) as any;
  for(const script of d.querySelectorAll('script[src]'))w.eval(await readFile(new URL(script.getAttribute('src')!.split('/').at(-1)!,assets),'utf8'));
  await wait();return {sessions,dom,w,d,tick:async()=>{await (w as any).tick();await wait();}};
 }
 test('global activity follows every busy conversation; busy rows remain distinct from unread completion',async()=>{
  const f=await ui();try{const [a,b,c]=f.sessions;b.busy=true;c.busy=true;await f.tick();assert.ok(f.d.body.classList.contains('working'),'unselected operations must light pendant');assert.equal(f.d.querySelectorAll('#sessions .busy').length,2);assert.equal(f.d.querySelector('#sessions .selected')?.getAttribute('data-session-id'),a.id);
- b.busy=false;b.completed++;await f.tick();assert.ok(f.d.body.classList.contains('working'));assert.ok(f.d.querySelector('[data-session-id=two]')?.classList.contains('unseen'));assert.ok(!f.d.querySelector('[data-session-id=two]')?.classList.contains('busy'));c.busy=false;await f.tick();assert.ok(!f.d.body.classList.contains('working'));(f.d.querySelector('[data-session-id=two]') as HTMLElement).click();await f.tick();assert.equal(f.d.querySelectorAll('#sessions .unseen').length,0);
+ b.busy=false;b.completed++;await f.tick();assert.ok(f.d.body.classList.contains('working'));assert.ok(f.d.querySelector('[data-session-id=two]')?.classList.contains('unseen'));assert.ok(!f.d.querySelector('[data-session-id=two]')?.classList.contains('busy'));c.busy=false;await f.tick();assert.ok(!f.d.body.classList.contains('working'));
+ const search=f.d.getElementById('session-search') as HTMLInputElement;
+ search.value='no results';await f.tick();assert.equal(f.d.querySelectorAll('#sessions button').length,0);
+ search.value='';await f.tick();assert.ok(f.d.querySelector('[data-session-id=two].unseen'),'filtering is not reading');
+ (f.d.querySelector('[data-session-id=two]') as HTMLElement).click();await f.tick();assert.equal(f.d.querySelectorAll('#sessions .unseen').length,0);
  }finally{f.dom.window.close();}
 });
 test('short message time uses only valid recorded timestamps and accessible full local date',async()=>{

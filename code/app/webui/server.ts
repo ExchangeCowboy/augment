@@ -375,7 +375,15 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     if(req.method==='POST'){const value=await body(req);try{validateEffects(value);}catch{fail(400,'Invalid text effects');}try{send(res,200,await effects.save(value));}catch(error){if((error as {status?:number}).status===409)fail(409,(error as Error).message);throw error;}return;}
    }
    if(path==='/api/memory-map/activity'&&req.method==='GET'){send(res,200,{working:active.size>0});return;}
-   if(path==='/api/memory-map'&&req.method==='GET'){send(res,200,await memoryMap(dataRoot));return;}
+   if(path==='/api/memory-map'&&req.method==='GET'){
+    try{send(res,200,await memoryMap(dataRoot));}
+    catch(error){
+     if(!(error instanceof Error)||!/^Access level [1-4]: path is outside explicit scope:/.test(error.message))throw error;
+     // The inventory is never a reason to expand the agent's filesystem grants.
+     send(res,403,{error:'Memory Map is outside the current filesystem scope.'});
+    }
+    return;
+   }
    if(path==='/api/widgets'){
     if(req.method==='GET'){send(res,200,await preferences.get());return;}
     if(req.method==='POST'){const value=await body(req);try{validateSettings(value,new Set(mods.allWidgetIds()));}catch{fail(400,'Invalid widget settings');}try{send(res,200,await preferences.save(value));}catch(error){if((error as {status?:number}).status===409)fail(409,(error as Error).message);throw error;}return;}

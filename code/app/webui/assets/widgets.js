@@ -7,13 +7,15 @@ window.AugmentWidgets=(()=>{
  const load=key=>{try{const v=JSON.parse(localStorage.getItem(key)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch{return {};}};
  const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
  const acknowledgements=load('augment-web-completions'),expansions=load('augment-widget-activity-expansion');
- function conversations(box,sessions,selected,{select,menu}){
-  const liveIDs=new Set(sessions.map(s=>s.id));for(const id of Object.keys(acknowledgements))if(!liveIDs.has(id))delete acknowledgements[id];
-  for(const session of sessions){const completed=session.completed||0;if(!Number.isSafeInteger(acknowledgements[session.id])||session.id===selected)acknowledgements[session.id]=completed;}
+ // Filtering may hide a conversation, but must never acknowledge or forget it.
+ function conversations(box,sessions,selected,{select,menu,inventory=sessions}){
+  const liveIDs=new Set(inventory.map(s=>s.id));for(const id of Object.keys(acknowledgements))if(!liveIDs.has(id))delete acknowledgements[id];
+  for(const session of inventory){const completed=session.completed||0;if(!Number.isSafeInteger(acknowledgements[session.id])||session.id===selected)acknowledgements[session.id]=completed;}
   save('augment-web-completions',acknowledgements);
   const stamp=JSON.stringify([selected,sessions.map(s=>[s.id,s.title,s.busy,s.completed,acknowledgements[s.id]])]);if(box.dataset.revision===stamp)return;
   const focused=document.activeElement?.dataset.sessionId;box.replaceChildren();
-  for(const session of sessions){const button=document.createElement('button');button.dataset.sessionId=session.id;button.className=session.id===selected?'selected':!session.busy&&(session.completed||0)>acknowledgements[session.id]?'unseen':'';button.classList.toggle('busy',Boolean(session.busy));button.setAttribute('aria-current',String(session.id===selected));button.textContent=session.title;button.title=session.title;button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-label',session.title+(session.busy?' — working':button.classList.contains('unseen')?' — completed, unread':''));button.onclick=()=>select(session.id);button.oncontextmenu=event=>{event.preventDefault();menu(session,button,event.clientX,event.clientY);};button.onkeydown=event=>{if(event.key==='F2'||event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();menu(session,button);}};box.append(button);if(focused===session.id)button.focus();}
+  for(const session of sessions){const button=document.createElement('button');button.dataset.sessionId=session.id;button.className=session.id===selected?'selected':!session.busy&&(session.completed||0)>acknowledgements[session.id]?'unseen':'';button.classList.toggle('busy',Boolean(session.busy));button.setAttribute('aria-current',String(session.id===selected));button.textContent=session.title;button.title=session.title;
+   if(button.classList.contains('unseen')){const flag=document.createElement('span');flag.className='unread-flag';flag.textContent='New';button.append(flag);}button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-label',session.title+(session.busy?' — working':button.classList.contains('unseen')?' — completed, unread':''));button.onclick=()=>select(session.id);button.oncontextmenu=event=>{event.preventDefault();menu(session,button,event.clientX,event.clientY);};button.onkeydown=event=>{if(event.key==='F2'||event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();menu(session,button);}};box.append(button);if(focused===session.id)button.focus();}
   box.dataset.revision=stamp;
  }
  function activity(box,events,sessionID){

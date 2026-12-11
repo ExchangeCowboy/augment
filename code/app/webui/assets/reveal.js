@@ -32,24 +32,74 @@ window.AugmentReveal=(()=>{
    let begin=Math.max(0,from-start);if(begin>0&&/[\uDC00-\uDFFF]/.test(content[begin]))begin++;visit(begin,text.length);if(result.length>=4000)break;
   }return result;
  }
- function paint(now){frame=0;const effectColor=getComputedStyle(document.documentElement).getPropertyValue('--orange').trim();for(const [key,a]of active){if(now>=a.end||!visible(a.node)||!settings.enabled||reduced()){stop(key);continue;}const context=a.canvas.getContext('2d');if(!context){stop(key);continue;}
-   const ratio=devicePixelRatio||1;if(a.canvas.width!==Math.round(innerWidth*ratio)||a.canvas.height!==Math.round(innerHeight*ratio)){a.canvas.width=Math.round(innerWidth*ratio);a.canvas.height=Math.round(innerHeight*ratio);}context.setTransform(ratio,0,0,ratio,0,0);context.clearRect(0,0,innerWidth,innerHeight);
-   const progress=Math.max(0,(now-a.start)/(a.end-a.start)),alphabet=alphabets[a.preset];let index=0;
-   // Freeze membership at appearance. Remeasure those exact glyphs so slides and
-   // resize track real layout, but scrolling cannot enroll previously hidden text.
-   for(const c of a.cells){if(index++/a.cells.length<progress||!c.text.isConnected||c.end>c.text.length||!visible(c.text.parentElement))continue;const range=document.createRange();range.setStart(c.text,c.begin);range.setEnd(c.text,c.end);const r=range.getClientRects?.()[0];if(!r)continue;const clip=bounds(c.text.parentElement);if(r.right<=clip.left||r.left>=clip.right||r.bottom<=clip.top||r.top>=clip.bottom)continue;context.save();context.beginPath();context.rect(Math.max(r.left,clip.left),Math.max(r.top,clip.top),Math.max(0,Math.min(r.right,clip.right)-Math.max(r.left,clip.left)),Math.max(0,Math.min(r.bottom,clip.bottom)-Math.max(r.top,clip.top)));context.clip();context.fillStyle=c.bg;context.fillRect(r.left,r.top,r.width,r.height);context.fillStyle=effectColor||c.color;context.font=c.font;context.textBaseline='middle';context.fillText(alphabet[Math.floor(Math.random()*alphabet.length)],r.left,r.top+r.height/2,r.width);context.restore();}
-  }if(active.size)frame=requestAnimationFrame(paint);
+ // The text stays in the DOM. Paint only the rectangle occupied by resolving
+ // glyphs. Share ancestor clipping and style reads within a frame, never across
+ // frames: a scroll, dock drag or font swap can change every coordinate.
+ const economical=(navigator.hardwareConcurrency||8)<=4||(navigator.deviceMemory||8)<=2;
+ function paint(now){
+  frame=0;
+  const style=getComputedStyle(document.documentElement);
+  const effectColor=style.getPropertyValue('--bright').trim()||style.getPropertyValue('--orange').trim();
+  const range=document.createRange(), clips=new Map();
+  for(const [key,a]of active){
+   if(now>=a.end||document.hidden||!visible(a.node)||!settings.enabled||reduced()){stop(key);continue;}
+   const context=a.canvas.getContext('2d');if(!context){stop(key);continue;}
+   const progress=Math.max(0,(now-a.start)/(a.end-a.start)),alphabet=alphabets[a.preset];
+   let left=innerWidth,top=innerHeight,right=0,bottom=0;
+   const marks=[];
+   for(let i=Math.ceil(progress*a.cells.length);i<a.cells.length;i++){
+    const c=a.cells[i],el=c.text.parentElement;
+    if(!c.text.isConnected||!el||c.end>c.text.length)continue;
+    if(!clips.has(el))clips.set(el,visible(el)?bounds(el):null);
+    const clip=clips.get(el);if(!clip)continue;
+    range.setStart(c.text,c.begin);range.setEnd(c.text,c.end);
+    const r=range.getClientRects?.()[0];if(!r)continue;
+    const x=Math.max(r.left,clip.left),y=Math.max(r.top,clip.top);
+    const w=Math.min(r.right,clip.right)-x,h=Math.min(r.bottom,clip.bottom)-y;
+    if(w<=0||h<=0)continue;
+    left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x+w);bottom=Math.max(bottom,y+h);
+    marks.push({c,r,x,y,w,h});
+   }
+   if(!marks.length){stop(key);continue;}
+   const ratio=Math.min(devicePixelRatio||1,economical?1:1.75);
+   // Round outward to tile boundaries; don't reallocate on every single letter.
+   left=Math.floor(left);top=Math.floor(top);
+   const width=Math.ceil((right-left)/64)*64,height=Math.ceil((bottom-top)/32)*32;
+   const canvas=a.canvas;
+   if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){
+    canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+    canvas.style.width=width+'px';canvas.style.height=height+'px';
+   }
+   canvas.style.transform=`translate(${left}px,${top}px)`;
+   context.setTransform(ratio,0,0,ratio,0,0);context.clearRect(0,0,width,height);context.translate(-left,-top);
+   context.textBaseline='middle';
+   let font='';
+   for(const {c,r,x,y,w,h} of marks){
+    if(font!==c.font){font=c.font;context.font=font;}
+    context.save();context.beginPath();context.rect(x,y,w,h);context.clip();
+    context.fillStyle=c.bg;context.fillRect(x,y,w,h);context.fillStyle=effectColor||c.color;
+    context.fillText(alphabet[Math.floor(Math.random()*alphabet.length)],r.left,r.top+r.height/2,r.width);context.restore();
+   }
+  }
+  if(active.size)frame=requestAnimationFrame(paint);
  }
- function reveal(node,{key,force=false,from=0,baseline=false,targets=null}={}){if(!node||!key||node.closest(excluded))return;if(seen.has(key)&&!force)return;seen.add(key);if(baseline||!settings.enabled||reduced()||!visible(node))return;const list=cells(node,from,targets);if(!list.length)return;stop(key);const canvas=document.createElement('canvas');canvas.className='text-reveal-overlay';canvas.dataset.textReveal=key;canvas.dataset.duration=String(settings.duration);canvas.setAttribute('aria-hidden','true');(node.closest('dialog[open]')||document.body).append(canvas);const start=performance.now();active.set(key,{node,canvas,start,end:start+settings.duration,cells:list,preset:settings.preset});if(!frame)frame=requestAnimationFrame(paint);}
+ function reveal(node,{key,force=false,from=0,baseline=false,targets=null}={}){if(!node||!key||node.closest(excluded))return;if(seen.has(key)&&!force)return;seen.add(key);if(seen.size>8192)seen.delete(seen.values().next().value);if(document.hidden||baseline||!settings.enabled||reduced()||!visible(node))return;const list=cells(node,from,targets);if(!list.length)return;
+  // A quick translation at the incoming edge, not a veil over an entire page.
+  // Spend a fixed glyph budget, leaving the rest instantly readable.
+  const limit=economical?120:340;
+  if(list.length>limit)list.splice(0,list.length-limit);
+  stop(key);const canvas=document.createElement('canvas');canvas.className='text-reveal-overlay';canvas.dataset.textReveal=key;canvas.dataset.duration=String(settings.duration);canvas.setAttribute('aria-hidden','true');(node.closest('dialog[open]')||document.body).append(canvas);const start=performance.now();active.set(key,{node,canvas,start,end:start+settings.duration,cells:list,preset:settings.preset});if(!frame)frame=requestAnimationFrame(paint);}
  function keyFor(text){const el=text.parentElement,anchor=el.closest('[data-reveal-key],[data-key],[data-communication-id],[data-session-id],[id],[data-widget-id]')||document.body;let path='',n=text;while(n&&n!==anchor){path=':'+Array.prototype.indexOf.call(n.parentNode.childNodes,n)+path;n=n.parentNode;}const identity=anchor.dataset.revealKey||anchor.dataset.key||anchor.dataset.communicationId||anchor.dataset.sessionId||anchor.id||anchor.dataset.widgetId||'body';return identity+path;}
- function scan(root){if(!root?.isConnected||!visible(root))return;const enrolled=new Set([...active.values()].flatMap(a=>a.cells.map(c=>c.text))),walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let text;const fresh=[];while((text=walker.nextNode())){const el=text.parentElement;if(!text.textContent.trim()||el.closest(excluded+',#messages')||!visible(el))continue;const key=keyFor(text);if(slots.has(key))continue;slots.add(key);if(!enrolled.has(text))fresh.push({text,key});}if(fresh.length){const key='appearance:'+fresh.map(x=>x.key).join('|');reveal(root,{key,targets:new Set(fresh.map(x=>x.text))});}}
- function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;scan(document.body);});}
+ function scan(root){if(document.hidden||!root?.isConnected||!visible(root))return;const enrolled=new Set([...active.values()].flatMap(a=>a.cells.map(c=>c.text))),walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let text;const fresh=[];while((text=walker.nextNode())){const el=text.parentElement;if(!text.textContent.trim()||el.closest(excluded+',#messages')||!visible(el))continue;const key=keyFor(text);if(slots.has(key))continue;slots.add(key);if(slots.size>8192)slots.delete(slots.values().next().value);if(!enrolled.has(text))fresh.push({text,key});}if(fresh.length){const key='appearance:'+fresh.map(x=>x.key).join('|');reveal(root,{key,targets:new Set(fresh.map(x=>x.text))});}}
+ function schedule(){if(scheduled||document.hidden)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;scan(document.body);});}
  function panel(node){if(!node)return;reveal(node,{key:'panel:'+(node.id||node.dataset.widgetId||'popup'),force:true});}
  function tooltips(){let owner=null,tooltip=null,title='',description=null;function close(){if(owner){owner.title=title;if(description===null)owner.removeAttribute('aria-describedby');else owner.setAttribute('aria-describedby',description);}tooltip?.remove();owner=tooltip=null;}
   function open(event){const target=event.target.closest?.('[title]');if(!target||target.closest(excluded)||!target.title.trim())return;if(owner===target)return;close();owner=target;title=target.title;description=target.getAttribute('aria-describedby');target.removeAttribute('title');tooltip=document.createElement('div');tooltip.id='augment-text-tooltip';tooltip.role='tooltip';tooltip.className='text-tooltip';tooltip.textContent=title;target.setAttribute('aria-describedby',[description,tooltip.id].filter(Boolean).join(' '));(target.closest('dialog[open]')||document.body).append(tooltip);const r=target.getBoundingClientRect(),t=tooltip.getBoundingClientRect();tooltip.style.left=Math.max(8,Math.min(r.left,innerWidth-t.width-8))+'px';tooltip.style.top=Math.max(8,Math.min(r.bottom+6,innerHeight-t.height-8))+'px';panel(tooltip);}
   document.addEventListener('pointerover',open);document.addEventListener('focusin',open);for(const name of ['pointerout','focusout'])document.addEventListener(name,e=>{if(owner&&!owner.contains(e.relatedTarget))close();});document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});document.addEventListener('scroll',close,true);window.addEventListener('resize',close);
  }
- function start(root=document.body){if(observer)return;scan(root);observer=new MutationObserver(records=>{for(const r of records){if(r.type==='attributes'&&r.oldValue!==r.target.getAttribute(r.attributeName)&&r.target.matches('[role=menu],dialog,details,[data-widget-id],[data-reveal-panel]')&&visible(r.target))panel(r.target);}schedule();});observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeOldValue:true,attributeFilter:['hidden','open','inert']});tooltips();
+ function start(root=document.body){if(observer)return;
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else schedule();});
+  scan(root);observer=new MutationObserver(records=>{for(const r of records){if(r.type==='attributes'&&r.oldValue!==r.target.getAttribute(r.attributeName)&&r.target.matches('[role=menu],dialog,details,[data-widget-id],[data-reveal-panel]')&&visible(r.target))panel(r.target);}schedule();});observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeOldValue:true,attributeFilter:['hidden','open','inert']});tooltips();
   matchMedia?.('(prefers-reduced-motion:reduce)').addEventListener?.('change',()=>{if(reduced())clear();});
  }
  // Kept for existing plugin callers; new callers use the richer reveal API.

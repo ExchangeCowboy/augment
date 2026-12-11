@@ -102,6 +102,20 @@ body:has(#dock){display:flex;flex-direction:column}#dock{flex:1;min-height:0;hei
 #conversation-menu #delete-conversation{color:#ffac9f}.agent-badge{border-radius:7px 2px;color:color-mix(in srgb,var(--agent-color) 48%,white);font:600 12px Space;margin-right:6px}
 #agent-list .agent-row{padding:8px 2px;flex-wrap:wrap}.agent-edit{font-size:13px}#backchatter-log p{color:var(--muted)}#backchatter-log article{padding:16px 4px;font-size:14px}
 #backchatter-log time,.message-label time{font:12px Plex;color:var(--muted)}.exchange{font-size:12px;padding:4px 8px}
+/* A thumb-sized reading instrument in the unused outer margin. */
+body:has(.in-flight) #seal canvas{visibility:hidden}
+.in-flight{position:fixed;pointer-events:none;z-index:12;transform-origin:50% 50%}
+.unread-flag{font-size:12px;padding-left:8px;color:#93e9b9}
+#thread{position:absolute;right:16px;top:clamp(100px,20%,260px);height:min(41%,380px);width:32px;z-index:2;cursor:ns-resize;touch-action:none;color:var(--silver);user-select:none}
+#thread canvas{display:block;width:100%;height:100%;opacity:.42;transition:opacity .16s var(--ease)}
+#thread:is(:focus-visible,:hover) canvas{opacity:.92}
+#thread:before,#thread:after{content:'';position:absolute;left:50%;pointer-events:none}
+#thread:before{width:1px;height:100%;background:linear-gradient(transparent,var(--edge) 16% 84%,transparent)}
+#thread:after{top:var(--at);width:7px;height:7px;background:var(--bright);box-shadow:0 0 0 3px var(--bg);transform:translate(-50%,-50%) rotate(45deg)}
+#thread-tip{position:absolute;top:clamp(16%,var(--at),84%);right:40px;transform:translateY(-50%);width:300px;padding:14px 18px;border-radius:14px 3px;background:#101a22;box-shadow:0 8px 36px #0008;border:1px solid var(--edge);border-right-color:var(--bright);font-size:14px;overflow-wrap:anywhere;pointer-events:none}
+@container(max-width:910px){#thread{display:none}}
+@media(max-height:640px){#thread{display:none}}
+.layout-editing #thread,.origin #thread{display:none}
 /* Open space becomes a reading column on the first message. */
 #horizon{display:none;flex:1;min-height:0;position:relative;align-items:center;justify-content:center;flex-direction:column;overflow:hidden}
 .origin #horizon{display:flex}.field{position:relative;display:grid;place-items:center;width:100%;height:clamp(100px,38vh,450px);flex-shrink:1;min-height:0;pointer-events:none}
@@ -168,12 +182,33 @@ body[data-page=admin]{display:flex;flex-direction:column}.admin{display:grid;gri
 .admin-scroll p,.admin-scroll dl{overflow-wrap:anywhere}.admin-scroll p{color:var(--silver)}.mod-row p{font-size:14px}.mod-row{padding:18px 0}.sample{height:160px;overflow:hidden}.sample .field{height:100%}.sample .stone{width:124px}
 #skin-preset{grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:8px}#skin-preset label{padding:12px;border-radius:7px}#skin-preset .skin-swatch{transform:rotate(45deg);border-radius:3px;margin:0 5px}
 body[data-page=login]{overflow:auto;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,var(--wash),var(--bg) 62%)}
-[data-page=login] .admin{display:block;text-align:center;width:min(350px,88vw)}[data-page=login] .pendant{width:116px}#login{margin-top:28px;text-align:left;padding:28px 0;border-top:1px solid var(--edge)}
+[data-page=login] .admin{display:block;text-align:center;width:min(350px,88vw)}[data-page=login] .pendant{width:clamp(90px,17vh,168px);filter:drop-shadow(0 10px 12px #0009)}
+[data-page=login] h1{letter-spacing:.23em;text-indent:.23em;text-transform:uppercase;font-size:clamp(20px,2.4vh,28px)}
+[data-page=login] .admin-card{position:relative}
+[data-page=login] .admin-card:before{content:'';position:absolute;left:0;right:0;top:clamp(45px,8.5vh,84px);height:1px;pointer-events:none;background:linear-gradient(to right,transparent,var(--edge) 20%,transparent 35% 65%,var(--edge) 80%,transparent)}
+[data-page=login] .edition{display:inline-block;margin-top:6px}
+#login{margin-top:28px;text-align:left;padding:28px 0;border-top:1px solid var(--edge)}
 @container (max-width:530px){.conversation-heading{padding:10px;min-height:56px;gap:2px}#conversation-title{font-size:16px}#conversation-created{font-size:11px}#messages{padding:12px 6px}.message{font-size:16px}.user .message-text{max-width:96%}#workline,#composer{width:calc(100% - 20px)}#composer{padding:9px}.composer-actions{gap:4px}#send{padding:9px 13px}#turn-status{font-size:12px}#signature{margin-top:0}}
 @container (max-width:260px){.panel-heading h2{font-size:13px}#dock .panel-heading{padding:8px;gap:2px}.panel-heading button{padding:3px}#sessions,#activity{padding:6px}}
 @media(max-width:900px){header{height:56px;padding:0 10px;gap:2px}#quick-new{margin-left:0}header button,header a{padding:6px}header span:not(.header-space),header kbd{display:none}.wordmark{font-size:14px;letter-spacing:.06em;padding:4px}.admin{grid-template-columns:180px minmax(0,1fr)}.admin-nav{padding:14px 10px}}
 @media(max-width:699px){.admin{display:flex;flex-direction:column}.admin-nav{display:flex;flex-direction:row;align-items:center;gap:3px;flex-shrink:0;padding:8px;flex-wrap:wrap;border-bottom:1px solid var(--edge)}.admin-nav h1{display:none}.admin-nav button,.admin-nav [data-section]{padding:6px;font-size:13px}#save-changes-status{margin:0;max-height:58px;overflow:auto}.admin-scroll{padding:22px 17px}.admin-scroll form{max-width:100%}.map-controls{font-size:12px;gap:5px}}
-@media(max-width:535px){header{padding:0 4px}header button,header a{padding:5px}#quick-new{border:0}button.wordmark:after{margin-left:2px}#mem-link,#edit-dock{display:none}.agent-switcher{flex:1}.wordmark{max-width:100%}#dock{padding-bottom:34px}.corner-tab{padding:0 10px}.origin #composer{margin-bottom:12dvh}#turn-index{font-size:12px}}
+@media(max-width:535px){header{padding:0 4px}header button,header a{padding:5px}#quick-new{border:0}button.wordmark:after{margin-left:2px}#mem-link,#edit-dock{display:none}.header-space{flex:0}.agent-switcher{flex:1}.wordmark{max-width:100%}#dock{padding-bottom:34px}.corner-tab{padding:0 10px}.origin #composer{margin-bottom:12dvh}#turn-index{font-size:12px}}
 @media(max-height:640px){header{height:44px}#signature{display:none}.origin #composer{margin-bottom:48px}#conversation-created{display:none}.conversation-heading{min-height:40px;padding:2px 12px}#workline{min-height:35px}#composer{padding:6px 10px}#message{max-height:13dvh}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){#composer,.tool-record,button{border:1px solid ButtonText}.silk{display:none}}
+
+/* The map is still a content-free canvas. The lens changes the inventory in view. */
+.memory-map-fullscreen{--bright:color-mix(in srgb,var(--orange) 48%,white)}
+.memory-map-fullscreen canvas{touch-action:none;cursor:grab}.memory-map-fullscreen canvas:active{cursor:grabbing}
+.memory-map-fullscreen canvas:focus-visible{outline:2px solid var(--bright);outline-offset:-3px}
+.map-title,#lens{position:absolute;left:clamp(14px,3vw,64px);right:clamp(14px,3vw,64px)}
+.map-title{top:3dvh;display:flex;gap:10px;align-items:center;font:19px Space;pointer-events:none}
+.map-title a{pointer-events:auto}.map-title small{font:11px Plex;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-left:8px}
+#map-count{color:var(--bright);font:14px Plex;margin-top:4px}#lens{bottom:max(3dvh,env(safe-area-inset-bottom));pointer-events:none}
+#layers,.map-tools{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}.map-tools{margin-top:9px}
+#lens button{pointer-events:auto;font-size:14px;min-height:38px;padding:7px 12px;background:#0c141bed;border:1px solid var(--edge);border-radius:9px 3px}
+#lens button:hover,#lens button[aria-pressed=true]{color:var(--bright);border-color:currentColor}#lens .map-tools button{font-size:13px;border-color:transparent}
+#legend{width:min(455px,92vw)}#legend div{line-height:1.55;margin-bottom:18px}.map-error{position:absolute;top:44%;left:8%;right:8%;color:var(--muted);text-align:center}
+@media(max-width:600px),(max-height:540px){#lens button,#lens .map-tools button{font-size:12px;padding:6px 9px;min-height:35px}#layers{flex-wrap:nowrap;justify-content:flex-start;overflow:auto;pointer-events:auto}#layers button{flex:none}.map-tools{gap:2px}}
+.message-text .copy-code{display:block;margin:-12px 0 18px auto;font-size:13px;color:var(--bright);border-color:var(--edge);padding:5px 12px;border-radius:3px 3px 10px 3px}
+#backchatter-log details{margin-bottom:6px}#backchatter-log summary{font:13px Plex;color:var(--muted);cursor:pointer}

@@ -1,2 +1,18 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Memory Map</title><link rel="stylesheet" href="/assets/ui.css"><script src="/assets/memory-map.js" defer></script></head><body class="memory-map-fullscreen"><canvas data-memory-map aria-label="Memory Map"></canvas></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Map · Augment · Experiment</title><link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/assets/ui.css"><script src="/assets/memory-map.js" defer></script></head>
+<body class="memory-map-fullscreen">
+<canvas data-memory-map tabindex="0" aria-label="Memory Map. Drag or use the left and right arrow keys to turn."></canvas>
+<div class="map-title"><a href="/" aria-label="Conversation"><img src="/assets/logo.png" alt="" width="42" height="42"></a>
+<div>Memory Map <small>Experimental</small><div id="map-count" role="status">Reading inventory…</div></div></div>
+<section id="lens" aria-label="Explore the map">
+ <div id="layers" role="group" aria-label="Isolate a layer"></div>
+ <div class="map-tools"><button id="spin">Pause rotation</button><button id="turn-left" aria-label="Rotate left">←</button><button id="turn-right" aria-label="Rotate right">→</button>
+ <button id="about-map" aria-haspopup="dialog">How to read it</button></div>
+</section>
+<dialog id="legend" aria-label="About this map"><form method="dialog"><h2>Reading the map</h2>
+<div>Pick a layer to see its points in place. Drag to rotate. Choose All to see how the layers fit together.</div>
+<div>A point represents an inventory entry, such as a line of identity text, a document, a session or a database record. It does not count facts learned. Positions are stable. Lines group entries visually, not by meaning.</div>
+<div>The map receives no memory text. Light moving between points during a turn signals work, not which memories were used.</div>
+<button>Close</button></form></dialog></body></html>

@@ -136,7 +136,7 @@ if(document.body.dataset.page==='admin'){
   // unobserved CLI/A2A work or mark a review as a foreground conversation turn.
   if(epoch!==activityEpoch)return;
   if(!selected){const retained=localStorage.getItem('augment-web-session');selected=sessions.some(s=>s.id===retained)?retained:sessions[0]?.id;if(selected)localStorage.setItem('augment-web-session',selected);}
-  window.AugmentWidgets.conversations($('sessions'),visible,selected,{select:switchTo,menu:openMenu});
+  window.AugmentWidgets.conversations($('sessions'),visible,selected,{select:switchTo,menu:openMenu,inventory:sessions});
   if(!selected){refreshing=false;await create();return;}if(!drafts.has(selected))await restoreDraft(selected);
   const id=selected;const data=await api('/api/sessions/'+id);if(id===selected&&epoch===activityEpoch){render(data);const entry=await api('/api/sessions/'+id+'/private-entry');if(id===selected&&epoch===activityEpoch)privateEntry.show(id,entry.prompt);}dock?.refreshCommunications();
  if(!connected){connected=true;for(const [id,d]of drafts)if(d.dirty)saveDraft(id).then(()=>{submissionErrors.delete(id);if(id===selected)error('');}).catch(e=>chatError(id,e));}$('turn-status').dataset.connected='true';}catch(e){privateEntry.close();connected=false;window.AugmentExperience?.disconnected();$('turn-status').dataset.connected='false';$('turn-status').textContent='Disconnected';error('Disconnected. Unsaved edits are only in this page until a server save succeeds; closing can lose them. '+e.message);}finally{refreshing=false;if(epoch!==activityEpoch)void refresh();}}

@@ -79,6 +79,7 @@ window.AugmentExperience = (() => {
    while(luminance()<.48)for(let i=0;i<3;i++)color[i]+=(255-color[i])*.09;
    root.style.setProperty('--bright',`rgb(${color.join(',')})`);
    document.querySelectorAll('.stone').forEach(stone);schedule();
+   if($('thread'))drawThread();
  }
  function present({accent,name}) {
    tone(accent);
@@ -107,17 +108,26 @@ window.AugmentExperience = (() => {
  },{passive:true});
  chat.addEventListener('pointerleave',()=>{mark.style.transform='';silk.style.transform='';});
  let flight;
+ function land(){flight?.cancel();flight=null;}
+ motion.addEventListener?.('change',land);addEventListener('resize',land);
+ document.addEventListener('augment-dock-before-layout',land);
  function origin(empty,launch=false) {
    if (chat.classList.contains('origin')===empty) return;
-   flight?.cancel();
-   const from = launch && !motion.matches && !lightweight && !document.hidden ? mark.getBoundingClientRect() : null;
+   land();
+   const from=launch&&!motion.matches&&!lightweight&&!document.hidden?mark.getBoundingClientRect():null;
    chat.classList.toggle('origin',empty);
    if (!from?.width) return;
    const target=seal.querySelector('canvas'), to=target.getBoundingClientRect();
    if (!to.width || !target.animate) return;
-   const dx=from.left+from.width/2-to.left-to.width/2,dy=from.top+from.height/2-to.top-to.height/2;
-   flight=target.animate([{transform:`translate(${dx}px,${dy}px) scale(${from.width/to.width})`},
-      {transform:'none'}],{duration:400,easing:'cubic-bezier(.23,.76,.27,1)'});
+   // Carry the high resolution surface, not an enlarged thumbnail inside the button.
+   const travel=mark.cloneNode(false), ctx=travel.getContext('2d');if(!ctx)return;
+   ctx.drawImage(mark,0,0);travel.className='in-flight';travel.setAttribute('aria-hidden','true');
+   Object.assign(travel.style,{left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px'});
+   page.append(travel);
+   const dx=to.left+to.width/2-from.left-from.width/2,dy=to.top+to.height/2-from.top-from.height/2;
+   const landing=`translate(${dx}px,${dy}px) scale(${to.width/from.width})`;
+   const path=flight=travel.animate([{transform:'none'},{transform:landing}],{duration:380,easing:'cubic-bezier(.22,.72,.22,1)'});
+   path.onfinish=path.oncancel=()=>{travel.remove();if(path===flight)flight=null;};
  }
  // Each path is an ideogram, not a progress meter. Never classify from a prompt,
  // tool arguments, output or private reasoning. Only the public tool name/status.
@@ -170,11 +180,12 @@ window.AugmentExperience = (() => {
  function others() {
    const busy=all.filter(s=>s.busy&&s.id!==current);
    const count=work.backgroundReviews||0;
-   const summary=[busy.length?busy.length+' other active':'',count?count+' skill review'+(count>1?'s':''):''].filter(Boolean).join(' · ');
-   const key=JSON.stringify([summary,busy.map(s=>[s.id,s.title])]);
+   const unread=[...$('sessions').querySelectorAll('button.unseen')].map(b=>({id:b.dataset.sessionId,title:b.firstChild?.textContent||b.title}));
+   const summary=[unread.length?unread.length+' unread':'',busy.length?busy.length+' other active':'',count?count+' skill review'+(count>1?'s':''):''].filter(Boolean).join(' · ');
+   const key=JSON.stringify([summary,unread.map(b=>[b.id,b.title]),busy.map(s=>[s.id,s.title])]);
    if(otherStamp===key)return;
    otherStamp=key;$('parallel').hidden=!summary;set($('parallel'),summary);
-   $('work-other').replaceChildren(...busy.map(s=>button('Working · '+s.title,()=>{inspection.close();openSession(s.id);})));
+   $('work-other').replaceChildren(...unread.map(b=>button('Unread · '+b.title,()=>{inspection.close();openSession(b.id);})),...busy.map(s=>button('Working · '+s.title,()=>{inspection.close();openSession(s.id);})));
  }
  function inspect(index) {
    if (!inspection.open) inspection.showModal();
@@ -201,22 +212,114 @@ window.AugmentExperience = (() => {
    }
    set($('work-summary'),[data.title,labels[kind]||names[kind],records.length+' tool or skill records'].join(' · '));
    if (inspection.open) inspect();
-   const count=history.querySelectorAll('.message.user').length;
-   $('turn-index').hidden=!count;set($('turn-index'),count+(count===1?' turn':' turns'));
+   indexTurns();
  }
  function disconnected() {
    signal('offline');all=[];work={};others();set($('work-summary'),'Disconnected · last received records');
  }
  function reset(){
+   land();cancelPreview();turns=[];thread.hidden=true;reading=-1;$('turn-index').hidden=true;
    signal('idle');$('imprint').replaceChildren();lastStamp='';records=[];
    set($('work-summary'),'Loading conversation…');$('receipts').replaceChildren();
  }
  // Find offers the same verbs and data whether or not their widgets are docked.
  let entries=[];
- function jump(node) {
+ // A vertical thread of paired cuts: one per exchange, not per screen of text.
+ // Previewing doesn't move the reader. Only release or Enter commits the jump.
+ const thread=$('thread'), etching=thread.querySelector('canvas'), tip=$('thread-tip');
+ let turns=[], hovered=-1, reading=-1, drag=null, scrollFrame=0;
+ function fraction(i){return (i+.5)/turns.length;}
+ function label(i){
+   const text=turns[i].querySelector('.message-text')?.textContent || 'Attachment';
+   return `${i+1} / ${turns.length} · ${text.slice(0,124).replace(/\s+/g,' ')}${text.length>124?'…':''}`;
+ }
+ function point(i,preview){
+   if(!turns.length || thread.hidden)return;
+   thread.style.setProperty('--at',(100*fraction(i))+'%');
+   thread.setAttribute('aria-valuenow',String(i+1));
+   thread.setAttribute('aria-valuetext',label(i));
+   tip.hidden=!preview;
+   if(preview)set(tip,label(i));
+ }
+ function cancelPreview(){
+   const id=drag;drag=null;hovered=-1;tip.hidden=true;
+   if(id!==null && thread.hasPointerCapture(id))thread.releasePointerCapture(id);
+   if(reading>=0)point(reading,false);
+ }
+ function syncThread(){
+   scrollFrame=0;
+   if(thread.hidden||!turns.length||!thread.clientHeight)return;
+   const edge=history.getBoundingClientRect().top+Math.min(96,history.clientHeight*.25);
+   let lo=0,hi=turns.length;
+   while(lo<hi){
+     const i=(lo+hi)>>1;
+     if(turns[i].getBoundingClientRect().top<=edge)lo=i+1;else hi=i;
+   }
+   const next=history.scrollTop+history.clientHeight>=history.scrollHeight-2 ? turns.length-1 : Math.max(0,lo-1);
+   if(next===reading)return;
+   reading=next;if(hovered<0)point(next,false);
+ }
+ function track(){if(!thread.hidden&&!scrollFrame)scrollFrame=requestAnimationFrame(syncThread);}
+ function drawThread(){
+   const h=thread.clientHeight;
+   if(!h||thread.hidden||!turns.length)return;
+   const ctx=etching.getContext('2d');if(!ctx)return;
+   const dpr=Math.min(2,devicePixelRatio||1);
+   etching.width=32*dpr;etching.height=h*dpr;ctx.scale(dpr,dpr);
+   ctx.strokeStyle=getComputedStyle(thread).color;ctx.lineWidth=1;
+   // Bound the number of strokes even with thousands of turns. Every turn
+   // remains reachable by arrow keys or from the searchable turn count.
+   const step=Math.max(1,Math.ceil(turns.length*5/h));
+   ctx.beginPath();
+   for(let i=0;i<turns.length;i+=step){
+     const y=Math.round(h*fraction(i))+.5,cut=i%(step*5)===0?11:7;
+     ctx.moveTo(16-cut,y-1);ctx.lineTo(14,y-1);ctx.lineTo(16,y+1);ctx.lineTo(18,y-1);ctx.lineTo(16+cut,y-1);
+   }
+   ctx.stroke();track();
+ }
+ function indexTurns(){
+   const list=[...history.querySelectorAll('article.message.user')];
+   if(list.length===turns.length&&list[0]===turns[0]&&list.at(-1)===turns.at(-1)){track();return;}
+   cancelPreview();reading=-1;turns=list;thread.hidden=list.length<2;
+   thread.setAttribute('aria-valuemax',String(Math.max(1,list.length)));
+   if(!thread.hidden){point(0,false);drawThread();}
+   $('turn-index').hidden=!list.length;
+   set($('turn-index'),list.length+(list.length===1?' turn':' turns'));
+ }
+ function previewAt(e){
+   const box=thread.getBoundingClientRect();
+   const i=Math.min(turns.length-1,Math.max(0,Math.floor((e.clientY-box.top)*turns.length/box.height)));
+   if(hovered!==i){hovered=i;point(i,true);}
+ }
+ function commitTurn(){
+   const i=hovered;if(i<0)return;
+   cancelPreview();jump(turns[i],true);track();
+ }
+ thread.addEventListener('pointerdown',e=>{
+   if(e.button!==0||!e.isPrimary)return;
+   drag=e.pointerId;thread.setPointerCapture(drag);previewAt(e);
+ });
+ thread.addEventListener('pointermove',e=>{if(e.isPrimary&&(drag!==null||e.pointerType!=='touch'))previewAt(e);});
+ thread.addEventListener('pointerleave',()=>{if(drag===null)cancelPreview();});
+ thread.addEventListener('pointerup',e=>{if(e.pointerId===drag)commitTurn();});
+ thread.addEventListener('lostpointercapture',cancelPreview);
+ thread.addEventListener('blur',cancelPreview);
+ thread.addEventListener('keydown',e=>{
+   const i=hovered>=0?hovered:Math.max(0,reading);
+   const moves={ArrowUp:i-1,ArrowLeft:i-1,ArrowDown:i+1,ArrowRight:i+1,Home:0,End:turns.length-1,PageUp:i-5,PageDown:i+5};
+   if(Object.hasOwn(moves,e.key)){
+     hovered=Math.max(0,Math.min(turns.length-1,moves[e.key]));point(hovered,true);
+   }else if(e.key==='Escape')cancelPreview();
+   else if(e.key==='Enter'||e.key===' ')commitTurn();else return;
+   e.preventDefault();
+ });
+ history.addEventListener('scroll',track,{passive:true});
+ if(window.ResizeObserver)new ResizeObserver(drawThread).observe(thread);
+ function jump(node,keepFocus=false) {
    if(!node.isConnected)return;
    history.dispatchEvent(new Event('pointerdown'));
-   history.focus({preventScroll:true});node.scrollIntoView({block:'start',behavior:'instant'});
+   if(!keepFocus)history.focus({preventScroll:true});
+   node.scrollIntoView({block:'start',behavior:'instant'});
    if(!motion.matches)node.animate?.([{background:'var(--wash)'},{background:'transparent'}],{duration:620});
  }
  function results(){
@@ -225,7 +328,10 @@ window.AugmentExperience = (() => {
    out.replaceChildren(...found.slice(0,100).map(([category,title,fn])=>{
      const item=button('',()=>{finder.close();fn();});
      const tag=document.createElement('small'), label=document.createElement('span');
-     tag.textContent=category;label.textContent=title;item.append(tag,label);return item;
+     tag.textContent=category;
+     const start=text?Math.max(0,title.toLocaleLowerCase().indexOf(text)-36):0;
+     label.textContent=(start?'…':'')+title.slice(start,start+210)+(title.length>start+210?'…':'');
+     item.append(tag,label);return item;
    }));
    if(!found.length)out.textContent='No matches. Try a conversation title or a word in this chat.';
    if(found.length>100)out.append('Showing 100 results. Type to narrow your search.');
