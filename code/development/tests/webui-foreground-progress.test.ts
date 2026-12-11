@@ -19,6 +19,7 @@ async function fixture(){
   else value=structuredClone(data);
   return {ok:true,status:p.endsWith('/turn')?202:200,json:async()=>value};
  }) as any;
+ w.eval(await readFile(new URL('private-entry.js',assets),'utf8'));
  w.eval(await readFile(new URL('ui.js',assets),'utf8'));await until(()=>!(d.getElementById('message') as HTMLTextAreaElement).disabled&&d.getElementById('turn-status')!.dataset.connected==='true');
  return {dom,w,d,data,rejectAdmission(){rejectAdmission=true;},holdList(){listEntered=false;const snapshot={sessions:[structuredClone(data)],work:{working:data.busy}};let release!:()=>void;list=new Promise(r=>release=()=>{list=undefined;r(snapshot);});return {release,entered:()=>listEntered};},holdEffects(){effectsEntered=false;let release!:()=>void;effects=new Promise(r=>release=()=>{effects=undefined;r({enabled:false});});return {release,entered:()=>effectsEntered};},tick(){(w as any).tick();}};
 }

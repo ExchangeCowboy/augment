@@ -110,6 +110,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   ['/',['index.html','text/html; charset=utf-8']],['/mem-map/',['memory-map.html','text/html; charset=utf-8']],['/assets/memory-map.js',['memory-map.js','text/javascript; charset=utf-8']],['/admin',['admin.html','text/html; charset=utf-8']],
   ['/assets/private-entry.js',['private-entry.js','text/javascript; charset=utf-8']],['/assets/ui.css',['ui.css','text/css; charset=utf-8']],['/assets/ui.js',['ui.js','text/javascript; charset=utf-8']],
   ['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
+  ['/assets/experience.js',['experience.js','text/javascript; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
   ['/assets/logo.png',['logo.png','image/png']],
   ['/assets/plex.ttf',['plex.ttf','font/ttf']],['/assets/space.ttf',['space.ttf','font/ttf']],
@@ -381,7 +382,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
    }
    if(path==='/api/self'&&req.method==='GET'){
     // Only this installation's configured identity: no peer discovery or access.
-    const name=await loadPersonalName(dataRoot),configured=await mods.extension<{id:string}>('webIdentity',lifecycleTools),id=configured?.id??'Augment';send(res,200,{id,name,agents:[{id,name,self:true}]});return;
+    const name=await loadPersonalName(dataRoot),configured=await mods.extension<{id:string}>('webIdentity',lifecycleTools),id=configured?.id??'Augment';send(res,200,{id,name,communication:!!configured,agents:[{id,name,self:true}]});return;
    }
    if(path==='/api/sessions'||path.startsWith('/api/sessions?')){
     if(req.method==='GET'){
