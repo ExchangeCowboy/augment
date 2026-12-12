@@ -133,9 +133,9 @@ body:has(#dock){display:flex;flex-direction:column}#dock{flex:1;min-height:0;hei
 /* Open space becomes a reading column on the first message. */
 #horizon{display:none;flex:1;min-height:0;position:relative;align-items:center;justify-content:center;flex-direction:column;overflow:hidden}
 .origin #horizon{display:flex}.field{position:relative;display:grid;place-items:center;width:100%;height:clamp(100px,38vh,450px);flex-shrink:1;min-height:0;pointer-events:none}
-.silk{position:absolute;width:100%;height:100%;inset:0;transition:transform .48s var(--ease);mask-image:linear-gradient(90deg,transparent,#000 21% 79%,transparent)}
+.silk{position:absolute;width:100%;height:100%;inset:0;mask-image:linear-gradient(90deg,transparent,#000 21% 79%,transparent)}
 .stone{position:relative;background:center/contain no-repeat url('/assets/pendant.svg');aspect-ratio:1}.stone.ready{background:none}
-.field .stone{width:clamp(70px,21vh,218px);height:auto;max-width:40%;max-height:100%;object-fit:contain;transition:transform .38s var(--ease);filter:drop-shadow(0 13px 10px #0009)}
+.field .stone{width:clamp(70px,21vh,218px);height:auto;max-width:40%;max-height:100%;object-fit:contain;filter:drop-shadow(0 13px 10px #0009)}
 #signature{font-size:clamp(16px,2vh,24px);letter-spacing:.38em;text-indent:.38em;margin:-5vh 0 1.5vh;text-align:center;max-width:90%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:var(--silver)}
 .conversation-heading{padding:13px clamp(14px,3vw,50px);gap:7px;min-height:66px}.conversation-heading>div{min-width:0;flex:1}
 #conversation-title{font-size:19px;color:var(--text);text-overflow:ellipsis;overflow:hidden;white-space:nowrap;letter-spacing:.01em}

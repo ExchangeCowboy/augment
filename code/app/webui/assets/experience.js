@@ -167,20 +167,6 @@ window.AugmentExperience = (() => {
    if(!flowing||motion.matches)return;
    clearTimeout(delay);cancelAnimationFrame(frame);frame=0;delay=setTimeout(schedule,480);
  });
- let pointerFrame=0;
- chat.addEventListener('pointermove',e=>{
-   if (!chat.classList.contains('origin') || motion.matches || lightweight || e.pointerType==='touch' || pointerFrame) return;
-   pointerFrame=requestAnimationFrame(()=>{
-     pointerFrame=0;if(!chat.classList.contains('origin')||motion.matches)return;
-     const box=field.getBoundingClientRect();
-     if(!box.width||!box.height)return;
-     const x=Math.min(1,Math.max(-1,2*(e.clientX-box.left)/box.width-1));
-     const y=Math.min(1,Math.max(-1,2*(e.clientY-box.top)/box.height-1));
-     mark.style.transform=`perspective(660px) rotateY(${x*13}deg) rotateX(${-y*11}deg) translate(${x*5}px,${y*4}px)`;
-     silk.style.transform=`translate(${-x*8}px,${-y*5}px)`;
-   });
- },{passive:true});
- chat.addEventListener('pointerleave',()=>{mark.style.transform='';silk.style.transform='';});
  let recession;
  function land(){recession?.cancel();recession=null;}
  motion.addEventListener?.('change',land);addEventListener('resize',land);
@@ -191,7 +177,6 @@ window.AugmentExperience = (() => {
    const from=launch&&!motion.matches&&!lightweight&&!document.hidden?mark.getBoundingClientRect():null;
    chat.classList.toggle('origin',empty);depth.hidden=empty;
    dock.classList.toggle('recessed',!empty);
-   mark.style.transform='';silk.style.transform='';
    if(empty){schedule();return;}
    align();
    if(!from?.width||!intaglio.animate||!diameter)return;
