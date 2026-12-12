@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="-256 -256 512 512">
+ <title>Augment</title>
+ <defs>
+  <linearGradient id="edge" x2=".7" y2="1">
+   <stop stop-color="#fff"/><stop offset=".16" stop-color="#747474"/><stop offset=".37" stop-color="#e6e6e6"/><stop offset=".53" stop-color="#525252"/><stop offset=".81" stop-color="#a6a6a6"/><stop offset="1" stop-color="#434343"/>
+  </linearGradient>
+  <linearGradient id="titanium" x1="0" y1="0" x2="1" y2=".8">
+   <stop stop-color="#a9a9a9"/><stop offset=".27" stop-color="#545454"/><stop offset=".5" stop-color="#2a2a2a"/><stop offset=".68" stop-color="#696969"/><stop offset="1" stop-color="#242424"/>
+  </linearGradient>
+  <linearGradient id="blade" x2="0" y2="1"><stop stop-color="#b7b7b7"/><stop offset=".35" stop-color="#838383"/><stop offset="1" stop-color="#363636"/></linearGradient>
+  <linearGradient id="amber" x2=".35" y2="1"><stop stop-color="#ffc376"/><stop offset=".52" stop-color="#ff9100"/><stop offset="1" stop-color="#843700"/></linearGradient>
+  <g id="half" stroke-linejoin="round">
+   <path d="M7 -223H51L83 -191V-164L190 -43V-8H74L7 -83Z M37 -160V-97L88 -39H158L53 -160Z" fill-rule="evenodd" fill="url(#titanium)" stroke="url(#edge)" stroke-width="3"/>
+   <path d="M7 83L74 8H190V41L7 243Z M37 98V163L149 40H89Z" fill-rule="evenodd" fill="url(#titanium)" stroke="url(#edge)" stroke-width="3"/>
+   <path fill="url(#blade)" d="M10 -217H48L75 -190V-167L55 -188H24V-90L10 -84Z M10 84L29 95V183L10 230Z"/>
+   <path d="M13 -82L75 -13H182L157 -32H85L32 -92Z M13 82L76 13H182L153 32H85L32 92Z" fill="#999" opacity=".7"/>
+   <path d="M15 -82L77 -17H174 M30 -100V-170H57L175 -35 M14 83L77 15H172 M28 102V185L169 32" stroke="#171717" stroke-width="3" fill="none"/>
+   <path d="M10 -86L76 -11H188 M10 86L76 11H188 M34 101V171L155 38 M38 -97L88 -39H154" fill="none" stroke="#eaeaea" stroke-width="1.6"/>
+   <path d="M6 -214V-85 M7 84V235" stroke="#d6d6d6" stroke-width="2"/>
+   <path d="M16 -207H45L62 -190 M96 -134L178 -41 M178 44L56 179" stroke="#fafafa" opacity=".65" fill="none"/>
+  </g>
+ </defs>
+ <use xlink:href="#half"/><use xlink:href="#half" transform="scale(-1 1)"/>
+ <path d="M0 -77L69 0 0 77 -69 0Z" fill="#161616" stroke="url(#edge)" stroke-width="4"/>
+ <path d="M0 -62L55 0 0 62 -55 0Z" fill="url(#amber)"/>
+ <path d="M0 -62L55 0 23 -5 -4 -24Z" fill="#ffe6ac"/><path d="M-55 0L0 -62 -4 -24 -23 6Z" fill="#ac4700"/>
+ <path d="M0 62L-55 0 -23 6 4 24Z" fill="#ffbf58"/><path d="M0 62L55 0 23 -5 4 24Z" fill="#b54b00"/>
+</svg>

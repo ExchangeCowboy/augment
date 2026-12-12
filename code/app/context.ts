@@ -13,6 +13,7 @@ export function contextSize(input: ProviderInput, overhead = 0): number {
 
 /** A disposable model view; the original transcript remains untouched. */
 export class WorkingContext {
+  preparedCharacters = 0;
   through = 0;
   summary = "";
   compactAt: number;
@@ -26,7 +27,7 @@ export class WorkingContext {
     this.overhead = overhead;
     this.summaryGuidance = summaryGuidance;
   }
-  reset(): void { this.through = 0; this.summary = ""; }
+  reset(): void { this.preparedCharacters = 0; this.through = 0; this.summary = ""; }
   private view(history: Entry[], pinned: Entry[], through = this.through, summary = this.summary): Entry[] {
     const recent = history.slice(through);
     return [
@@ -40,6 +41,7 @@ export class WorkingContext {
     const history = input.history as Entry[];
     const view = this.view(history, pinned);
     const before = contextSize({ ...input, history: view }, this.overhead);
+    this.preparedCharacters = before;
     if (before <= this.compactAt) return view;
 
     // Retain recent exchanges intact, including an action/result pair at the boundary.
@@ -97,6 +99,7 @@ export class WorkingContext {
     if (after >= before || after > CONTEXT_LIMIT) {
       throw new Error("Context compaction could not create enough room. Transcript and previous context preserved; shorten the current input or start a new chat.");
     }
+    this.preparedCharacters = after;
     this.summary = summary; this.through = through;
     onCompact("completed", before, after);
     return compacted;

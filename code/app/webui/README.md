@@ -40,11 +40,24 @@ loop. Terminal launch does not start this listener.
   loaded augment.md context. Names are resolved before model dispatch; custom
   identity, soul/user prose and other owned blocks are not rewritten. An absent
   or empty configured name adds no invented name instruction.
-- The compact strip below the composer projects the native usage ledger: latest
-  completed turn and conversation input/output, with cached input in expandable
-  details. Cached tokens are already included in input. Missing/partial counters
-  are unavailable, never zero; cumulative usage is not context-window occupancy.
-  Context usage remains unavailable unless a supported native counter exists.
+- Shift-click or Shift+Enter toggles a pin without opening the conversation.
+  The conversation menu offers the same action. Search filters both groups;
+  archived chats are excluded from the pinned group. Pins use the normal
+  conversation metadata and revision checks, not a second store.
+- Open the scale beside the chat for provider input/output and recent runs.
+  Cached input is already included in input. Missing counts are not zero.
+  CTX is the latest prepared character count relative to the configured
+  compaction threshold, not the model's token limit. Older runs may not have
+  those readings. The activity panel also has the detailed usage ledger.
+- On the first send the pendant recedes behind the conversation. Only the
+  selected chat's admitted work lights that stone. The header still reflects
+  work across chats. Reduced motion keeps the signal without movement.
+- Backchatter shows newest exchanges first. Scroll down, or focus the list and
+  use Page Down or End, to fetch earlier records. New arrivals keep the current
+  record in view. View exchange isolates a task; All exchanges clears the filter.
+- The activity panel lets you pause the wave and opt into a browser-local
+  chime for successful replies when this tab is hidden or lacks focus.
+  Sound needs a user gesture and browser permission to play audio.
 
 ## Updates while working
 

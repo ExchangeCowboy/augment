@@ -2,7 +2,7 @@ import type { Provider, TokenUsage, ProviderTiming } from "./types.ts";
 import { DiagnosticTrace, safeDiagnosticError } from "./diagnostics.ts";
 
 export type CallUsage = TokenUsage & { mode: "decision" | "compaction" | "memory"; elapsedMs: number; failed: boolean; timing?: ProviderTiming };
-export type RunUsage = { startedAt: string; elapsedMs: number; failed: boolean; calls: CallUsage[] };
+export type RunUsage = { window?: { characters: number; compactAt: number }; startedAt: string; elapsedMs: number; failed: boolean; calls: CallUsage[] };
 
 export function tokenCount(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -46,6 +46,18 @@ export function conversationUsage(runs:RunUsage[],inFlight=false){
  };
  const completed=inFlight?runs.slice(0,-1):runs;
  return {lastTurn:total(completed.slice(-1)),conversation:total(runs),inFlight};
+}
+
+/** Last decision per run. This is the harness's character budget, not model tokens. */
+export function contextSamples(runs: RunUsage[]) {
+  const offset = Math.max(0, runs.length - 32);
+  return runs.slice(offset).map((run, i) => {
+    const size = tokenCount(run.window?.characters);
+    const threshold = tokenCount(run.window?.compactAt);
+    const totals = conversationUsage([run]).conversation;
+    return { turn: offset + i + 1, characters: size, compactAt: threshold || null,
+      input: totals.input, output: totals.output };
+  });
 }
 
 export function usageSummary(runs: RunUsage[]): string {

@@ -8,9 +8,20 @@ test('dock preserves communication-clock ordering and reaches delayed records in
   const dock=await (w as any).AugmentDock.init(api);await new Promise(r=>setTimeout(r,20));
   const ids=()=>[...w.document.querySelectorAll('[data-communication-id]')].map((n:any)=>n.dataset.communicationId);
   assert.deepEqual(ids(),records.slice(0,25).map(r=>r.id),'browser must not re-sort timestamps by arrival sequence');
-  w.document.getElementById('backchatter-more')!.click();await new Promise(r=>setTimeout(r,20));assert.equal(ids().length,50);
+  const log=w.document.getElementById('backchatter-log')!;
+  Object.defineProperties(log,{
+    clientHeight:{value:300},scrollHeight:{get:()=>ids().length*120}
+  });
+  const scroll=async (top:number)=>{
+    log.scrollTop=top;log.dispatchEvent(new w.Event('scroll'));
+    await new Promise(r=>setTimeout(r,35));
+  };
+  await scroll(600);assert.equal(ids().length,25);
+  await scroll(log.scrollHeight-log.clientHeight);assert.equal(ids().length,50);
+  assert.equal(log.scrollTop,2700);assert.equal(log.tabIndex,0);
+  assert.equal(w.document.querySelector('#backchatter-more'),null);
   const delayed={...records[30],id:'delayed-old-origin',sequence:1000};records.splice(30,0,delayed);await dock.refreshCommunications();assert.ok(ids().includes(delayed.id),'refresh re-reads the loaded time range, not only its first page');
-  while(!(w.document.getElementById('backchatter-more') as HTMLButtonElement).hidden){w.document.getElementById('backchatter-more')!.click();await new Promise(r=>setTimeout(r,20));}
+  await scroll(log.scrollHeight-log.clientHeight);
   assert.deepEqual(ids(),records.map(r=>r.id));assert.equal(new Set(ids()).size,records.length);
   records=[...records].filter(r=>r.taskId==='exchange');await dock.openExchange('exchange');assert.equal(w.document.getElementById('backchatter-log')!.dataset.taskId,'exchange');
  }finally{dom.window.close();}

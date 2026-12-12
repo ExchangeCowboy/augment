@@ -8,14 +8,25 @@ window.AugmentWidgets=(()=>{
  const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
  const acknowledgements=load('augment-web-completions'),expansions=load('augment-widget-activity-expansion');
  // Filtering may hide a conversation, but must never acknowledge or forget it.
- function conversations(box,sessions,selected,{select,menu,inventory=sessions}){
+ function conversations(box,sessions,selected,{select,menu,pin,inventory=sessions}){
   const liveIDs=new Set(inventory.map(s=>s.id));for(const id of Object.keys(acknowledgements))if(!liveIDs.has(id))delete acknowledgements[id];
   for(const session of inventory){const completed=session.completed||0;if(!Number.isSafeInteger(acknowledgements[session.id])||session.id===selected)acknowledgements[session.id]=completed;}
   save('augment-web-completions',acknowledgements);
-  const stamp=JSON.stringify([selected,sessions.map(s=>[s.id,s.title,s.busy,s.completed,acknowledgements[s.id]])]);if(box.dataset.revision===stamp)return;
+  const stamp=JSON.stringify([selected,sessions.map(s=>[s.id,s.title,s.busy,s.completed,s.pinned,s.archived,s.revision,acknowledgements[s.id]])]);if(box.dataset.revision===stamp)return;
   const focused=document.activeElement?.dataset.sessionId;box.replaceChildren();
-  for(const session of sessions){const button=document.createElement('button');button.dataset.sessionId=session.id;button.className=session.id===selected?'selected':!session.busy&&(session.completed||0)>acknowledgements[session.id]?'unseen':'';button.classList.toggle('busy',Boolean(session.busy));button.setAttribute('aria-current',String(session.id===selected));button.textContent=session.title;button.title=session.title;
-   if(button.classList.contains('unseen')){const flag=document.createElement('span');flag.className='unread-flag';flag.textContent='New';button.append(flag);}button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-label',session.title+(session.busy?' — working':button.classList.contains('unseen')?' — completed, unread':''));button.onclick=()=>select(session.id);button.oncontextmenu=event=>{event.preventDefault();menu(session,button,event.clientX,event.clientY);};button.onkeydown=event=>{if(event.key==='F2'||event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();menu(session,button);}};box.append(button);if(focused===session.id)button.focus();}
+  const pinned=sessions.filter(s=>s.pinned&&!s.archived);
+  const other=sessions.filter(s=>!s.pinned||s.archived);
+  function heading(label,count){
+   const title=document.createElement('h3');title.className='session-group';
+   title.textContent=label+'  /  '+count;box.append(title);
+  }
+  if(pinned.length)heading('Pinned',pinned.length);
+  for(const session of [...pinned,...other]){
+   if(pinned.length&&session===other[0])heading('Recent',other.length);
+   const button=document.createElement('button');button.dataset.sessionId=session.id;button.className=session.id===selected?'selected':!session.busy&&(session.completed||0)>acknowledgements[session.id]?'unseen':'';button.classList.toggle('busy',Boolean(session.busy));button.setAttribute('aria-current',String(session.id===selected));button.textContent=session.title;
+   if(session.pinned)button.dataset.pinned='true';
+   if(!session.archived)button.setAttribute('aria-keyshortcuts','Shift+Enter');
+   if(button.classList.contains('unseen')){const flag=document.createElement('span');flag.className='unread-flag';flag.textContent='New';button.append(flag);}button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-label',session.title+(session.pinned?' — pinned':'')+(session.busy?' — working':button.classList.contains('unseen')?' — completed, unread':''));button.onclick=event=>event.shiftKey&&pin&&!session.archived?pin(session):select(session.id);button.oncontextmenu=event=>{event.preventDefault();menu(session,button,event.clientX,event.clientY);};button.onkeydown=event=>{if(event.shiftKey&&event.key==='Enter'&&pin&&!session.archived){event.preventDefault();pin(session);return;}if(event.key==='F2'||event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();menu(session,button);}};box.append(button);if(focused===session.id)button.focus();}
   box.dataset.revision=stamp;
  }
  function activity(box,events,sessionID){

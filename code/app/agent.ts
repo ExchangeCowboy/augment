@@ -166,6 +166,9 @@ export class Agent {
       pinned.push(...await this.tools.beforeTurnSnapshots(this.history.findLast(entry => entry.role === "user")?.content ?? "",this.history));
       const history = await this.context.prepare(cancellable, { instructions, history: this.history, tools: specs }, pinned,
         (phase, before, after, detail) => {this.onEvent({ type: "context_compaction", phase, before, after, detail });trace.emit(phase==="started"?"compaction_started":phase==="retrying"?"compaction_retrying":"compaction_completed",{phase,beforeCharacters:before,afterCharacters:after??null,...(detail?{reason:"validation"}:{})});});
+      // Keep only the size of the last prepared decision, never its contents.
+      const run = this.surface === 'WebUI' && this.runs.at(-1);
+      if (run) run.window = { characters: this.context.preparedCharacters, compactAt: this.context.compactAt };
       if(trace.recorder)trace.emit("context_assembled",{instructionsCharacters:instructions.length,historyEntries:history.length,historyCharacters:JSON.stringify(history).length,toolCount:specs.length,pinnedEntries:pinned.length,contextCharacters:instructions.length+JSON.stringify(history).length+JSON.stringify(specs).length+this.context.overhead});
       iteration(this.tools);
       const action = await cancellable.next({ instructions, history, tools: specs,

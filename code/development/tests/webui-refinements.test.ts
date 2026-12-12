@@ -27,7 +27,10 @@ test('browser renders title-only rows, original timestamp, pendant toggle and no
  const dom=await ui(data);try{const d=dom.window.document;
  assert.equal(d.querySelector('#sessions button')?.textContent,'First');
  assert.equal(d.querySelector('#conversation-created')?.getAttribute('datetime'),data.created);
- assert.ok(d.querySelector('#toggle-sessions img[src="/assets/logo.png"]'));
+ assert.ok(d.querySelector('#toggle-sessions[aria-label="Toggle conversations"] canvas.pendant.stone'));
+ const row=d.querySelector('#sessions button')!;
+ assert.equal(row.hasAttribute('title'),false);
+ assert.ok(row.getAttribute('aria-label')?.startsWith(row.textContent!));
  assert.equal(d.querySelector('.panel-bottom'),null);
  assert.equal(d.querySelectorAll('#messages .message').length,2);assert.deepEqual([...d.querySelectorAll('.message-text')].map(e=>e.textContent),['Hello','Finished.']);
  assert.match(d.querySelector('#activity')!.textContent!,/printf hello/);

@@ -32,7 +32,7 @@ import {widgetSettings,validateSettings} from './widget-settings.ts';
 import {effectSettings,validateEffects} from './effect-settings.ts';
 import {ModRegistry} from '../mods.ts';
 import {DiagnosticTrace,safeDiagnosticError} from '../diagnostics.ts';
-import {conversationUsage,type RunUsage} from '../usage.ts';
+import {conversationUsage,contextSamples,type RunUsage} from '../usage.ts';
 import {processJobs} from '../managed-process.ts';
 import {privateEntry} from './private-entry.ts';
 
@@ -40,7 +40,7 @@ export const DEFAULT_WEBUI_PORT=9007;
 const ID=/^web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BODY=65536, MAX_SESSIONS=256, MAX_ACTIVE=4;
 type Steering={entry:Entry;at:string;index?:number};
-type Metadata={steering?:Steering[];id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;stateRevision?:number;ownerRequired?:boolean;recorded?:boolean;messageTimes?:MessageTime[];deleting?:boolean};
+type Metadata={steering?:Steering[];id:string;title:string;created:string;updated:string;busy:boolean;error:string|null;completed?:number;renamed?:boolean;archived?:boolean;pinned?:boolean;revision?:number;draft?:string;draftImages?:string[];draftRevision?:number;stateRevision?:number;ownerRequired?:boolean;recorded?:boolean;messageTimes?:MessageTime[];deleting?:boolean};
 type Live={stopped?:boolean;privateEntry:ReturnType<typeof privateEntry>;controller:AbortController;promise:Promise<void>;completedBefore:number;messageTimes:MessageTime[];lease?:string;provider?:Provider;history?:Entry[];runs?:RunUsage[];preview?:string;currentTool?:string;events:{type:string;name?:string;phase?:string}[]};
 export type WebUIOptions={root:string;dataRoot:string;config:Config;modelOverride?:string;port?:number;providerFactory?:()=>Provider;mods?:ModRegistry};
 export type WebUI={url:string;passwordFile:string;drain:()=>Promise<void>;close:()=>Promise<void>};
@@ -112,6 +112,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   ['/assets/configuration.js',['configuration.js','text/javascript; charset=utf-8']],['/assets/reveal.js',['reveal.js','text/javascript; charset=utf-8']],['/assets/dock.js',['dock.js','text/javascript; charset=utf-8']],['/?edit-layout',['index.html','text/html; charset=utf-8']],
   ['/assets/experience.js',['experience.js','text/javascript; charset=utf-8']],
   ['/assets/markdown.js',['markdown.js','text/javascript; charset=utf-8']],['/assets/widgets.js',['widgets.js','text/javascript; charset=utf-8']],
+  ['/assets/pendant.svg',['pendant.svg','image/svg+xml']],
   ['/assets/logo.png',['logo.png','image/png']],
   ['/assets/plex.ttf',['plex.ttf','font/ttf']],['/assets/space.ttf',['space.ttf','font/ttf']],
   ['/login',['login.html','text/html; charset=utf-8']],
@@ -137,8 +138,8 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
  const visibleMetadata=(m:Metadata)=>{const {steering,messageTimes,draft,draftImages,draftRevision,deleting,...visible}=m;return {...visible,backgroundReview:activeReviews(dataRoot).includes(m.id),busy:active.has(m.id),completed:active.get(m.id)?.completedBefore??m.completed??0};};
  const details=async(m:Metadata)=>{
   const live=active.get(m.id),history=await loadHistory(m.id),projected=[];
-  let usage=conversationUsage([]);
-  try{if(live?.runs)usage=conversationUsage(live.runs,true);else{const ledger=JSON.parse(await readFile(join(dataRoot,'app','metrics',m.id+'.usage.json'),'utf8'));if(ledger.version!==1||!Array.isArray(ledger.runs))throw Error('Invalid usage ledger');usage=conversationUsage(ledger.runs);}}catch{/* Missing or unreadable counters are unavailable, never zero or estimates. */}
+  let usage=conversationUsage([]),samples=contextSamples([]);
+  try{if(live?.runs){usage=conversationUsage(live.runs,true);samples=contextSamples(live.runs);}else{const ledger=JSON.parse(await readFile(join(dataRoot,'app','metrics',m.id+'.usage.json'),'utf8'));if(ledger.version!==1||!Array.isArray(ledger.runs))throw Error('Invalid usage ledger');usage=conversationUsage(ledger.runs);samples=contextSamples(ledger.runs);}}catch{/* Missing or unreadable counters are unavailable, never zero or estimates. */}
   const queued=(m.steering??[]).filter(item=>item.index===undefined||item.index>=history.length).map(item=>({...item.entry,pendingInput:true}));
   for(const entry of timedHistory([...history,...queued],live?live.messageTimes:m.messageTimes)){
    const images:MediaInfo[]=[],files:MediaInfo[]=[];let missingMedia=0;
@@ -150,7 +151,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
   const skillChanges=receipts(dataRoot,m.id);
   for(const receipt of skillChanges)saveSkillActivity(m.id,receipt);
   const managed=processJobs(dataRoot,m.id).map(job=>({id:'process:'+job.id,name:'Run Command job '+job.id,input:'',output:job.state+': '+(job.error??job.progress??'')+(job.result?'\n'+job.result.stdout+'\n'+job.result.stderr:''),status:['queued','running'].includes(job.state)?'requested':job.state==='succeeded'?'completed':'failed'}));
-  return {...visibleMetadata(m),usage,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry was unavailable. Use the native private form, never chat, to enter credentials. No private entry is automatically replayed.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
+  return {...visibleMetadata(m),usage,samples,skillChanges,history:projected,preview:live?.preview?mediaDirectives(live.preview).text:null,events:live?.events??[],activity:[...activityStore.get('__system__'),...(activityStore.get(m.id).length?activityStore.get(m.id):projectActivity(live?.history??history)),...managed],runtime:{...runtime},stateRevision:m.stateRevision??0,ownerAction:m.ownerRequired?'Private vault entry was unavailable. Use the native private form, never chat, to enter credentials. No private entry is automatically replayed.':null,state:live?(live.controller.signal.aborted?'stopping':'working'):m.ownerRequired?'waiting-owner':m.error?'failed':'ready',currentTool:live?.currentTool??null};
  };
  // Transfer durably queued owner input only at a settled Agent boundary. Journal
  // positions before the history write so restart can finish it without duplicates.
@@ -298,7 +299,7 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
     res.setHeader('Set-Cookie',cookie!);send(res,200,{ok:true});return;
    }
    const authenticated=!passwordRequired||auth.authenticated(req);
-   if(!authenticated&&!['/login','/assets/login.js','/assets/ui.css','/assets/logo.png','/assets/plex.ttf','/assets/space.ttf'].includes(path)){
+   if(!authenticated&&!['/login','/assets/login.js','/assets/ui.css','/assets/pendant.svg','/assets/logo.png','/assets/plex.ttf','/assets/space.ttf'].includes(path)){
     if(req.method==='GET'&&(path==='/'||path==='/admin'||path==='/mem-map/')){res.writeHead(302,{...headers,Location:'/login'});res.end();return;}
     fail(401,'Sign in required');
    }
@@ -461,10 +462,13 @@ export async function startWebUI(options:WebUIOptions):Promise<WebUI> {
      send(res,200,{revision:m.draftRevision,text:m.draft,images});return;
     }
     if(match![2]==='metadata'){
-     if(Object.keys(value).some(k=>!['revision','title','archived'].includes(k))||!Number.isSafeInteger(value.revision)||value.title!==undefined&&(typeof value.title!=='string'||!value.title.trim()||value.title.length>80||/[\u0000-\u001f\u007f]/.test(value.title))||value.archived!==undefined&&typeof value.archived!=='boolean')fail(400,'Invalid conversation settings');
+     if(Object.keys(value).some(k=>!['revision','title','archived','pinned'].includes(k))||!Number.isSafeInteger(value.revision)||value.title!==undefined&&(typeof value.title!=='string'||!value.title.trim()||value.title.length>80||/[\u0000-\u001f\u007f]/.test(value.title))||value.archived!==undefined&&typeof value.archived!=='boolean'||value.pinned!==undefined&&typeof value.pinned!=='boolean')fail(400,'Invalid conversation settings');
      if(value.revision!==(m.revision??0))fail(409,'Conversation changed in another tab. Reload before saving.');
-     const before={title:m.title,archived:m.archived,renamed:m.renamed,revision:m.revision};
-     if(typeof value.title==='string'){m.title=value.title.trim();m.renamed=true;}if(typeof value.archived==='boolean')m.archived=value.archived;m.revision=(m.revision??0)+1;
+     const before={title:m.title,archived:m.archived,pinned:m.pinned,renamed:m.renamed,revision:m.revision};
+     if(typeof value.title==='string'){m.title=value.title.trim();m.renamed=true;}if(typeof value.archived==='boolean')m.archived=value.archived;
+     if(typeof value.pinned==='boolean')m.pinned=value.pinned;
+     if(m.archived)m.pinned=false;
+     m.revision=(m.revision??0)+1;
      try{await persist(m);}catch(error){if(m.revision===(before.revision??0)+1)Object.assign(m,before);throw error;}
      send(res,200,visibleMetadata(m));return;
     }

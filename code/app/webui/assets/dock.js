@@ -40,7 +40,7 @@ window.AugmentDock=(()=>{
    const sessionSide=nodes.get('conversations').dataset.dockSide;
    $('toggle-sessions').setAttribute('aria-expanded',String(nodes.get('conversations').isConnected&&!sides[sessionSide]));
    for(const [id,node]of nodes){if(id==='chat')continue;const side=node.dataset.dockSide;if(!editing)node.inert=sides[side];else node.inert=false;}document.body.classList.toggle('left-collapsed',sides.left);document.body.classList.toggle('right-collapsed',sides.right);$('corner-left').setAttribute('aria-expanded',String(!sides.left));$('corner-right').setAttribute('aria-expanded',String(!sides.right));}
-  function render(){document.dispatchEvent(new Event('augment-dock-before-layout'));const active=document.activeElement;for(const node of nodes.values())node.remove();host.replaceChildren();
+  function render(){document.dispatchEvent(new Event('augment-dock-before-layout'));const active=document.activeElement;for(const node of nodes.values())node.remove();host.replaceChildren();if(retained.has('depth'))host.append(retained.get('depth'));
    const tree=current().layout;
    const minimum=t=>typeof t==='string'?(t==='chat'?360:160):t.axis==='x'?minimum(t.first)+minimum(t.second)+7:Math.max(minimum(t.first),minimum(t.second));
    function build(t,path='',side='',availableWidth=host.clientWidth||innerWidth,preferredWidth=availableWidth){
@@ -91,29 +91,99 @@ window.AugmentDock=(()=>{
   appearance.addEventListener('cancel',e=>{if(saving)e.preventDefault();});$('appearance-cancel').onclick=()=>{if(!saving)appearance.close();};$('appearance-form').onsubmit=async e=>{e.preventDefault();if(saving)return;saving=true;lockControls();try{const next=structuredClone(settings);next.appearances[editingAgent]={abbreviation:$('agent-abbreviation').value,color:document.querySelector('[name=agent-color]:checked').value};settings=await api('/api/widgets',next);if(draft){draft.revision=settings.revision;draft.appearances=structuredClone(settings.appearances);}applyBadges();appearance.close();}catch(e){$('appearance-error').textContent=e.message;}finally{saving=false;lockControls();}};
   function agents(list){const stamp=JSON.stringify(list);if($('agent-list').dataset.agents===stamp)return;$('agent-list').dataset.agents=stamp;$('agent-list').replaceChildren();for(const id of list){const row=document.createElement('div');row.className='agent-row';const holder=document.createElement('span');holder.dataset.agentBadge=id;holder.append(badge(id));const name=document.createElement('span');name.textContent=id===self?displayName:id;const editButton=document.createElement('button');editButton.className='agent-edit';editButton.textContent='⋯';editButton.setAttribute('aria-label','Edit '+id+' appearance');editButton.onclick=()=>openAppearance(id);row.oncontextmenu=e=>{e.preventDefault();openAppearance(id);};row.append(holder,name,editButton);$('agent-list').append(row);}lockControls();}
   try{const loaded=await api('/api/widgets');if(loaded?.layout&&loaded?.appearances)settings=loaded;if(!narrow)Object.assign(sides,settings.panels);const identity=await api('/api/self');communication=identity?.communication!==false;self=identity?.id||self;displayName=identity?.name||self;$('agent-menu-toggle').textContent=displayName;knownAgents=identity?.agents?.map(a=>a.id)||[self];agents(knownAgents);}catch(e){notify('Settings unavailable: '+e.message);}render();if(new URLSearchParams(location.search).has('edit-layout'))edit();
-  let communicationRecords=new Map(),nextPage=null,taskFilter='',loading=false;
-  const allButton=document.createElement('button');allButton.textContent='All exchanges';allButton.hidden=true;nodes.get('backchatter').querySelector('.panel-heading').append(allButton);
-  let exchangeStamp='';
+  // Keep direct references: the editor can temporarily detach the widget.
+  const panel=nodes.get('backchatter'), log=$('backchatter-log'), status=$('backchatter-status');
+  const allButton=document.createElement('button');
+  allButton.textContent='All exchanges';allButton.hidden=true;panel.querySelector('.panel-heading').append(allButton);
+  const note=document.createElement('details'), caption=document.createElement('summary'), help=document.createTextNode('');
+  caption.textContent='About these exchanges';note.append(caption,help);
+  const communicationRecords=new Map();
+  let taskFilter='',nextPage=null,version=0,loading=false;
+  function filterBy(id){
+   ++version;loading=false;taskFilter=id;nextPage=null;communicationRecords.clear();
+   allButton.hidden=!id;status.hidden=true;log.replaceChildren();log.scrollTop=0;
+   if(id)log.dataset.taskId=id;else delete log.dataset.taskId;
+  }
+  function communicationRow(record){
+   const article=document.createElement('article');article.dataset.communicationId=record.id;
+   const heading=document.createElement('div');
+   heading.append(badge(record.sender),document.createTextNode(record.sender+' → '),badge(record.recipient),document.createTextNode(record.recipient+' · '+record.kind));
+   if(record.at){
+    const time=document.createElement('time');time.dateTime=record.at;
+    time.textContent=' · '+new Date(record.at).toLocaleString();heading.append(time);
+   }
+   const text=document.createElement('pre');text.textContent=record.text;article.append(heading,text);
+   if(record.taskId){
+    const open=document.createElement('button');open.className='exchange';open.textContent='View exchange';
+    open.onclick=()=>{filterBy(record.taskId);allButton.focus({preventScroll:true});void communications();};
+    article.append(open);
+   }
+   return article;
+  }
   function renderCommunications(notice){
-   const stamp=JSON.stringify([notice,nextPage,taskFilter,[...communicationRecords.keys()]]);
-   if(exchangeStamp===stamp)return;exchangeStamp=stamp;const box=$('backchatter-log'),scroll=box.scrollTop;box.replaceChildren();const note=document.createElement('details'),caption=document.createElement('summary');caption.textContent='About these exchanges';note.append(caption,document.createTextNode(notice));box.append(note);for(const record of [...communicationRecords.values()].sort((a,b)=>(Number.isFinite(Date.parse(b.at))?Date.parse(b.at):-Infinity)-(Number.isFinite(Date.parse(a.at))?Date.parse(a.at):-Infinity)||b.sequence-a.sequence)){const article=document.createElement('article');article.dataset.communicationId=record.id;const heading=document.createElement('div');heading.append(badge(record.sender),document.createTextNode(record.sender+' → '),badge(record.recipient),document.createTextNode(record.recipient+' · '+record.kind));if(record.at){const time=document.createElement('time');time.dateTime=record.at;time.textContent=' · '+new Date(record.at).toLocaleString();heading.append(time);}const text=document.createElement('pre');text.textContent=record.text;article.append(heading,text);
-    if(record.taskId){
-     const open=document.createElement('button');open.className='exchange';open.textContent='View exchange';
-     open.onclick=()=>{taskFilter=record.taskId;communicationRecords.clear();nextPage=null;allButton.hidden=false;allButton.focus();communications();};
-     article.append(open);
-    }
-    box.append(article);}box.scrollTop=scroll;$('backchatter-more').hidden=!nextPage;if(taskFilter)box.dataset.taskId=taskFilter;else delete box.dataset.taskId;}
+   // Keep the first visible record at the same pixel, not just the same
+   // scrollTop: recent or delayed messages can arrive above the reader.
+   const top=log.getBoundingClientRect().top;
+   const anchor=log.scrollTop>0 && [...log.children].find(node=>node.getBoundingClientRect().bottom>top);
+   const y=anchor&&anchor.getBoundingClientRect().top;
+   if(note.parentNode!==log)log.append(note);
+   if(help.data!==notice)help.data=notice;
+   const ordered=[...communicationRecords.values()].sort((a,b)=>b.time-a.time||b.record.sequence-a.record.sequence);
+   let next=note.nextSibling;
+   for(const item of ordered){
+    // Records are immutable. Insert only new nodes so focus, selection and
+    // an expanded notice survive pagination and the live refresh.
+    if(!item.node)item.node=communicationRow(item.record);
+    if(item.node!==next)log.insertBefore(item.node,next);
+    next=item.node.nextSibling;
+   }
+   if(anchor)log.scrollTop+=anchor.getBoundingClientRect().top-y;
+   const participants=new Set(knownAgents);
+   for(const {record} of ordered){participants.add(record.sender);participants.add(record.recipient);}
+   if(participants.size>1)agents([...participants]);
+  }
+  function moreIfNeeded(){
+   if(!nextPage||loading||!log.isConnected||panel.inert||!log.clientHeight)return;
+   if(log.scrollHeight-log.clientHeight-log.scrollTop<=Math.min(200,log.clientHeight*.5))void communications(true);
+  }
   async function communications(older=false){
-   if(!communication){$('backchatter-log').textContent='A2A is off. Enable and configure it in Admin to view exchanges.';return;}
-   if(loading)return;loading=true;const filter=taskFilter;try{
-   // Refresh the loaded time range, not just the first arrival page. A delayed
-   // origin can insert between pages; dedupe stable IDs and advance a time cursor.
-   const wanted=older?25:Math.max(25,communicationRecords.size);let count=0,cursor=older?nextPage:null,notice='';
-   do{const params=new URLSearchParams({limit:'25'});if(filter)params.set('taskId',filter);if(cursor)params.set('before',String(cursor));const page=await api('/api/backchatter?'+params);if(taskFilter!==filter||!page||!Array.isArray(page.records))return;for(const record of page.records)communicationRecords.set(record.id,record);count+=page.records.length;cursor=page.next;notice=page.notice;if(!page.records.length)break;}while(!older&&cursor&&count<wanted);
-   nextPage=cursor;renderCommunications(notice);const participants=[...new Set([...knownAgents,...communicationRecords.values()].flatMap(v=>typeof v==='string'?[v]:[v.sender,v.recipient]))];if(participants.length>1)agents(participants);
-  }catch(e){exchangeStamp='';$('backchatter-log').textContent='Communication unavailable: '+e.message;}finally{loading=false;}}
-  $('backchatter-more').onclick=()=>communications(true);allButton.onclick=()=>{taskFilter='';communicationRecords.clear();nextPage=null;allButton.hidden=true;communications();};communications();
-  return {badge,fold(){if(narrow&&!editing){sides.left=sides.right=true;render();}},identity:()=>self,displayName:()=>displayName,agents,refreshCommunications:()=>communications(),openExchange:async id=>{if(!ids(current().layout).includes('backchatter'))settings={...settings,layout:move(settings.layout,'backchatter','chat','left')};taskFilter=id;communicationRecords.clear();nextPage=null;allButton.hidden=false;sides.left=sides.right=false;render();await communications();nodes.get('backchatter').querySelector('h2').tabIndex=-1;nodes.get('backchatter').querySelector('h2').focus();}};
+   if(!communication){if(!log.firstChild)log.textContent='A2A is off. Enable and configure it in Admin to view exchanges.';return;}
+   if(loading||older&&!nextPage||!panel.isConnected)return;
+   const request=version, wanted=older?25:Math.max(25,communicationRecords.size);
+   let cursor=older?nextPage:null, notice='';const incoming=[];
+   loading=true;
+   try{
+    // Re-read the loaded time range on refresh. A delayed origin may have
+    // inserted between two pages. Ignore stale responses after filter changes.
+    do{
+     const params=new URLSearchParams({limit:'25'});
+     if(taskFilter)params.set('taskId',taskFilter);if(cursor)params.set('before',String(cursor));
+     const page=await api('/api/backchatter?'+params);
+     if(version!==request||!page||!Array.isArray(page.records))return;
+     incoming.push(...page.records);notice=page.notice||'';
+     cursor=page.records.length&&page.next!==cursor?page.next:null;
+    }while(!older&&cursor&&incoming.length<wanted);
+    status.hidden=true;
+    const previous=communicationRecords.size;
+    for(const record of incoming){
+     if(communicationRecords.has(record.id))continue;
+     const time=Date.parse(record.at);
+     communicationRecords.set(record.id,{record,time:Number.isFinite(time)?time:-Infinity});
+    }
+    nextPage=cursor;
+    if(previous!==communicationRecords.size||help.data!==notice||!log.firstChild)renderCommunications(notice);
+   }catch(e){
+    if(version===request){status.textContent='Communication unavailable: '+e.message;status.hidden=false;}
+    return;
+   }finally{if(version===request)loading=false;}
+   // Also handles a scroll during an in-flight refresh and short first pages.
+   moreIfNeeded();
+  }
+  log.addEventListener('scroll',moreIfNeeded,{passive:true});
+  if(window.ResizeObserver)new ResizeObserver(moreIfNeeded).observe(log);
+  allButton.onclick=()=>{filterBy('');log.focus({preventScroll:true});void communications();};
+  void communications();
+  return {badge,fold(){if(narrow&&!editing){sides.left=sides.right=true;render();}},identity:()=>self,displayName:()=>displayName,agents,refreshCommunications:()=>communications(),openExchange:async id=>{if(!ids(current().layout).includes('backchatter'))settings={...settings,layout:move(settings.layout,'backchatter','chat','left')};filterBy(id);sides.left=sides.right=false;render();await communications();nodes.get('backchatter').querySelector('h2').tabIndex=-1;nodes.get('backchatter').querySelector('h2').focus();}};
  }
  return Object.freeze({ids,remove,move,defaults,init});
 })();
