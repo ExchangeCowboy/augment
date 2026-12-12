@@ -1,5 +1,29 @@
 # Current handoff
 
+## The Experience — Build 63 · Linux preview
+
+[The Experience](https://github.com/ExchangeCowboy/augment/releases/tag/v1-build-63)
+ships the graphite WebUI, an anchored pendant with a working gemstone, conversation
+pins and reading controls, activity details, usage and context indicators, automatic
+Backchatter history and Memory Map controls. Keep the pendant and the waves
+independent of pointer motion. CTX measures prepared characters against the
+compaction threshold, not model tokens.
+
+Source `058b7fc7a84da4bc459150f0d3ffd9fa038f494b`. The published archive SHA-256 is
+`95eb82e7b6ab38a10c0556460f2031bf62606ba8f0892cd95dabda961abb29d7`.
+All 780 directories and all 8,086 file paths from Build 62 remain. The two additions
+are `experience.js` and `pendant.svg` under `app/webui/assets/`. No installation
+paths, updater code, dependencies or stock owner defaults changed.
+
+Checks: 32 focused source tests, eight targeted tests with package roots configured,
+and an extracted Chromium run with an offline provider. The pendant stayed fixed on
+pointer movement, the gemstone lit during work and settled on completion, and the
+reply survived reload. Six isolated update checks using the prior download covered
+preservation, repeat installation and SQLite readback with injected service managers.
+The package content review had no outstanding findings. All three public assets
+were downloaded anonymously and matched the reviewed bytes. Earlier handoffs below
+are historical preparation notes.
+
 ## Memory Build 2: Electric Boogaloo — Build62 prepared, not published
 
 Tim supplied this exact title. Clean public Build61 baseline was verified at
