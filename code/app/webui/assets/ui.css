@@ -19,7 +19,7 @@ header,.panel-heading,.conversation-heading,.composer-actions,#workline,.rename-
 header{height:68px;position:relative;z-index:6;padding:0 clamp(12px,2.4vw,52px);gap:5px;background:#080808;border-bottom:1px solid var(--edge)}
 header button,header a,#conversation-actions,#turn-index,.corner-tab,#workline button,#attach-image,.panel-heading button{display:inline-flex;gap:8px;justify-content:center;align-items:center;min-height:37px;background:transparent;border:1px solid transparent;color:var(--silver);font-size:14px;padding:7px 10px;border-radius:7px;text-decoration:none}
 .header-space{flex:1}.agent-switcher{position:relative;min-width:0}.wordmark{font-family:Space,sans-serif;color:var(--text);letter-spacing:.14em;font-size:17px;max-width:26vw;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block}
-button.wordmark:after{content:'⌄';margin-left:9px;font-size:14px;color:var(--bright)}.edition{font:11px Space,sans-serif;color:var(--muted);letter-spacing:.07em;text-transform:uppercase}
+button.wordmark:after{content:'⌄';margin-left:9px;font-size:14px;color:var(--bright)}
 #quick-new{margin-left:14px;border-color:var(--edge);color:var(--bright)}kbd{font:11px Plex;color:var(--muted);border:1px solid var(--edge);padding:1px 5px;border-radius:4px}
 #mem-link svg{color:var(--bright)}.panel-heading{justify-content:space-between;flex-wrap:wrap}.panel-heading h2{font-size:15px;letter-spacing:.035em}
 /* Viewport-only paint; native text, line boxes and accessible content stay intact. */
@@ -200,7 +200,6 @@ body[data-page=login]{overflow:auto;display:grid;place-items:center;background:v
 [data-page=login] h1{letter-spacing:.23em;text-indent:.23em;text-transform:uppercase;font-size:clamp(20px,2.4vh,28px)}
 [data-page=login] .admin-card{position:relative}
 [data-page=login] .admin-card:before{content:'';position:absolute;left:0;right:0;top:clamp(45px,8.5vh,84px);height:1px;pointer-events:none;background:linear-gradient(to right,transparent,var(--edge) 20%,transparent 35% 65%,var(--edge) 80%,transparent)}
-[data-page=login] .edition{display:inline-block;margin-top:6px}
 #login{margin-top:28px;text-align:left;padding:28px 0;border-top:1px solid var(--edge)}
 @container (max-width:530px){.conversation-heading{padding:10px;min-height:56px;gap:2px}#conversation-title{font-size:16px}#conversation-created{font-size:11px}#messages{padding:12px 6px}.message{font-size:16px}.user .message-text{max-width:96%}#workline,#composer{width:calc(100% - 20px)}#composer{padding:9px}.composer-actions{gap:4px}#send{padding:9px 13px}#turn-status{font-size:12px}#signature{margin-top:0}}
 @container (max-width:260px){.panel-heading h2{font-size:13px}#dock .panel-heading{padding:8px;gap:2px}.panel-heading button{padding:3px}#sessions,#activity{padding:6px}}

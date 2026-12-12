@@ -1,4 +1,4 @@
-/* Experience experiment. A projection of the WebUI, not another conversation store. */
+/* A projection of the WebUI, not another conversation store. */
 'use strict';
 window.AugmentExperience = (() => {
  const $ = id => document.getElementById(id);
