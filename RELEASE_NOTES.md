@@ -1,11 +1,11 @@
-# Memory Build 2: Electric Boogaloo — v1 Build 62 · Linux preview
+# The Experience — v1 Build 63 · Linux preview
 
-- Memory Map now sends bright signal heads with short fading tails along its existing connections, briefly lighting the node each signal reaches. This replaces isolated work-light twinkling in both the optional widget and standalone map.
-- Accepted foreground work starts a prompt little burst, including short greetings. Continued thinking or tool work gradually increases firing, overlapping travel and connected branching, with independently varied paths, timing and travel speeds.
-- Completion, Stop and failure stop new firing; signals already traveling finish and fade. Background skill reviews do not start the neural activity. This is decorative work feedback, not exact memory-use telemetry.
-- Existing dense geometry and within-layer connections, accent colors, idle rotation, reduced motion and hidden/offscreen suspension remain. Animation uses bounded batched GPU data, with connected travel in the Canvas2D fallback and no new dependencies.
-- Ordinary composer steering and private vault entry retain their accepted behavior.
+- The WebUI opens on a metal pendant. Send a message and it settles behind the conversation. The gemstone takes on your accent color as the selected chat works, then fades back to rest. The wisps move independently of the mouse.
+- Shift-click a conversation or press Shift+Enter to pin it below search. Use the reading rail to find an earlier turn and return to the latest reply.
+- Expand an activity step to see what happened. Check the usage scale for reported input and output counts. CTX compares prepared characters with the compaction threshold, not the model’s token limit.
+- Scroll to the end of Backchatter to load older exchanges without losing your place. The focused list also accepts Page Down and End.
+- Pause the waves or turn on a completion chime for replies that finish while you’re away from the tab. Memory Map adds layer controls and can recover after the browser loses its graphics context.
 
-Qualified with focused native offline runtime/browser fixtures, including dense synthetic inventory, short and prolonged work, cooperative tools, completion, Stop, failure, reduced motion, suspension and fallback rendering. Owner guest and live-model acceptance remain separate. Existing typecheck diagnostics in `vault-owner-trial.test.ts` are unchanged.
+The installation keeps the same folder layout. No new dependencies or data migration are required. Refresh open browser tabs after updating.
 
 Apache License 2.0; see NOTICE for attribution.

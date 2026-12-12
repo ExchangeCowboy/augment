@@ -1,5 +1,14 @@
 # Patch notes
 
+## The Experience — Build 63 · Linux preview
+
+- Adds the anchored pendant, accent-lit working gemstone, graphite panels and optional ambient sound cue. Pin conversations, navigate by turn, inspect activity and see reported usage alongside the prepared context size.
+- Scroll through Backchatter history without losing the current row. Adds Memory Map layer controls and graphics recovery. Keeps the existing installation layout and dependencies.
+
+## Build 62: Electric Boogaloo · Linux preview
+
+- Replaced isolated Memory Map twinkles with connected foreground work signals, fading trails and branching in the widget and standalone map. Retained composer steering and private vault entry.
+
 ## A Little More Alive — Build 61 · Linux preview
 
 - Adds independently varying decorative Memory Map work lights during admitted foreground thinking and tools, in both widget and standalone views; response completion and Stop clear the activity, and background review is excluded.
